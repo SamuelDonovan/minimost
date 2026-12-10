@@ -270,22 +270,27 @@ def _canonical_username(name: str) -> Optional[str]:
     return None
 
 
-def _opt_float(value):
+def opt_float(value):
     """Parse *value* as a float, returning ``None`` for empty/invalid input.
 
-    Used to coerce optional numeric query-string parameters (e.g. the search
-    date bounds) without raising on absent or malformed values.
+    Used to coerce optional numeric query-string parameters (timestamp
+    cursors, search date bounds) without raising on absent or malformed
+    values. ``float()`` happily parses ``"nan"`` (any case, signed, padded),
+    and NaN compares false against every timestamp, so it is rejected here
+    rather than at each call site.
 
     :param value: The raw query-string value, or ``None``.
-    :returns: The parsed float, or ``None`` if *value* is missing or invalid.
+    :returns: The parsed float, or ``None`` if *value* is missing, invalid or
+        NaN.
     :rtype: float or None
     """
     if not value:
         return None
     try:
-        return float(value)
+        parsed = float(value)
     except (TypeError, ValueError):
         return None
+    return None if math.isnan(parsed) else parsed
 
 
 def _get_private_db():
@@ -1474,16 +1479,7 @@ def messages(channel):
     if not is_valid_channel(channel, user):
         return "forbidden", 403
 
-    after_raw = request.args.get("after", "0")
-    if after_raw.lower() == "nan":
-        after = 0.0
-    else:
-        try:
-            after = float(
-                after_raw
-            )  # nosemgrep: python.flask.security.injection.nan-injection.nan-injection
-        except (ValueError, TypeError):
-            after = 0.0
+    after = opt_float(request.args.get("after")) or 0.0
 
     # A first load (after=0) asks for a page, not the whole channel. Deltas
     # (after>0) stay uncapped — they are bounded by how much changed since the
@@ -1529,11 +1525,8 @@ def messages_before(channel):
     if not is_valid_channel(channel, user):
         return "forbidden", 403
 
-    try:
-        before = float(request.args.get("before", ""))
-    except (ValueError, TypeError):
-        return "invalid before", 400
-    if math.isnan(before):  # "nan" parses fine but can never match a timestamp
+    before = opt_float(request.args.get("before"))
+    if before is None:
         return "invalid before", 400
 
     try:
@@ -1944,8 +1937,8 @@ def search_messages():
     query = request.args.get("q", "").strip()
     sender = request.args.get("from", "").strip()
     channel = request.args.get("channel", "").strip()
-    start_ts = _opt_float(request.args.get("start"))
-    end_ts = _opt_float(request.args.get("end"))
+    start_ts = opt_float(request.args.get("start"))
+    end_ts = opt_float(request.args.get("end"))
 
     # An empty search box must never dump the whole history.
     if not (query or sender or channel or start_ts is not None or end_ts is not None):

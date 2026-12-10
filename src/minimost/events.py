@@ -160,12 +160,7 @@ def _safe_messages(channel, user, after):
 
 def _parse_after(raw):
     """Parse the ``after`` cursor query param the way ``/messages`` does."""
-    if not raw or raw.lower() == "nan":
-        return 0.0
-    try:
-        return float(raw)
-    except (TypeError, ValueError):
-        return 0.0
+    return chat.opt_float(raw) or 0.0
 
 
 def _advance_cursor(after, msgs):
@@ -386,7 +381,7 @@ def events():
     resume = _parse_after(request.headers.get("Last-Event-ID"))
     if resume > after:
         after = resume
-    channel_ok = bool(channel) and chat.is_valid_channel(channel, user)
+    channel_ok = channel != "" and chat.is_valid_channel(channel, user)
 
     headers = {
         "Cache-Control": "no-cache",
