@@ -325,6 +325,8 @@ const IDS = [
   "settings-modal",
   "settings-name-color",
   "settings-notif-sounds",
+  "settings-notif-sound",
+  "settings-notif-sound-play-btn",
   "settings-native-notif",
   "settings-notify-active",
   "settings-enter-key",
@@ -464,6 +466,7 @@ IDS.forEach((id) => {
       document.body.appendChild(input);
     } else if (
       id === "settings-enter-key" ||
+      id === "settings-notif-sound" ||
       id === "settings-font-size" ||
       id === "msg-search-channel"
     ) {
@@ -583,6 +586,7 @@ global.toggleStandaloneScreenShare = jest.fn();
 global.startCall = jest.fn();
 global.nativeNotifEnabled = false;
 global.notifMuted = false;
+global.notifSound = "marimba";
 global.notifyWhenActive = false;
 global.fetchMessages = jest.fn();
 global.fetchTyping = jest.fn();

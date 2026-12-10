@@ -47,6 +47,11 @@ VALID_REACTIONS : set of str
     Set of valid reaction emoji names, derived from the SVG filenames in
     ``static/reactions/``.  Only names in this set are accepted by the
     ``/react/<msg_id>`` endpoint.
+
+NOTIFICATION_SOUNDS : list of dict
+    The new-message sounds a user can pick in Settings, as ``{"id", "name"}``
+    entries loaded from ``static/notifications/sounds.json`` (written by
+    ``tools/gen_sounds.py``).  The first entry is the default.
 """
 
 # From the python standard library
@@ -3358,6 +3363,35 @@ def private_channel_members_route(channel_id):
     return jsonify([{"username": m} for m in members])
 
 
+_DEFAULT_NOTIFICATION_SOUNDS = [{"id": "marimba", "name": "Marimba"}]
+NOTIFICATION_SOUND_INDEX = (
+    Path(__file__).resolve().parent / "static" / "notifications" / "sounds.json"
+)
+
+
+def _load_notification_sounds(path: Path = NOTIFICATION_SOUND_INDEX) -> List[dict]:
+    """Read the notification-sound index that ``tools/gen_sounds.py`` writes.
+
+    Falls back to the default sound alone if the index is missing or
+    malformed, so a broken install loses the choice, not the alert.  Entries
+    whose id is not a plain file stem are dropped: the id becomes part of a
+    static URL on the client.
+    """
+    try:
+        entries = json.loads(path.read_text(encoding="utf-8"))
+        sounds = [
+            {"id": str(e["id"]), "name": str(e["name"])}
+            for e in entries
+            if re.fullmatch(r"[a-z0-9_]+", str(e["id"]))
+        ]
+    except (OSError, ValueError, TypeError, KeyError):
+        return list(_DEFAULT_NOTIFICATION_SOUNDS)
+    return sounds or list(_DEFAULT_NOTIFICATION_SOUNDS)
+
+
+NOTIFICATION_SOUNDS = _load_notification_sounds()
+
+
 @chat_bp.route("/", methods=["GET"])
 @auth.login_required
 def index():
@@ -3373,4 +3407,4 @@ def index():
     :returns: A rendered HTML response.
     :rtype: flask.Response (text/html)
     """
-    return render_template("chat.html")
+    return render_template("chat.html", notif_sounds=NOTIFICATION_SOUNDS)

@@ -142,8 +142,8 @@ Interface
   while the tab is focused.  Mutable per session.
 - **Sound notifications** — configurable audio alerts: new messages, incoming
   calls, call answered, hang-up, and participant-left tones; all mutable with
-  one click.  An ``@mention`` plays the new-message alert even when the tab is
-  focused.
+  one click.  The new-message alert is your pick of thirty sounds in Settings.
+  An ``@mention`` plays it even when the tab is focused.
 
 Security
 ~~~~~~~~

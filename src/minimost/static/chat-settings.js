@@ -4,6 +4,17 @@ let nativeNotifEnabled = localStorage.getItem("nativeNotifEnabled") !== "false";
 // assumption that a message you can already see needs no announcing. Opt in to
 // alerting on every message regardless of focus. Off by default.
 let notifyWhenActive = localStorage.getItem("notifyWhenActive") === "true";
+// Which new-message sound to play: an id from static/notifications/sounds.json,
+// which the server renders into the Settings picker. A saved id the picker no
+// longer offers (a sound renamed or removed) falls back to the default.
+let notifSound = _knownNotifSound(localStorage.getItem("notifSound"));
+
+function _knownNotifSound(id) {
+  const picker = document.getElementById("settings-notif-sound");
+  const ids = picker ? [...picker.options].map((o) => o.value) : [];
+  if (ids.length === 0) return id || NOTIF_SOUND_DEFAULT;
+  return ids.includes(id) ? id : ids[0];
+}
 
 // ── Settings ──────────────────────────────────────────────────────────────────
 
@@ -224,6 +235,7 @@ function openSettings() {
 
   document.getElementById("settings-notif-sounds").checked = !notifMuted;
   _updateNotifSoundIcon();
+  document.getElementById("settings-notif-sound").value = notifSound;
 
   const notifDenied =
     !("Notification" in globalThis) || Notification.permission === "denied";
@@ -253,6 +265,24 @@ function _updateNotifSoundIcon() {
 document
   .getElementById("settings-notif-sounds")
   .addEventListener("change", _updateNotifSoundIcon);
+
+// Preview the picked sound — on change, so arrowing through the list auditions
+// each one, and on the play button to hear the current choice again. Plays even
+// when sounds are muted: it is an explicit request to hear it. Only one preview
+// at a time, so skimming the list doesn't pile sounds on top of each other.
+let _notifSoundPreview = null;
+function previewNotifSound() {
+  if (_notifSoundPreview) _notifSoundPreview.pause();
+  const id = document.getElementById("settings-notif-sound").value;
+  _notifSoundPreview = new Audio(notifSoundUrl(id));
+  _notifSoundPreview.play().catch(() => {});
+}
+document
+  .getElementById("settings-notif-sound")
+  .addEventListener("change", previewNotifSound);
+document
+  .getElementById("settings-notif-sound-play-btn")
+  .addEventListener("click", previewNotifSound);
 
 function _updateNativeNotifIcon() {
   const on = document.getElementById("settings-native-notif").checked;
@@ -340,6 +370,10 @@ document.getElementById("settings-save-btn").addEventListener("click", () => {
   // Notification sounds mute
   notifMuted = !document.getElementById("settings-notif-sounds").checked;
   localStorage.setItem("notifMuted", notifMuted);
+  notifSound = _knownNotifSound(
+    document.getElementById("settings-notif-sound").value,
+  );
+  localStorage.setItem("notifSound", notifSound);
 
   // Native OS notifications
   nativeNotifEnabled = document.getElementById("settings-native-notif").checked;

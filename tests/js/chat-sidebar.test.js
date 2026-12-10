@@ -348,6 +348,36 @@ describe("sidebar drawer", () => {
   });
 });
 
+// ── playNotifSound ────────────────────────────────────────────────────────────
+describe("playNotifSound()", () => {
+  beforeEach(() => {
+    global.Audio.mockClear();
+    global.lastNotifSoundAt = 0;
+    global.notifMuted = false;
+  });
+  afterAll(() => {
+    global.notifSound = "marimba";
+  });
+
+  test("plays the user's chosen sound", () => {
+    global.notifSound = "kalimba";
+    playNotifSound();
+    expect(global.Audio).toHaveBeenCalledWith(
+      "/static/notifications/kalimba.mp3",
+    );
+  });
+
+  test("stays silent when muted", () => {
+    global.notifMuted = true;
+    playNotifSound();
+    expect(global.Audio).not.toHaveBeenCalled();
+  });
+
+  test("notifSoundUrl escapes the id into one path segment", () => {
+    expect(notifSoundUrl("../x")).toBe("/static/notifications/..%2Fx.mp3");
+  });
+});
+
 // ── sendDesktopNotification ───────────────────────────────────────────────────
 describe("sendDesktopNotification()", () => {
   test("does not crash when Notification not available", () => {

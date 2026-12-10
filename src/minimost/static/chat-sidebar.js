@@ -416,7 +416,16 @@ function justRenderedInActiveChannel() {
   return Date.now() - globalThis.lastActiveChannelMsgAt < 2000;
 }
 
-// Play the alert sound, debounced so the per-channel poll (fetchMessages) and
+// The picker's default, and the sound for anyone who never chose one. Must
+// match the first entry tools/gen_sounds.py writes to sounds.json.
+const NOTIF_SOUND_DEFAULT = "marimba";
+
+// Where a new-message sound is served from, by its id in sounds.json.
+function notifSoundUrl(id) {
+  return `/static/notifications/${encodeURIComponent(id)}.mp3`;
+}
+
+// Play the user's chosen alert sound, debounced so the per-channel poll (fetchMessages) and
 // the cross-channel unread watcher (maybeNotifyUnread) can't both fire for the
 // same incoming message.
 let lastNotifSoundAt = 0;
@@ -425,7 +434,7 @@ function playNotifSound() {
   const now = Date.now();
   if (now - lastNotifSoundAt < 1000) return;
   lastNotifSoundAt = now;
-  new Audio("/static/notification.mp3").play().catch(() => {});
+  new Audio(notifSoundUrl(notifSound)).play().catch(() => {});
 }
 
 function sendDesktopNotification(count) {

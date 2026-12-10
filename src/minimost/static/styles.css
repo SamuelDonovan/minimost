@@ -2668,7 +2668,8 @@ a {
   width: 100%;
   accent-color: #007acc;
 }
-#settings-enter-key {
+#settings-enter-key,
+#settings-notif-sound {
   width: 100%;
   background: #2a2a2a;
   color: #ddd;
@@ -2712,6 +2713,30 @@ a {
 }
 .settings-reset-btn:hover {
   color: #bbb;
+}
+.notif-sound-picker {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.notif-sound-play-btn {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  background: #2a2a2a;
+  color: #bbb;
+  border: 1px solid #444;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.notif-sound-play-btn:hover,
+.notif-sound-play-btn:focus-visible {
+  color: #fff;
+  border-color: #007acc;
 }
 .notif-sound-row {
   display: flex;

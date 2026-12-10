@@ -461,6 +461,82 @@ describe("settings-notif-sounds change", () => {
   });
 });
 
+// ── notification sound picker ─────────────────────────────────────────────────
+describe("notification sound picker", () => {
+  const picker = () => document.getElementById("settings-notif-sound");
+  const audioUrls = () => global.Audio.mock.calls.map((c) => c[0]);
+
+  beforeEach(() => {
+    // The server renders one <option> per entry in sounds.json.
+    picker().innerHTML = "";
+    for (const id of ["marimba", "chime", "pop"]) {
+      picker().appendChild(new Option(id, id));
+    }
+    global.notifSound = "marimba";
+    global.notifMuted = false;
+  });
+
+  test("openSettings selects the saved sound", () => {
+    global.notifSound = "pop";
+    openSettings();
+    expect(picker().value).toBe("pop");
+  });
+
+  test("changing the selection previews that sound", () => {
+    picker().value = "chime";
+    picker().dispatchEvent(new Event("change"));
+    expect(audioUrls()).toEqual(["/static/notifications/chime.mp3"]);
+  });
+
+  test("previews even when notification sounds are muted", () => {
+    global.notifMuted = true;
+    picker().value = "pop";
+    picker().dispatchEvent(new Event("change"));
+    expect(audioUrls()).toEqual(["/static/notifications/pop.mp3"]);
+  });
+
+  test("a new preview stops the one still playing", () => {
+    picker().value = "chime";
+    picker().dispatchEvent(new Event("change"));
+    const first = global.Audio.mock.results[0].value;
+    picker().value = "pop";
+    picker().dispatchEvent(new Event("change"));
+    expect(first.pause).toHaveBeenCalled();
+  });
+
+  test("the play button replays the current selection", () => {
+    picker().value = "pop";
+    document.getElementById("settings-notif-sound-play-btn").click();
+    expect(audioUrls()).toEqual(["/static/notifications/pop.mp3"]);
+  });
+
+  test("save persists the choice", () => {
+    picker().value = "chime";
+    document.getElementById("settings-save-btn").click();
+    expect(notifSound).toBe("chime");
+    expect(localStorage.getItem("notifSound")).toBe("chime");
+  });
+
+  test("cancel leaves the saved choice alone", () => {
+    picker().value = "chime";
+    document.getElementById("settings-cancel-btn").click();
+    expect(notifSound).toBe("marimba");
+    expect(localStorage.getItem("notifSound")).toBeNull();
+  });
+
+  test("an id the picker no longer offers falls back to the first option", () => {
+    expect(_knownNotifSound("removed_sound")).toBe("marimba");
+    expect(_knownNotifSound(null)).toBe("marimba");
+    expect(_knownNotifSound("pop")).toBe("pop");
+  });
+
+  test("with no picker options, keeps the id or uses the default", () => {
+    picker().innerHTML = "";
+    expect(_knownNotifSound("pop")).toBe("pop");
+    expect(_knownNotifSound(null)).toBe(NOTIF_SOUND_DEFAULT);
+  });
+});
+
 // ── settings-native-notif change ──────────────────────────────────────────────
 describe("settings-native-notif change", () => {
   test("updates native notif icon", () => {

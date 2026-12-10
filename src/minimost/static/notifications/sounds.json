@@ -1,0 +1,122 @@
+[
+  {
+    "id": "marimba",
+    "name": "Marimba"
+  },
+  {
+    "id": "arpeggio",
+    "name": "Arpeggio"
+  },
+  {
+    "id": "bloom",
+    "name": "Bloom"
+  },
+  {
+    "id": "bongos",
+    "name": "Bongos"
+  },
+  {
+    "id": "bubbles",
+    "name": "Bubbles"
+  },
+  {
+    "id": "cascade",
+    "name": "Cascade"
+  },
+  {
+    "id": "chime",
+    "name": "Chime"
+  },
+  {
+    "id": "chirp",
+    "name": "Chirp"
+  },
+  {
+    "id": "cuckoo",
+    "name": "Cuckoo"
+  },
+  {
+    "id": "doorbell",
+    "name": "Doorbell"
+  },
+  {
+    "id": "droplet",
+    "name": "Droplet"
+  },
+  {
+    "id": "echo",
+    "name": "Echo"
+  },
+  {
+    "id": "glass",
+    "name": "Glass"
+  },
+  {
+    "id": "harp",
+    "name": "Harp"
+  },
+  {
+    "id": "kalimba",
+    "name": "Kalimba"
+  },
+  {
+    "id": "knock",
+    "name": "Knock"
+  },
+  {
+    "id": "music_box",
+    "name": "Music Box"
+  },
+  {
+    "id": "ping",
+    "name": "Ping"
+  },
+  {
+    "id": "pluck",
+    "name": "Pluck"
+  },
+  {
+    "id": "pop",
+    "name": "Pop"
+  },
+  {
+    "id": "retro",
+    "name": "Retro"
+  },
+  {
+    "id": "rise",
+    "name": "Rise"
+  },
+  {
+    "id": "sonar",
+    "name": "Sonar"
+  },
+  {
+    "id": "steel_drum",
+    "name": "Steel Drum"
+  },
+  {
+    "id": "tingsha",
+    "name": "Tingsha"
+  },
+  {
+    "id": "trill",
+    "name": "Trill"
+  },
+  {
+    "id": "twinkle",
+    "name": "Twinkle"
+  },
+  {
+    "id": "vibes",
+    "name": "Vibes"
+  },
+  {
+    "id": "woodblock",
+    "name": "Woodblock"
+  },
+  {
+    "id": "xylophone",
+    "name": "Xylophone"
+  }
+]

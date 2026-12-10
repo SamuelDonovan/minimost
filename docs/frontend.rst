@@ -60,6 +60,10 @@ Key JavaScript variables maintained in the module scope:
    * - ``notifMuted``
      - Boolean loaded from ``localStorage['notifMuted']``; persists across
        page reloads.
+   * - ``notifSound``
+     - Id of the chosen new-message sound, loaded from
+       ``localStorage['notifSound']``. An id the Settings picker no longer
+       offers falls back to the first (default) entry.
    * - ``currentPresence``
      - The state most recently sent to ``/presence``.
    * - ``lastActivity``
@@ -411,9 +415,11 @@ Two notification channels are supported:
   sends a ``Notification`` when ``document.hidden`` is true and there are
   unread messages.
 
-- **Sound notifications** — ``notification.mp3`` is played through an
-  ``Audio`` element when a new message arrives and the user has not muted
-  notifications. The mute state is persisted in
+- **Sound notifications** — the user's chosen new-message sound is played
+  through an ``Audio`` element when a new message arrives and the user has
+  not muted notifications. Settings → *Message sound* offers thirty sounds,
+  each auditioned as it is selected; the choice is persisted per browser in
+  ``localStorage['notifSound']`` and the mute state in
   ``localStorage['notifMuted']``. See :ref:`sound-design` for the full set.
 
 The browser tab title is updated by ``updateTitleBadge(count)`` to show
@@ -426,7 +432,8 @@ are unread messages and the tab is in the background.
 Sound Design
 ------------
 
-MiniMost ships six sounds, all in ``src/minimost/static/``:
+MiniMost ships five call sounds in ``src/minimost/static/`` and thirty
+new-message sounds in ``src/minimost/static/notifications/``:
 
 .. list-table::
    :header-rows: 1
@@ -435,10 +442,11 @@ MiniMost ships six sounds, all in ``src/minimost/static/``:
    * - File
      - Length
      - Played when
-   * - ``notification.mp3``
-     - 1.10 s
-     - A new message arrives (``chat-sidebar.js``). A two-note marimba ding
-       rising a perfect fifth, E6 → B6.
+   * - ``notifications/<id>.mp3``
+     - 0.35–1.80 s
+     - A new message arrives (``chat-sidebar.js``) — whichever sound the user
+       picked. The default, ``marimba``, is a two-note marimba ding rising a
+       perfect fifth, E6 → B6; see the list below for the rest.
    * - ``receiving_call.mp3``
      - 4.20 s
      - Someone is calling you — **loops** until answered or timed out. A warm
@@ -458,6 +466,78 @@ MiniMost ships six sounds, all in ``src/minimost/static/``:
      - Another participant left a call still in progress. A quiet descending
        blip.
 
+The new-message sounds, in picker order (the default first, then
+alphabetical). ``static/notifications/sounds.json`` lists each id and display
+name; the server renders the Settings picker from it, so adding a sound needs
+no template or JavaScript change.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 18 82
+
+   * - Name
+     - Sound
+   * - Marimba
+     - The default: a quick two-note marimba ding, up a perfect fifth.
+   * - Arpeggio
+     - A fast rising C major arpeggio on marimba.
+   * - Bloom
+     - A soft C major chord that swells in and fades away.
+   * - Bongos
+     - Two hand-drum hits, high then low, each dipping slightly in pitch.
+   * - Bubbles
+     - Three rising bloops, each a little higher than the last.
+   * - Cascade
+     - Four glass notes tumbling down an A major chord.
+   * - Chime
+     - A small bell rising a major third, C6 → E6.
+   * - Chirp
+     - Two quick rising bird chirps.
+   * - Cuckoo
+     - A two-note cuckoo call, falling a major third: E6 → C6.
+   * - Doorbell
+     - A slow ding-dong, falling a major third: E5 → C5.
+   * - Droplet
+     - A single water-drop bloop: a quick upward pitch sweep.
+   * - Echo
+     - One bell note answered by two fading echoes.
+   * - Glass
+     - One struck wine glass, A6, with a faint E7 above it.
+   * - Harp
+     - A quick upward harp glissando across a C major pentatonic scale.
+   * - Kalimba
+     - Three plinked kalimba tines up a G major triad.
+   * - Knock
+     - Three low knocks on a wooden door.
+   * - Music Box
+     - A tiny wind-up music box phrase: G6 C7 E7 D7.
+   * - Ping
+     - One soft, pure high ping on A6.
+   * - Pluck
+     - A plucked string jumping up an octave, A5 → A6.
+   * - Pop
+     - A short, round pop: a fast downward pitch drop.
+   * - Retro
+     - Two square-wave beeps up a fifth, like an old handheld console.
+   * - Rise
+     - A smooth upward sweep across an octave and a half.
+   * - Sonar
+     - A single sonar ping that rings out into a long, hollow tail.
+   * - Steel Drum
+     - Two steel-pan notes up a fifth, D6 → A6.
+   * - Tingsha
+     - Two small cymbals a hair out of tune, so the ring shimmers as it fades.
+   * - Trill
+     - A rapid marimba trill between D6 and E6.
+   * - Twinkle
+     - Three tiny, very high bell notes: C7, G7, E7.
+   * - Vibes
+     - A rolled Fmaj7 chord on vibraphone, with its tremolo pulse.
+   * - Woodblock
+     - A knock-knock on a hollow wood block.
+   * - Xylophone
+     - Two bright xylophone strikes falling a fourth: C7 → G6.
+
 Provenance and licensing
 ~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -475,7 +555,10 @@ do not hand-edit the MP3s, or the script and the shipped audio will disagree::
     python3 tools/gen_sounds.py
 
 ``ffmpeg`` must be on ``PATH`` for the WAV → MP3 encode. The script overwrites
-the six files in place and prints each one's length and size.
+every file — and ``notifications/sounds.json`` — in place and prints each
+one's length and size. A sound's id is its file stem and the value saved in
+users' browsers: renaming one sends anyone who picked it back to the default,
+whereas its display name can change freely.
 
 How they are built
 ~~~~~~~~~~~~~~~~~~
@@ -505,6 +588,13 @@ level between the audio files and the JavaScript is how a set of sounds drifts
 out of balance. The relative levels are deliberate: the incoming ring is the
 loudest (it has to carry across a room), a new message is noticeable, and the
 in-call cues are quiet enough not to startle someone mid-sentence.
+
+The new-message sounds are the exception that proves the rule: they are
+alternatives for one alert, so they should all play at *one* level. Peak level
+is a poor guide to that — a pop is nearly all transient, a bell nearly all
+sustain — so every choice after the default is scaled to match the default's
+momentary loudness (the RMS of its loudest 400 ms), capped so nothing peaks
+above 0.95.
 
 File Upload
 -----------

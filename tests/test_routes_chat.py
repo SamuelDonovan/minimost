@@ -53,6 +53,62 @@ def test_index_authenticated(alice):
     assert resp.status_code == 200
 
 
+# ── Notification sound picker ─────────────────────────────────────────────────
+
+
+def test_index_renders_notification_sound_picker(alice):
+    html = alice.get("/").get_data(as_text=True)
+    assert 'id="settings-notif-sound"' in html
+    for sound in chat_mod.NOTIFICATION_SOUNDS:
+        assert f'<option value="{sound["id"]}">{sound["name"]}</option>' in html
+
+
+def test_notification_sound_index_matches_shipped_files():
+    sounds = chat_mod.NOTIFICATION_SOUNDS
+    # The default is first: it is what anyone who never picked one hears, and
+    # chat-sidebar.js hard-codes it as NOTIF_SOUND_DEFAULT.
+    assert sounds[0]["id"] == "marimba"
+    assert len(sounds) >= 30
+    ids = [s["id"] for s in sounds]
+    assert len(ids) == len(set(ids))
+    folder = chat_mod.NOTIFICATION_SOUND_INDEX.parent
+    for sound_id in ids:
+        assert (folder / f"{sound_id}.mp3").is_file(), sound_id
+    # And nothing shipped that the picker cannot reach.
+    assert {p.stem for p in folder.glob("*.mp3")} == set(ids)
+
+
+def test_notification_sound_index_missing_falls_back(tmp_path):
+    assert chat_mod._load_notification_sounds(tmp_path / "nope.json") == [
+        {"id": "marimba", "name": "Marimba"}
+    ]
+
+
+def test_notification_sound_index_malformed_falls_back(tmp_path):
+    path = tmp_path / "sounds.json"
+    for bad in ("not json", "{}", '[{"name": "No id"}]', "[]"):
+        path.write_text(bad)
+        assert chat_mod._load_notification_sounds(path) == [
+            {"id": "marimba", "name": "Marimba"}
+        ], bad
+
+
+def test_notification_sound_index_drops_unsafe_ids(tmp_path):
+    path = tmp_path / "sounds.json"
+    path.write_text(
+        json.dumps(
+            [
+                {"id": "chime", "name": "Chime"},
+                {"id": "../etc/passwd", "name": "Bad"},
+                {"id": "Has Space", "name": "Bad"},
+            ]
+        )
+    )
+    assert chat_mod._load_notification_sounds(path) == [
+        {"id": "chime", "name": "Chime"}
+    ]
+
+
 # ── GET /channels ─────────────────────────────────────────────────────────────
 
 
