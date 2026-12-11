@@ -422,10 +422,24 @@ Two notification channels are supported:
   ``localStorage['notifSound']`` and the mute state in
   ``localStorage['notifMuted']``. See :ref:`sound-design` for the full set.
 
-The browser tab title is updated by ``updateTitleBadge(count)`` to show
-unread count: ``(3) MiniMost``. ``startFaviconFlash()`` alternates the
-favicon between the normal icon and a red dot every second while there
-are unread messages and the tab is in the background.
+``refreshUnreadIndicators()`` keeps every unread signal on the same grand
+total (DMs + public + private channels):
+
+- The window title shows the count, ``(3) MiniMost``, via
+  ``updateTitleBadge(count)``.
+- The installed app's taskbar icon carries the same count as a badge, via
+  ``navigator.setAppBadge`` (Chrome and Edge).
+- ``startFaviconFlash()`` alternates the favicon between the normal icon and
+  a red dot every second while anything is unread.
+
+**Attention** stands in for the taskbar flash of native apps such as Outlook,
+which the web platform cannot trigger. When the unread total rises while the
+window is unfocused, ``startAttention()`` blinks the taskbar badge and, in an
+installed app, pulses the title bar orange by switching
+``<meta name="theme-color">``. Focusing the window again (or reading
+everything) calls ``stopAttention()``, which leaves a steady badge. The taskbar
+icon itself cannot be recoloured, and after a few minutes minimised the
+browser throttles the blink to about once a minute.
 
 .. _sound-design:
 

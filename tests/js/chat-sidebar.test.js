@@ -505,6 +505,97 @@ describe("updateAppBadge()", () => {
   });
 });
 
+// ── refreshUnreadIndicators / attention ──────────────────────────────────────
+describe("unread indicators and attention", () => {
+  let hasFocusSpy;
+  let meta;
+
+  function setTotals(channels, privates, dms) {
+    global.channelUnreadCount = channels;
+    global.privateChannelUnreadCount = privates;
+    global.lastUnreadCount = dms;
+  }
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    // Past the post-load settle window that holds back startup alerts.
+    jest.setSystemTime(Date.now() + 60_000);
+    hasFocusSpy = jest.spyOn(document, "hasFocus").mockReturnValue(false);
+    global.navigator.setAppBadge = jest.fn(() => Promise.resolve());
+    global.navigator.clearAppBadge = jest.fn(() => Promise.resolve());
+    meta = document.createElement("meta");
+    meta.name = "theme-color";
+    meta.content = "#1e1e1e";
+    document.head.appendChild(meta);
+    setTotals(0, 0, 0);
+    refreshUnreadIndicators(); // start from a clean, non-blinking state
+    jest.clearAllMocks();
+  });
+
+  afterEach(() => {
+    stopAttention();
+    meta.remove();
+    hasFocusSpy.mockRestore();
+    jest.useRealTimers();
+  });
+
+  test("taskbar badge counts channel and private messages, not just DMs", () => {
+    hasFocusSpy.mockReturnValue(true);
+    setTotals(2, 1, 0);
+    refreshUnreadIndicators();
+    expect(navigator.setAppBadge).toHaveBeenCalledWith(3);
+    expect(document.title).toMatch(/^\(3\)/);
+  });
+
+  test("new messages while unfocused blink the badge and pulse the title bar", () => {
+    setTotals(1, 0, 0);
+    refreshUnreadIndicators();
+    expect(meta.content).toBe(ATTENTION_COLOR);
+    expect(navigator.setAppBadge).toHaveBeenLastCalledWith(1);
+
+    jest.advanceTimersByTime(ATTENTION_INTERVAL_MS);
+    expect(meta.content).toBe("#1e1e1e");
+    expect(navigator.clearAppBadge).toHaveBeenCalled();
+
+    jest.advanceTimersByTime(ATTENTION_INTERVAL_MS);
+    expect(meta.content).toBe(ATTENTION_COLOR);
+  });
+
+  test("no attention for messages that arrive while the window has focus", () => {
+    hasFocusSpy.mockReturnValue(true);
+    setTotals(4, 0, 0);
+    refreshUnreadIndicators();
+    expect(meta.content).toBe("#1e1e1e");
+    jest.advanceTimersByTime(ATTENTION_INTERVAL_MS * 3);
+    expect(navigator.clearAppBadge).not.toHaveBeenCalled();
+  });
+
+  test("returning to the window stops it and leaves a steady badge", () => {
+    setTotals(0, 0, 2);
+    refreshUnreadIndicators();
+    jest.advanceTimersByTime(ATTENTION_INTERVAL_MS); // mid-blink: badge off
+    hasFocusSpy.mockReturnValue(true);
+    // Only the attention reset is under test: leave its follow-up refreshes
+    // pending rather than feeding them a payload they don't expect.
+    global.fetch.mockReturnValue(new Promise(() => {}));
+    reconcileOnActive();
+    expect(meta.content).toBe("#1e1e1e");
+    expect(navigator.setAppBadge).toHaveBeenLastCalledWith(2);
+    jest.clearAllMocks();
+    jest.advanceTimersByTime(ATTENTION_INTERVAL_MS * 3);
+    expect(navigator.clearAppBadge).not.toHaveBeenCalled();
+  });
+
+  test("stops once nothing is unread", () => {
+    setTotals(1, 0, 0);
+    refreshUnreadIndicators();
+    setTotals(0, 0, 0);
+    refreshUnreadIndicators();
+    expect(meta.content).toBe("#1e1e1e");
+    expect(navigator.clearAppBadge).toHaveBeenCalled();
+  });
+});
+
 // ── setFaviconHref ────────────────────────────────────────────────────────────
 describe("setFaviconHref()", () => {
   test("updates all link[rel=icon] elements", () => {

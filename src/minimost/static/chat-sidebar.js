@@ -134,19 +134,11 @@ function updateChannelUnreadBadge(el, ch, count) {
 function applyChannelUnreads(counts) {
   hasUnreadChannels = Object.values(counts).some((c) => c > 0);
   channelUnreadCount = Object.values(counts).reduce((a, b) => a + b, 0);
-  updateTitleBadge(
-    channelUnreadCount + privateChannelUnreadCount + lastUnreadCount,
-  );
+  refreshUnreadIndicators();
 
   for (const [ch, count] of Object.entries(counts)) {
     const el = document.querySelector(`[data-channel="${ch}"]`);
     if (el) updateChannelUnreadBadge(el, ch, count);
-  }
-
-  if (hasUnreadChannels || privateChannelUnreadCount > 0) {
-    startFaviconFlash();
-  } else if (lastUnreadCount === 0) {
-    stopFaviconFlash();
   }
 
   maybeNotifyUnread();
@@ -183,21 +175,13 @@ function applyPrivateChannels(channels) {
   });
 
   privateChannelUnreadCount = channels.reduce((s, pc) => s + pc.unread, 0);
-  updateTitleBadge(
-    channelUnreadCount + privateChannelUnreadCount + lastUnreadCount,
-  );
+  refreshUnreadIndicators();
 
   if (channel.startsWith("private:") && privateChannelMap[channel]) {
     const updatedName = privateChannelMap[channel];
     document.getElementById("chan").innerText = "";
     const nbt = document.getElementById("private-ch-name-bar-text");
     if (nbt) nbt.textContent = updatedName;
-  }
-
-  if (privateChannelUnreadCount > 0 || hasUnreadChannels) {
-    startFaviconFlash();
-  } else if (lastUnreadCount === 0) {
-    stopFaviconFlash();
   }
 
   maybeNotifyUnread();
@@ -488,6 +472,7 @@ function maybeNotifyUnread() {
 // page becomes active again — background polling deliberately leaves messages
 // unread, so this is what reconciles the sidebar once the user returns.
 function reconcileOnActive() {
+  stopAttention();
   sendPresence("active");
   fetchMessages();
   fetch(`/mark_read/${channel}`, { method: "POST" })
@@ -517,6 +502,87 @@ function updateAppBadge(count) {
   } else {
     navigator.clearAppBadge().catch(() => {});
   }
+}
+
+// Bring every unread signal in line with the grand total (DMs + public +
+// private channels): window title, taskbar badge and favicon. All three count
+// the same messages, so the taskbar never disagrees with the title.
+function refreshUnreadIndicators() {
+  const total = grandTotalUnread();
+  updateTitleBadge(total);
+  if (total > 0) {
+    startFaviconFlash();
+  } else {
+    stopFaviconFlash();
+  }
+  updateAttention(total);
+  // While blinking, the next blink tick redraws the badge with this total.
+  if (!attentionInterval) updateAppBadge(total);
+}
+
+// "Needs attention", the PWA stand-in for a native app flashing its taskbar
+// button (which the web platform cannot do). When new messages arrive while
+// the window is in the background, the taskbar badge blinks and, in an
+// installed app, the title bar pulses orange (Chrome and Edge colour it from
+// <meta name="theme-color">). Both stop as soon as the user comes back to the
+// window, leaving the steady badge, or once nothing is unread.
+//
+// The browser throttles timers in a hidden window to about once a minute after
+// a few minutes, so the blink slows down in a long-minimised window; the
+// steady badge underneath is unaffected.
+const ATTENTION_COLOR = "#e8833a";
+const ATTENTION_INTERVAL_MS = 1000;
+let attentionInterval = null;
+let attentionOn = false;
+let lastAttentionTotal = 0;
+
+function updateAttention(total) {
+  if (total === 0) {
+    stopAttention();
+  } else if (
+    total > lastAttentionTotal &&
+    !pageActive() &&
+    Date.now() >= notifReadyAt
+  ) {
+    startAttention();
+  }
+  lastAttentionTotal = total;
+}
+
+function themeColorMeta() {
+  return document.querySelector("meta[name='theme-color']");
+}
+
+function setAttentionFrame(on) {
+  attentionOn = on;
+  const meta = themeColorMeta();
+  if (meta) {
+    meta.dataset.baseColor ??= meta.content;
+    meta.content = on ? ATTENTION_COLOR : meta.dataset.baseColor;
+  }
+  if (on) {
+    updateAppBadge(grandTotalUnread());
+  } else if ("clearAppBadge" in navigator) {
+    navigator.clearAppBadge().catch(() => {});
+  }
+}
+
+function startAttention() {
+  if (attentionInterval) return;
+  setAttentionFrame(true);
+  attentionInterval = setInterval(
+    () => setAttentionFrame(!attentionOn),
+    ATTENTION_INTERVAL_MS,
+  );
+}
+
+function stopAttention() {
+  if (!attentionInterval) return;
+  clearInterval(attentionInterval);
+  attentionInterval = null;
+  setAttentionFrame(false);
+  // Back to the steady state: the badge shows the count without blinking.
+  updateAppBadge(grandTotalUnread());
 }
 
 // Favicon flash for unread notifications
@@ -573,19 +639,7 @@ function refreshTotalUnreadCount() {
 // fetcher above and the SSE "unread_count" event.
 function applyUnreadCount(data) {
   lastUnreadCount = data.count;
-  updateTitleBadge(
-    channelUnreadCount + privateChannelUnreadCount + lastUnreadCount,
-  );
-  updateAppBadge(lastUnreadCount);
-  if (
-    lastUnreadCount > 0 ||
-    hasUnreadChannels ||
-    privateChannelUnreadCount > 0
-  ) {
-    startFaviconFlash();
-  } else {
-    stopFaviconFlash();
-  }
+  refreshUnreadIndicators();
   maybeNotifyUnread();
 }
 
