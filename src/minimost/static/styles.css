@@ -2926,14 +2926,13 @@ a {
   align-items: center;
   gap: 10px;
   padding: 7px 16px;
-  background:
-    linear-gradient(
-      90deg,
-      rgba(240, 173, 78, 0.2),
-      rgba(240, 173, 78, 0.07) 60%,
-      transparent
-    ),
-    #1e1e1e;
+  background-color: #1e1e1e;
+  background-image: linear-gradient(
+    90deg,
+    rgba(240, 173, 78, 0.2),
+    rgba(240, 173, 78, 0.07) 60%,
+    transparent
+  );
   border-bottom: 1px solid rgba(240, 173, 78, 0.3);
   font-size: 13px;
   color: #f0c674;
@@ -2969,14 +2968,13 @@ a {
   /* The tint is translucent, so the banner names the opaque colour it paints
      over (body's background) as its final layer rather than leaving the text
      contrast dependent on whatever happens to be behind it. */
-  background:
-    linear-gradient(
-      90deg,
-      rgba(21, 101, 192, 0.22),
-      rgba(21, 101, 192, 0.08) 60%,
-      transparent
-    ),
-    #1e1e1e;
+  background-color: #1e1e1e;
+  background-image: linear-gradient(
+    90deg,
+    rgba(21, 101, 192, 0.22),
+    rgba(21, 101, 192, 0.08) 60%,
+    transparent
+  );
   border-bottom: 1px solid rgba(74, 158, 255, 0.28);
   font-size: 13px;
   color: #cfe4ff;
@@ -4141,8 +4139,63 @@ a {
   .call-tile.speaking .call-tile-avatar::after,
   #call-incoming,
   #jump-latest,
-  .modal-content {
+  .modal-content,
+  .typing-dots span {
     animation: none;
+  }
+  /* The typing indicator's hide waits on animationend, so it keeps an
+     animation — a fade in place instead of a slide. */
+  #typing-indicator.typing-in {
+    animation: typingFadeIn 0.2s ease-out forwards;
+  }
+  #typing-indicator.typing-out {
+    animation: typingFadeOut 0.2s ease-in forwards;
+  }
+  /* Hover lifts and press squashes go; colour and opacity fades stay. */
+  .edit-actions button,
+  .modal-actions button {
+    transition:
+      background 0.15s,
+      color 0.15s,
+      border-color 0.15s;
+  }
+  .icon-btn {
+    transition: opacity 0.2s;
+  }
+  .format-btn {
+    transition:
+      opacity 0.15s,
+      background 0.15s;
+  }
+  .color-swatch,
+  #screenshare-viewer-strip .ss-tile {
+    transition: border-color 0.15s;
+  }
+  .ss-banner-btn,
+  .call-ctrl-btn {
+    transition:
+      background 0.15s,
+      color 0.15s;
+  }
+  .call-btn-accept,
+  .call-btn-reject {
+    transition: filter 0.15s;
+  }
+}
+@keyframes typingFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes typingFadeOut {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
   }
 }
 

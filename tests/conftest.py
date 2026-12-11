@@ -56,8 +56,6 @@ def isolated_dbs(tmp_path, monkeypatch):
 
     _init_tables()
 
-    yield
-
 
 def _add_user(auth_db, username, password="Password1!"):
     db = sqlite3.connect(auth_db)

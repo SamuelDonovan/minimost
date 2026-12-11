@@ -31,7 +31,7 @@ function openCreatePrivateChannel() {
   privateChSuggestions.style.display = "none";
   document.getElementById("private-ch-name-error").textContent = "";
   if (!globalThis.usersLoaded) {
-    fetch("/users")
+    void fetch("/users")
       .then((r) => r.json())
       .then((u) => {
         globalThis.allUsers = u;
@@ -93,7 +93,7 @@ document.getElementById("private-ch-create-btn").onclick = async () => {
   const data = await resp.json();
   closeCreatePrivateChannel();
   privateChannelMap[data.channel] = data.name;
-  loadSidebar();
+  void loadSidebar();
   switchChannel(data.channel);
   focusMessageInput();
 };
@@ -398,6 +398,6 @@ document.getElementById("add-member-submit-btn").onclick = async () => {
   }
 
   addMemberInput.value = "";
-  renderMembersList();
-  updateMembersCount();
+  void renderMembersList();
+  void updateMembersCount();
 };

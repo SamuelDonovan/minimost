@@ -22,7 +22,7 @@
         <form method="post" autocomplete="on">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <div class="auth-field">
-                <input id="username" type="text" name="username" placeholder="Username" aria-label="Username" required autocomplete="username" autofocus value="{{ username or '' }}" pattern="[A-Za-z0-9_\-]{1,32}" maxlength="32">
+                <input id="username" type="text" name="username" placeholder="Username" aria-label="Username" required autocomplete="username" value="{{ username or '' }}" pattern="[A-Za-z0-9_\-]{1,32}" maxlength="32">
                 <p id="username-message" aria-live="polite"></p>
                 {{ password_fields("Password", "Confirm password") }}
             </div>

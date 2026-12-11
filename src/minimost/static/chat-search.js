@@ -211,7 +211,7 @@ function openSearchPanel() {
   if (searchWrap.classList.contains("open")) return;
   searchWrap.classList.add("open");
   populateSearchChannels();
-  ensureSearchUsersLoaded();
+  void ensureSearchUsersLoaded();
 }
 
 function closeSearchPanel() {
@@ -587,7 +587,7 @@ function _handleVisualKey(e) {
   } else if (key === "p") {
     // Stay in visual mode: unlike reply or edit, pinning does not move focus
     // anywhere, so dropping the selection would just cost the user their place.
-    togglePin(id);
+    void togglePin(id);
   }
 }
 
@@ -676,7 +676,7 @@ function _handleNormalKey(e) {
     focusMessageInput();
   } else if (e.key === "o") {
     e.preventDefault();
-    openDmModal();
+    void openDmModal();
   } else if (e.key === "/" || e.key === "f") {
     e.preventDefault();
     startSearch();
@@ -863,7 +863,7 @@ const runSearch = debounce(() => {
     return;
   }
   const q = searchInput.value.trim();
-  fetch(`/search_messages?${params.toString()}`)
+  void fetch(`/search_messages?${params.toString()}`)
     .then((r) => r.json())
     .then((data) => _renderSearchResults(data, q));
 }, 250);
@@ -911,15 +911,15 @@ searchInput.addEventListener("keydown", (e) => {
 // Starup
 document.addEventListener("DOMContentLoaded", () => {
   initFavicon();
-  loadSidebar();
-  fetchMentions();
+  void loadSidebar();
+  void fetchMentions();
   document.getElementById("chan").innerText = channel;
   switchChannel(channel);
-  updateMembersCount();
+  void updateMembersCount();
   // switchChannel() early-returns for the startup channel (it is already the
   // open one), so its refreshPins() never runs — prime the pin list here the
   // same way the first message page is primed below.
-  refreshPins();
+  void refreshPins();
   // Announce presence immediately on load rather than waiting for the first input event.
   sendPresence(document.visibilityState === "visible" ? "active" : "hidden");
 
@@ -1472,7 +1472,7 @@ const _previewObserver = new IntersectionObserver(
     entries.forEach((entry) => {
       if (!entry.isIntersecting) return;
       _previewObserver.unobserve(entry.target);
-      attachPreview(entry.target);
+      void attachPreview(entry.target);
     });
   },
   {

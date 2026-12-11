@@ -97,7 +97,7 @@ async function loadSidebar() {
 }
 
 function refreshChannels() {
-  fetch("/channel_unreads")
+  void fetch("/channel_unreads")
     .then((r) => r.json())
     .then(applyChannelUnreads);
 }
@@ -153,7 +153,7 @@ function applyChannelUnreads(counts) {
 }
 
 function refreshPrivateChannels() {
-  fetch("/private_channels")
+  void fetch("/private_channels")
     .then((r) => r.json())
     .then(applyPrivateChannels);
 }
@@ -205,7 +205,7 @@ function applyPrivateChannels(channels) {
 }
 
 function refreshDMs() {
-  fetch("/dms")
+  void fetch("/dms")
     .then((r) => r.json())
     .then(applyDMs);
 }
@@ -369,7 +369,7 @@ function setPresence(presenceEl, state) {
 }
 
 function refreshPresence() {
-  fetch("/online_users")
+  void fetch("/online_users")
     .then((r) => r.json())
     .then(applyOnlineUsers);
 }
@@ -564,7 +564,7 @@ function stopFaviconFlash() {
 }
 
 function refreshTotalUnreadCount() {
-  fetch("/unread_count")
+  void fetch("/unread_count")
     .then((r) => r.json())
     .then(applyUnreadCount);
 }
@@ -649,7 +649,7 @@ function sidebarEntry(label, channelName, unread = 0) {
     closeBtn.textContent = "×";
     closeBtn.onclick = (e) => {
       e.stopPropagation();
-      closeDm(channelName);
+      void closeDm(channelName);
     };
     d.appendChild(closeBtn);
   } else {

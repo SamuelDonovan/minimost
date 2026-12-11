@@ -106,7 +106,7 @@ function resetDmModal() {
 
 // Fetch users when the DM modal is opened
 document.getElementById("new-dm-btn").onclick = async () => {
-  openDmModal();
+  void openDmModal();
 };
 
 function updateSuggestions() {

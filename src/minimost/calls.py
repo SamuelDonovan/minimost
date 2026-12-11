@@ -78,6 +78,15 @@ _SQL_LIVE_PARTICIPANT = _SQL_LIVE_ACCEPTED + " AND COALESCE(pr.last_seen, 0) >= 
 
 _SQL_CALL_STATE = "SELECT state FROM calls WHERE call_id = ?"
 _SQL_DELETE_SIGNALS = "DELETE FROM call_signals WHERE call_id = ?"
+# Drop every signal one user sent or was sent in a call: their peer
+# connections are gone, so replaying them would renegotiate into a dead end.
+_SQL_DELETE_USER_SIGNALS = (
+    "DELETE FROM call_signals WHERE call_id = ? AND (to_user = ? OR from_user = ?)"
+)
+_SQL_INVITE_PARTICIPANT = (
+    "INSERT INTO call_participants (call_id, username, role, state, invited_ts)"
+    " VALUES (?, ?, 'participant', 'pending', ?)"
+)
 _SQL_PARTICIPANT = (
     "SELECT state FROM call_participants WHERE call_id = ? AND username = ?"
 )
@@ -415,9 +424,7 @@ def initiate_call():
         )
         for other in others:
             db.execute(
-                "INSERT INTO call_participants"
-                " (call_id, username, role, state, invited_ts)"
-                " VALUES (?, ?, 'participant', 'pending', ?)",
+                _SQL_INVITE_PARTICIPANT,
                 (call_id, other, now),
             )
         db.commit()
@@ -583,9 +590,7 @@ def accept_call(call_id):
             if user not in _participants_for_channel(channel):
                 return jsonify({"error": "not a participant in this call"}), 403
             db.execute(
-                "INSERT INTO call_participants"
-                " (call_id, username, role, state, invited_ts)"
-                " VALUES (?, ?, 'participant', 'pending', ?)",
+                _SQL_INVITE_PARTICIPANT,
                 (call_id, user, now),
             )
 
@@ -607,8 +612,7 @@ def accept_call(call_id):
         # fresh cursor below — otherwise the replay renegotiates their new
         # connections into a dead end.
         db.execute(
-            "DELETE FROM call_signals"
-            " WHERE call_id = ? AND (to_user = ? OR from_user = ?)",
+            _SQL_DELETE_USER_SIGNALS,
             (call_id, user, user),
         )
 
@@ -740,8 +744,7 @@ def end_call(call_id):
         # long call does not accumulate the debris of everyone who passed
         # through it.
         db.execute(
-            "DELETE FROM call_signals"
-            " WHERE call_id = ? AND (to_user = ? OR from_user = ?)",
+            _SQL_DELETE_USER_SIGNALS,
             (call_id, user, user),
         )
 
@@ -809,8 +812,7 @@ def report_participant_gone(call_id):
 
         db.execute(_SQL_CLEAR_SCREENSHARE, (call_id, target))
         db.execute(
-            "DELETE FROM call_signals"
-            " WHERE call_id = ? AND (to_user = ? OR from_user = ?)",
+            _SQL_DELETE_USER_SIGNALS,
             (call_id, target, target),
         )
         if _live_members(db, call_id, now) < 2:
@@ -887,9 +889,7 @@ def invite_to_call(call_id):
             )
         else:
             db.execute(
-                "INSERT INTO call_participants"
-                " (call_id, username, role, state, invited_ts)"
-                " VALUES (?, ?, 'participant', 'pending', ?)",
+                _SQL_INVITE_PARTICIPANT,
                 (call_id, target, time.time()),
             )
         db.commit()

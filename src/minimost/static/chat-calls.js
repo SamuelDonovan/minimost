@@ -358,7 +358,7 @@ function closeActiveCallUI() {
     sb.classList.remove("active");
     sb.title = "Share your screen (S)";
   }
-  if (document.fullscreenElement === panel) document.exitFullscreen?.();
+  if (document.fullscreenElement === panel) void document.exitFullscreen?.();
 }
 
 function _startCallTimer() {
@@ -515,7 +515,7 @@ function _updateScreenTile(el, spec, pState) {
   const stream = spec.self ? screenStream : pState?.screenStream;
   if (stream && video.srcObject !== stream) {
     video.srcObject = stream;
-    _playMedia(video);
+    void _playMedia(video);
   }
 }
 
@@ -688,7 +688,7 @@ function toggleCallMinimized(force) {
     .classList.toggle("minimized", callMinimized);
   if (callMinimized) {
     document.getElementById("call-invite-panel").style.display = "none";
-    if (document.fullscreenElement) document.exitFullscreen?.();
+    if (document.fullscreenElement) void document.exitFullscreen?.();
   }
   _renderCall();
 }
@@ -696,7 +696,7 @@ function toggleCallMinimized(force) {
 function _toggleFullscreen(el) {
   if (!el?.requestFullscreen) return;
   if (document.fullscreenElement === el) {
-    document.exitFullscreen?.();
+    void document.exitFullscreen?.();
   } else {
     el.requestFullscreen().catch(() => {});
   }
@@ -909,6 +909,26 @@ function _stopCallSignaling() {
   _callSignalPolling = false;
 }
 
+// Signals must be applied strictly in the order they were sent — an answer
+// before its offer, or a description after its candidates, breaks the
+// negotiation — so each handler waits for the one before it to settle. A
+// rejection stops the rest, exactly as a throw would end a loop.
+function _inOrder(items, handle) {
+  return items.reduce(
+    (prev, item) => prev.then(() => handle(item)),
+    Promise.resolve(),
+  );
+}
+
+// addIceCandidate already queues on the connection's own operations chain, so
+// a buffered batch can be handed over at once without losing its order. A
+// stale candidate is harmless, so one failing never blocks the others.
+function _addIceCandidates(pc, candidates) {
+  return Promise.all(
+    candidates.map((c) => pc.addIceCandidate(c).catch(() => {})),
+  );
+}
+
 async function _pollCallSignals() {
   if (!activeCallId || _callSignalPolling) return;
   _callSignalPolling = true;
@@ -918,10 +938,10 @@ async function _pollCallSignals() {
     );
     if (!resp.ok) return;
     const signals = await resp.json();
-    for (const sig of signals) {
+    await _inOrder(signals, (sig) => {
       lastCallSignalId = Math.max(lastCallSignalId, sig.id);
-      await _handleCallSignal(sig);
-    }
+      return _handleCallSignal(sig);
+    });
   } catch {
     /* ignore transient errors */
   } finally {
@@ -953,8 +973,7 @@ async function _handleCallSignal(sig) {
     if (pState.ignoreOffer) return;
 
     await pc.setRemoteDescription(desc);
-    for (const c of pState.pendingCandidates)
-      await pc.addIceCandidate(c).catch(() => {});
+    await _addIceCandidates(pc, pState.pendingCandidates);
     pState.pendingCandidates = [];
 
     if (desc.type === "offer") {
@@ -1065,7 +1084,7 @@ function _createPeerConnection(username, pState) {
 
   pc.onicecandidate = ({ candidate }) => {
     if (candidate)
-      _sendCallSignal(username, "ice_candidate", candidate.toJSON());
+      void _sendCallSignal(username, "ice_candidate", candidate.toJSON());
   };
 
   pc.ontrack = (e) => _handleRemoteTrack(username, e);
@@ -1268,7 +1287,7 @@ function _handlePeerGone(username) {
   _removeRemoteParticipant(username);
   // Last peer standing: the call is over whatever the server still believes,
   // and endCall() tells it so, which frees the channel for the next call.
-  if (activeCallId && remoteParticipants.size === 0) endCall();
+  if (activeCallId && remoteParticipants.size === 0) void endCall();
 }
 
 function _removeAllParticipants() {
@@ -1435,7 +1454,7 @@ async function _startStandaloneShare(displayStream) {
 
   _tuneScreenTrack(displayStream.getVideoTracks()[0]);
   displayStream.getVideoTracks()[0].addEventListener("ended", () => {
-    if (standaloneShareId) _stopStandaloneShare();
+    if (standaloneShareId) void _stopStandaloneShare();
   });
 
   const sbtn = document.getElementById("topbar-share-btn");
@@ -1455,10 +1474,10 @@ async function _pollStandaloneSignals() {
     );
     if (!resp.ok) return;
     const signals = await resp.json();
-    for (const sig of signals) {
+    await _inOrder(signals, (sig) => {
       standaloneLastSignalId = Math.max(standaloneLastSignalId, sig.id);
-      await _handleSharerSignal(sig);
-    }
+      return _handleSharerSignal(sig);
+    });
   } catch {
     /* ignore transient errors */
   } finally {
@@ -1484,7 +1503,7 @@ function _createViewerPeer(viewer) {
   standaloneViewerPeers.set(viewer, pc);
   pc.onicecandidate = ({ candidate }) => {
     if (candidate)
-      _sendShareSignal(
+      void _sendShareSignal(
         standaloneShareId,
         viewer,
         "ice_candidate",
@@ -1498,7 +1517,7 @@ function _createViewerPeer(viewer) {
 async function _flushPendingShareCandidates(viewer, pc) {
   const pending = standaloneViewerPending.get(viewer);
   if (!pending) return;
-  for (const c of pending) await pc.addIceCandidate(c).catch(() => {});
+  await _addIceCandidates(pc, pending);
   standaloneViewerPending.delete(viewer);
 }
 
@@ -1899,13 +1918,13 @@ function _startShareViewerConnection(share) {
     // A screen share may legitimately carry tab/system audio, so unlike an
     // in-call screen tile this element cannot simply be muted. Try with sound,
     // fall back to muted, and restore audio on the first gesture.
-    _playMedia(viewer.videoEl).then((lostAudio) => {
+    void _playMedia(viewer.videoEl).then((lostAudio) => {
       if (lostAudio) _unmuteOnFirstGesture(viewer.videoEl);
     });
   };
   pc.onicecandidate = ({ candidate }) => {
     if (candidate)
-      _sendShareSignal(
+      void _sendShareSignal(
         share.share_id,
         share.sharer,
         "ice_candidate",
@@ -1914,7 +1933,7 @@ function _startShareViewerConnection(share) {
   };
   _logPeerState(pc, `view:${share.sharer}`);
 
-  (async () => {
+  void (async () => {
     try {
       await pc.setLocalDescription(await pc.createOffer());
       await _sendShareSignal(
@@ -1930,25 +1949,31 @@ function _startShareViewerConnection(share) {
   return viewer;
 }
 
+// Each watched share is its own signalling session, so they are polled side by
+// side; only the signals within one share need to stay in order.
 async function _pollViewerSignals() {
-  for (const [id, viewer] of shareViewers) {
-    if (viewer.polling) continue;
-    viewer.polling = true;
-    try {
-      const resp = await fetch(
-        `/screenshare/${id}/signals?after=${viewer.lastSignalId}`,
-      );
-      if (!resp.ok) continue;
-      const signals = await resp.json();
-      for (const sig of signals) {
-        viewer.lastSignalId = Math.max(viewer.lastSignalId, sig.id);
-        await _handleViewerSignal(viewer, sig);
-      }
-    } catch {
-      /* ignore transient errors */
-    } finally {
-      viewer.polling = false;
-    }
+  await Promise.all(
+    [...shareViewers].map(([id, viewer]) => _pollOneViewer(id, viewer)),
+  );
+}
+
+async function _pollOneViewer(id, viewer) {
+  if (viewer.polling) return;
+  viewer.polling = true;
+  try {
+    const resp = await fetch(
+      `/screenshare/${id}/signals?after=${viewer.lastSignalId}`,
+    );
+    if (!resp.ok) return;
+    const signals = await resp.json();
+    await _inOrder(signals, (sig) => {
+      viewer.lastSignalId = Math.max(viewer.lastSignalId, sig.id);
+      return _handleViewerSignal(viewer, sig);
+    });
+  } catch {
+    /* ignore transient errors */
+  } finally {
+    viewer.polling = false;
   }
 }
 
@@ -1956,7 +1981,7 @@ async function _handleViewerSignal(viewer, sig) {
   const pc = viewer.pc;
   if (sig.type === "answer") {
     await pc.setRemoteDescription(sig.payload);
-    for (const c of viewer.pending) await pc.addIceCandidate(c).catch(() => {});
+    await _addIceCandidates(pc, viewer.pending);
     viewer.pending = [];
   } else if (sig.type === "ice_candidate") {
     if (pc.remoteDescription) {
@@ -1989,14 +2014,14 @@ function closeShareViewer() {
   viewShareId = null;
   viewerFocusShareId = null;
   const overlay = document.getElementById("screenshare-viewer");
-  if (document.fullscreenElement === overlay) document.exitFullscreen?.();
+  if (document.fullscreenElement === overlay) void document.exitFullscreen?.();
   overlay.style.display = "none";
   _renderShareBanner();
 }
 
 // Clean up standalone share state when switching channels
 function _cleanupStandaloneShare() {
-  if (standaloneShareId) _stopStandaloneShare();
+  if (standaloneShareId) void _stopStandaloneShare();
   if (viewShareId) closeShareViewer();
   _currentRemoteShares = [];
   _currentRemoteShare = null;
@@ -2190,7 +2215,7 @@ function _cleanupCall() {
   }
   // If the others are still talking, offer the way back in immediately rather
   // than leaving a gap until the next push.
-  refreshActiveChannelCall();
+  void refreshActiveChannelCall();
 }
 
 function toggleAudioMute() {
@@ -2474,7 +2499,7 @@ async function joinActiveCall() {
   if (!resp.ok) {
     const err = await resp.json().catch(() => ({}));
     showToast(err.error || "Could not join the call");
-    refreshActiveChannelCall();
+    void refreshActiveChannelCall();
     return;
   }
   const accepted = await resp.json().catch(() => ({}));

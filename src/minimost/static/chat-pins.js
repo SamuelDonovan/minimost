@@ -96,7 +96,7 @@ function renderPins() {
       // Without this the row's own handler fires too and jumps to the message
       // the user just asked to remove from the list.
       e.stopPropagation();
-      togglePin(pin.id);
+      void togglePin(pin.id);
     };
     row.appendChild(unpin);
 

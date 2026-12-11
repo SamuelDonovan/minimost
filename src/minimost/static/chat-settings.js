@@ -689,7 +689,7 @@ async function openUsersModal() {
     document.getElementById("add-member-input").value = "";
     document.getElementById("add-member-suggestions").style.display = "none";
     if (!globalThis.usersLoaded) {
-      fetch("/users")
+      void fetch("/users")
         .then((r) => r.json())
         .then((u) => {
           globalThis.allUsers = u;
@@ -799,7 +799,7 @@ async function renderMembersList() {
       callBtn.onclick = () => {
         closeUsersModal();
         switchChannel(dmCh);
-        startCall();
+        void startCall();
       };
 
       const ssBtn = document.createElement("button");
@@ -809,7 +809,7 @@ async function renderMembersList() {
       ssBtn.onclick = () => {
         closeUsersModal();
         switchChannel(dmCh);
-        toggleStandaloneScreenShare();
+        void toggleStandaloneScreenShare();
       };
 
       actions.appendChild(dmBtn);

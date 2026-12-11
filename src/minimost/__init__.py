@@ -524,7 +524,7 @@ def _wants_json() -> bool:
     if request.is_json or request.headers.get("X-Requested-With") == "XMLHttpRequest":
         return True
     accept = request.accept_mimetypes
-    return accept["application/json"] > accept["text/html"]
+    return accept.quality("application/json") > accept.quality("text/html")
 
 
 def _error_response(status: int, message: str):
