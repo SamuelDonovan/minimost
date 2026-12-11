@@ -1734,12 +1734,31 @@ textarea {
   border-color: #007acc;
 }
 #msg {
-  flex: 1;
+  /* Not flex: 1 — a flex-basis overrides height in this column box, which
+     would pin the box at its rows="3" size and defeat the sizing below. */
+  flex: 0 0 auto;
   border: none;
   background: transparent;
   outline: none;
   resize: none;
   padding: 0;
+  /* Grows with its content (autosizeComposer in chat.html) up to this cap,
+     then scrolls, so a long draft never pushes the message list off screen. */
+  max-height: 40vh;
+  overflow-y: auto;
+}
+/* Expanded drafting mode: a tall editor for long messages, still leaving a
+   strip of the conversation visible above it. */
+#input.expanded #msg {
+  height: min(65vh, calc(100vh - 220px));
+  max-height: none;
+}
+#expand-btn .collapse-icon,
+#input.expanded #expand-btn .expand-icon {
+  display: none;
+}
+#input.expanded #expand-btn .collapse-icon {
+  display: inline;
 }
 #input-actions {
   display: flex;

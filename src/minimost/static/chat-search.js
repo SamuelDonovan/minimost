@@ -1667,6 +1667,8 @@ function applyChatFontSize(size) {
   document.getElementById("chat").style.fontSize = size + "px";
   document.getElementById("msg").style.fontSize = size + "px";
   document.getElementById("typing-indicator").style.fontSize = size + "px";
+  // The composer sizes itself to its content; re-measure at the new font size.
+  globalThis.autosizeComposer?.();
 }
 
 (function () {
