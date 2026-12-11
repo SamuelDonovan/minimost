@@ -1788,19 +1788,6 @@ textarea {
   max-height: 40vh;
   overflow-y: auto;
 }
-/* Expanded drafting mode: a tall editor for long messages, still leaving a
-   strip of the conversation visible above it. */
-#input.expanded #msg {
-  height: min(65vh, calc(100vh - 220px));
-  max-height: none;
-}
-#expand-btn .collapse-icon,
-#input.expanded #expand-btn .expand-icon {
-  display: none;
-}
-#input.expanded #expand-btn .collapse-icon {
-  display: inline;
-}
 #input-actions {
   display: flex;
   flex-direction: row;

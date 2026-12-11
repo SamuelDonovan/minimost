@@ -256,10 +256,6 @@
                     <button type="button" onclick="openCodeBlockPicker(event)" id="codeblock-btn" class="icon-btn format-btn" title="Code block" aria-label="Code block">
                         <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
                     </button>
-                    <button type="button" onclick="toggleComposerExpanded()" id="expand-btn" class="icon-btn format-btn" title="Expand editor (Ctrl+Shift+Enter)" aria-label="Expand editor" aria-pressed="false">
-                        <svg class="expand-icon" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
-                        <svg class="collapse-icon" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24"><polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
-                    </button>
                 </div>
                 <div id="input-actions-main">
                 <span id="char-count" class="char-count hidden" aria-live="polite"></span>
@@ -661,7 +657,6 @@
         <ul>
             <li><kbd>Enter</kbd> – Send message</li>
             <li><kbd>Shift + Enter</kbd> – New line</li>
-            <li><kbd>Ctrl + Shift + Enter</kbd> – Expand or collapse the message box for drafting long messages (it also grows as you type)</li>
             <li><kbd>↑</kbd> – Edit your last message (with the box empty)</li>
             <li>While editing: <kbd>Ctrl Enter</kbd> saves, <kbd>Esc</kbd> cancels</li>
             <li>Hover a message to reply, edit, delete, or react with emoji</li>
@@ -1062,36 +1057,19 @@ function updateSendState() {
     autosizeComposer();
 }
 
-// Composer sizing. Normally the box grows with its content, from its resting
-// height up to the CSS max-height, and scrolls beyond that. Expanded mode
-// (button or Ctrl+Shift+Enter) hands the height to CSS instead: a tall drafting
-// area for long messages, which folds away again once the message is sent.
-// Every path that changes the draft ends in updateSendState(), which calls this.
-let composerExpanded = false;
+// Composer sizing: the box grows with its content, from its resting height up
+// to the CSS max-height, and scrolls beyond that. Every path that changes the
+// draft ends in updateSendState(), which calls this.
 function autosizeComposer() {
     const chatEl = document.getElementById("chat");
     // The message list shrinks as the composer grows: keep it pinned to the
     // newest message if it was there, rather than letting the growth hide it.
     const pinned = chatEl && isNearBottom(chatEl);
+    // Drop the old height first so scrollHeight measures the content alone;
+    // without it the box could grow but never shrink back.
     msgBox.style.height = "";
-    if (!composerExpanded) msgBox.style.height = msgBox.scrollHeight + "px";
+    msgBox.style.height = msgBox.scrollHeight + "px";
     if (pinned) chatEl.scrollTop = chatEl.scrollHeight;
-}
-
-function setComposerExpanded(on) {
-    composerExpanded = on;
-    document.getElementById("input").classList.toggle("expanded", on);
-    const btn = document.getElementById("expand-btn");
-    btn.setAttribute("aria-pressed", String(on));
-    const label = on ? "Collapse editor" : "Expand editor";
-    btn.setAttribute("aria-label", label);
-    btn.title = `${label} (Ctrl+Shift+Enter)`;
-    autosizeComposer();
-}
-
-function toggleComposerExpanded() {
-    setComposerExpanded(!composerExpanded);
-    msgBox.focus();
 }
 
 // Show a live character counter as the message nears the limit, turning red
@@ -1260,13 +1238,6 @@ function editLastOwnMessage() {
 }
 
 msgBox.addEventListener("keydown", e => {
-    // Checked before the send handling: with Ctrl+Enter-to-send this chord
-    // would otherwise also send.
-    if (e.key === "Enter" && e.ctrlKey && e.shiftKey) {
-        e.preventDefault();
-        toggleComposerExpanded();
-        return;
-    }
     if (e.key === "Enter") {
         const enterToSend = localStorage.getItem("enterToSend") !== "false";
         if (enterToSend ? !e.shiftKey : e.ctrlKey) {
@@ -3072,7 +3043,6 @@ function send() {
             msgBox.value = "";
             pendingFiles = [];
             preview.innerHTML = "";
-            setComposerExpanded(false);
             updateSendState();
             cancelReply();
             fetchMessages();

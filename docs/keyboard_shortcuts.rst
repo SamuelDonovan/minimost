@@ -18,11 +18,6 @@ Messaging
      - Send the composed message.
    * - ``Shift + Enter``
      - Insert a newline (multi-line message).
-   * - ``Ctrl + Shift + Enter``
-     - Expand or collapse the message input box for drafting long messages
-       (also available from the expand button in its toolbar). The box grows
-       with its content on its own; expanded mode gives a tall editor and
-       folds away again once the message is sent.
    * - ``Esc``
      - Unfocus the message input box; close any open modal or cancel
        an in-progress reply or edit. Also closes the ``@``-mention dropdown.
