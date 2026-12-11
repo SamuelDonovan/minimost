@@ -89,6 +89,9 @@ Every message lives exactly once in a single shared SQLite file
   pinned once for the whole channel, not once per user). ``channel`` is
   denormalised from the message row so the per-channel list is answered from
   ``idx_pins_channel_ts`` without a join to find candidates.
+- **bookmarks** — one row per ``(user, message_id)``: the private, per-user
+  counterpart to ``pins``. The primary key doubles as the index for the only
+  read, "this user's bookmarks".
 
 **Why a single database?**
 
@@ -257,6 +260,10 @@ the payload to the *same* render function the poller used (``applyMessages``,
    * - ``mentions`` / ``unread_count``
      - 2 s / 5 s
      - Unread @-mentions and the tab-title unread total.
+   * - ``bookmarks``
+     - 1 s
+     - The user's own bookmarks across every channel (private, so it rides
+       the global, per-user part of the stream rather than the channel part).
    * - ``incoming_calls`` / ``screenshares``
      - 1 s
      - Incoming-call overlay and the active screen-share banner.

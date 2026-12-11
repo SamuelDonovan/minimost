@@ -152,6 +152,10 @@ MAX_PINS_PER_CHANNEL = 50
 # thousands of characters, and the list only ever renders one truncated line of
 # it, so the rest is pure weight in a payload that is re-pushed on every change.
 PIN_PREVIEW_CHARS = 300
+# Ceiling on one user's bookmarks. Higher than the per-channel pin cap because a
+# bookmark list spans every channel, but still bounded: the list is pushed in
+# full on the user's own streams whenever it changes.
+MAX_BOOKMARKS_PER_USER = 200
 _INSERT_MSG_SQL = (
     "INSERT INTO messages (channel, sender, content, content_type, ts)"
     " VALUES (?, ?, ?, ?, ?)"
@@ -1151,6 +1155,9 @@ def _apply_delete_to_messages(user, delete_type):
         db.execute("DELETE FROM reactions WHERE reactor = ?", (user,))
     db.execute("DELETE FROM read_state WHERE user = ?", (user,))
     db.execute("DELETE FROM dm_hidden WHERE user = ?", (user,))
+    # Bookmarks are private to their owner, so they go with the account on
+    # either delete type — nobody else could ever see them.
+    db.execute("DELETE FROM bookmarks WHERE user = ?", (user,))
     db.commit()
     db.close()
 
@@ -2759,17 +2766,28 @@ def _pins_for_channel(db, channel):
     ).fetchall()
     return [
         {
-            "id": r["id"],
-            "channel": r["channel"],
-            "sender": r["sender"],
-            "content": (r["content"] or "")[:PIN_PREVIEW_CHARS],
-            "filename": r["filename"],
-            "ts": r["ts"],
+            **_saved_message_preview(r),
             "pinned_by": r["pinned_by"],
             "pinned_ts": r["pinned_ts"],
         }
         for r in rows
     ]
+
+
+def _saved_message_preview(r):
+    """Shape a message row for the pin and bookmark lists.
+
+    Both lists render one truncated line per message and jump to the real one
+    for the rest, so ``content`` is cut to :data:`PIN_PREVIEW_CHARS`.
+    """
+    return {
+        "id": r["id"],
+        "channel": r["channel"],
+        "sender": r["sender"],
+        "content": (r["content"] or "")[:PIN_PREVIEW_CHARS],
+        "filename": r["filename"],
+        "ts": r["ts"],
+    }
 
 
 @chat_bp.route("/pins/<channel>", methods=["GET"])
@@ -2883,6 +2901,126 @@ def pin(msg_id):
     db.close()
 
     return jsonify(pins)
+
+
+def _bookmarks_for_user(db, user):
+    """Return *user*'s bookmarked messages, most recently bookmarked first.
+
+    Shared by the :func:`bookmarks` route and the :func:`bookmark` toggle.
+
+    Scoped to the channels *user* can read **now**, through the same filter
+    search and mentions use (:func:`_search_access`): a bookmark in a private
+    channel they have since left drops out of the list rather than continuing to
+    show its text. The row itself is kept, so it comes back if they rejoin. A
+    soft-deleted message is excluded the same way :func:`_pins_for_channel`
+    excludes it.
+    """
+    access_clause, access_params, history_starts = _search_access(user)
+    rows = db.execute(
+        "SELECT m.id, m.channel, m.sender, m.content, m.filename, m.ts, "
+        "b.bookmarked_ts "
+        "FROM bookmarks b JOIN messages m ON m.id = b.message_id "
+        "WHERE b.user = ? AND m.deleted = 0 "
+        f"AND {access_clause} "  # nosec B608 — access_clause is a constant template
+        "ORDER BY b.bookmarked_ts DESC "
+        "LIMIT ?",
+        (user, *access_params, MAX_BOOKMARKS_PER_USER),
+    ).fetchall()
+    result = []
+    for r in rows:
+        # A late joiner to a private channel cannot read its backlog, so a
+        # bookmark from before they (re)joined stays hidden too.
+        hs = history_starts.get(r["channel"])
+        if hs is not None and r["ts"] < hs:
+            continue
+        result.append(
+            {**_saved_message_preview(r), "bookmarked_ts": r["bookmarked_ts"]}
+        )
+    return result
+
+
+@chat_bp.route("/bookmarks", methods=["GET"])
+@auth.login_required
+def bookmarks():
+    """Return the current user's bookmarked messages.
+
+    Route: ``GET /bookmarks``
+
+    Requires authentication.  Bookmarks are **private**: unlike pins, which
+    belong to a channel and are shown to every member, a bookmark is only ever
+    returned to the user who set it, and the list spans every channel they can
+    read.  Also pushed on the SSE stream as the ``bookmarks`` event, so the
+    client only calls this directly for its first paint.
+
+    :returns: JSON array of ``{id, channel, sender, content, filename, ts,
+        bookmarked_ts}`` objects, most recently bookmarked first.  ``content``
+        is truncated to :data:`PIN_PREVIEW_CHARS`.
+    :rtype: flask.Response (application/json)
+    """
+    user = session["user"]
+    db = get_db()
+    result = _bookmarks_for_user(db, user)
+    db.close()
+    return jsonify(result)
+
+
+@chat_bp.route("/bookmark/<int:msg_id>", methods=["POST"])
+@auth.login_required
+def bookmark(msg_id):
+    """Bookmark or un-bookmark a message for the current user only.
+
+    Route: ``POST /bookmark/<msg_id>``
+
+    Requires authentication.  The bookmark is **toggled**, and it is private:
+    nobody else sees that it exists, including the message's author.  Any
+    message the caller can read may be bookmarked.
+
+    **Storage:** one row per ``(user, message)`` in the ``bookmarks`` table, so
+    the toggle is a single atomic insert or delete (the same shape as
+    :func:`pin`).
+
+    :param msg_id: The integer ``id`` of the message.
+    :type msg_id: int
+    :returns: JSON array of the caller's bookmarks after the toggle, in the same
+        shape :func:`bookmarks` returns.
+    :rtype: flask.Response (application/json)
+
+    :raises: ``404 not found`` — if *msg_id* does not exist, is deleted, or the
+        caller may not access its channel.
+    :raises: ``409 too many bookmarks`` — if the caller already holds
+        :data:`MAX_BOOKMARKS_PER_USER`.  Removing one still works at the cap.
+    """
+    user = session["user"]
+
+    db = get_db()
+    row = db.execute(_MSG_LOOKUP_SQL, (msg_id,)).fetchone()
+    # Same 404 for "missing", "deleted" and "not yours to read": bookmarking
+    # must not become a way to probe channels the caller cannot see.
+    if not row or row["deleted"] or not is_valid_channel(row["channel"], user):
+        db.close()
+        return _NOT_FOUND, 404
+
+    removed = db.execute(
+        "DELETE FROM bookmarks WHERE user = ? AND message_id = ?", (user, msg_id)
+    ).rowcount
+    if not removed:
+        # Counted only when adding, so a user at the cap can still remove one.
+        count = db.execute(
+            "SELECT COUNT(*) FROM bookmarks WHERE user = ?", (user,)
+        ).fetchone()[0]
+        if count >= MAX_BOOKMARKS_PER_USER:
+            db.close()
+            return f"too many bookmarks (max {MAX_BOOKMARKS_PER_USER})", 409
+        db.execute(
+            "INSERT INTO bookmarks (user, message_id, bookmarked_ts)"
+            " VALUES (?, ?, ?)",
+            (user, msg_id, time()),
+        )
+
+    result = _bookmarks_for_user(db, user)
+    db.commit()
+    db.close()
+    return jsonify(result)
 
 
 @chat_bp.route("/last_read/<channel>", methods=["GET"])

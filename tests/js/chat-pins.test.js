@@ -126,11 +126,13 @@ describe("paintPinMarkers()", () => {
     applyPins([pin(1, { pinned_by: "carol" })]);
 
     expect(el.classList.contains("pinned")).toBe(true);
-    expect(el.querySelector(".pin-marker").textContent).toBe("Pinned by carol");
+    expect(el.querySelector(".pin-marker").textContent).toBe(
+      "Pinned by carol · visible to everyone",
+    );
     const btn = el.querySelector(".pin-btn");
     expect(btn.classList.contains("active")).toBe(true);
     expect(btn.getAttribute("aria-pressed")).toBe("true");
-    expect(btn.title).toBe("Unpin");
+    expect(btn.title).toBe("Unpin from channel (removes it for everyone)");
   });
 
   test("puts the marker above the body, not in the header", () => {
@@ -149,7 +151,9 @@ describe("paintPinMarkers()", () => {
 
     expect(el.classList.contains("pinned")).toBe(false);
     expect(el.querySelector(".pin-marker")).toBeNull();
-    expect(el.querySelector(".pin-btn").title).toBe("Pin to channel");
+    expect(el.querySelector(".pin-btn").title).toBe(
+      "Pin to channel (visible to everyone)",
+    );
   });
 
   test("removes the marker when a message is unpinned", () => {
@@ -177,7 +181,9 @@ describe("paintPinMarkers()", () => {
     applyPins([pin(1, { pinned_by: "alice" })]);
     applyPins([pin(1, { pinned_by: "dave" })]);
 
-    expect(el.querySelector(".pin-marker").textContent).toBe("Pinned by dave");
+    expect(el.querySelector(".pin-marker").textContent).toBe(
+      "Pinned by dave · visible to everyone",
+    );
   });
 
   test("skips non-message nodes handed over by the append path", () => {
@@ -342,7 +348,9 @@ describe("togglePin()", () => {
 
     expect(fetch).toHaveBeenCalledWith("/pin/1", { method: "POST" });
     expect(el.classList.contains("pinned")).toBe(true);
-    expect(showToast).toHaveBeenCalledWith("Message pinned");
+    expect(showToast).toHaveBeenCalledWith(
+      "Pinned for everyone in this channel",
+    );
   });
 
   test("reports an unpin when the message was already pinned", async () => {
@@ -355,7 +363,9 @@ describe("togglePin()", () => {
 
     await togglePin(1);
 
-    expect(showToast).toHaveBeenCalledWith("Message unpinned");
+    expect(showToast).toHaveBeenCalledWith(
+      "Unpinned for everyone in this channel",
+    );
   });
 
   test("explains a rejected pin at the channel cap", async () => {

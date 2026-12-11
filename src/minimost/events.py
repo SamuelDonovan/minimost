@@ -195,6 +195,10 @@ _GLOBAL_COLLECTORS = (
     ("channel_unreads", 0.5, False, chat.channel_unreads),
     ("private_channels", 1.0, False, chat.list_private_channels),
     ("mentions", 1.0, False, chat.mentions),
+    # Private to the user, but they span every channel, so they ride the global
+    # stream: another tab of the same user (or a deleted or edited message)
+    # updates the list without a refresh.
+    ("bookmarks", 1.0, False, chat.bookmarks),
     ("unread_count", 1.0, False, chat.unread_count),
     ("incoming_calls", 1.0, True, calls.incoming_calls),
 )

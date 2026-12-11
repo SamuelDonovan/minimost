@@ -1,7 +1,9 @@
 // Pinned messages.
 //
 // A pin belongs to the channel, not to the person who set it: everyone in the
-// channel sees the same list and any member may unpin. That makes the server
+// channel sees the same list and any member may unpin. Its private counterpart,
+// the bookmark, lives in chat-bookmarks.js and reuses the row and caption
+// helpers below; every user-facing string on both says which one is public. That makes the server
 // the only source of truth here — this file never mutates the list locally.
 // Every path (pinning, unpinning, someone else pinning) ends the same way: the
 // POST's own response, or the `pins` SSE event, hands back the channel's whole
@@ -42,26 +44,60 @@ function _renderPinsButton() {
   pinsBtn.setAttribute("aria-label", pinsBtn.title);
 }
 
-function _pinRowHtml(pin) {
-  const when = new Date(pin.pinned_ts * 1000).toLocaleString([], {
+// ── Shared with chat-bookmarks.js ────────────────────────────────────────────
+
+// Short "Dec 10, 03:15 PM"-style stamp for when a message was pinned or saved.
+function savedItemWhen(epochSeconds) {
+  return new Date(epochSeconds * 1000).toLocaleString([], {
     month: "short",
     day: "numeric",
     hour: "2-digit",
     minute: "2-digit",
   });
-  let preview;
-  if (pin.content?.trim()) {
-    preview = escapeHtml(messagePreviewText(pin.content, 140));
-  } else if (pin.filename) {
-    preview = "<em>[attachment]</em>";
-  } else {
-    preview = "<em>[no text]</em>";
+}
+
+// One escaped line of a saved message's text, for a row in either list.
+function savedItemPreviewHtml(item) {
+  if (item.content?.trim()) {
+    return escapeHtml(messagePreviewText(item.content, 140));
   }
+  return item.filename ? "<em>[attachment]</em>" : "<em>[no text]</em>";
+}
+
+// Add, update or remove a caption row above a message's body. Lives in
+// .msg-content-col rather than the header because a grouped message's header is
+// positioned out to the top-right corner, where a caption would land on top of
+// the text of the message above it. *text* is written as a text node, never as
+// markup, because it carries usernames; null removes the caption.
+function setMsgCaption(el, className, svg, text, title = "") {
+  const col = el.querySelector(".msg-content-col");
+  if (!col) return;
+  let caption = col.querySelector(`.${className}`);
+  if (text === null) {
+    caption?.remove();
+    return;
+  }
+  if (!caption) {
+    caption = document.createElement("div");
+    caption.className = className;
+    caption.innerHTML = svg;
+    caption.appendChild(document.createTextNode(""));
+    // Above the body, below the header. insertBefore(node, null) appends, so a
+    // message somehow rendered without a body still gets its caption.
+    col.insertBefore(caption, col.querySelector(".msg-body"));
+  }
+  caption.lastChild.nodeValue = text;
+  caption.title = title;
+}
+
+// ── Pins ─────────────────────────────────────────────────────────────────────
+
+function _pinRowHtml(pin) {
   return (
     `<div class="pin-item-meta">` +
-    `<b>${escapeHtml(pin.sender)}</b> · pinned by ${escapeHtml(pin.pinned_by)} · ${when}` +
+    `<b>${escapeHtml(pin.sender)}</b> · pinned by ${escapeHtml(pin.pinned_by)} · ${savedItemWhen(pin.pinned_ts)}` +
     `</div>` +
-    `<div class="pin-item-text">${preview}</div>`
+    `<div class="pin-item-text">${savedItemPreviewHtml(pin)}</div>`
   );
 }
 
@@ -108,29 +144,16 @@ function renderPins() {
   });
 }
 
-// Add or remove the "Pinned by X" caption above a message's body. Lives in
-// .msg-content-col rather than the header because a grouped message's header is
-// positioned out to the top-right corner, where a caption would land on top of
-// the text of the message above it.
+// The "Pinned by X" caption above a pinned message's body. Says outright that
+// everyone sees it, since the bookmark caption beside it is the private one.
 function _setPinMarker(el, pin) {
-  const col = el.querySelector(".msg-content-col");
-  if (!col) return;
-  let marker = col.querySelector(".pin-marker");
-  if (!pin) {
-    marker?.remove();
-    return;
-  }
-  if (!marker) {
-    marker = document.createElement("div");
-    marker.className = "pin-marker";
-    marker.innerHTML = PIN_MARKER_SVG;
-    marker.appendChild(document.createTextNode(""));
-    // Above the body, below the header. insertBefore(node, null) appends, so a
-    // message somehow rendered without a body still gets its marker.
-    col.insertBefore(marker, col.querySelector(".msg-body"));
-  }
-  // Written as a text node, never as markup: pinned_by is a username.
-  marker.lastChild.nodeValue = `Pinned by ${pin.pinned_by}`;
+  setMsgCaption(
+    el,
+    "pin-marker",
+    PIN_MARKER_SVG,
+    pin ? `Pinned by ${pin.pinned_by} · visible to everyone` : null,
+    pin ? "Pins are shared with everyone in this channel" : "",
+  );
 }
 
 // Toggle the pinned state shown on the messages themselves. Pass *nodes* to
@@ -148,7 +171,9 @@ function paintPinMarkers(nodes = null) {
     const btn = el.querySelector(".pin-btn");
     if (btn) {
       btn.classList.toggle("active", !!pin);
-      btn.title = pin ? "Unpin" : "Pin to channel";
+      btn.title = pin
+        ? "Unpin from channel (removes it for everyone)"
+        : "Pin to channel (visible to everyone)";
       btn.setAttribute("aria-pressed", String(!!pin));
     }
   });
@@ -225,7 +250,11 @@ function togglePin(msgId) {
       // Confirm only what the user is still looking at; the toast for a channel
       // they have left would be noise about somewhere else.
       if (requested === channel) {
-        showToast(wasPinned ? "Message unpinned" : "Message pinned");
+        showToast(
+          wasPinned
+            ? "Unpinned for everyone in this channel"
+            : "Pinned for everyone in this channel",
+        );
       }
     })
     .catch(() => showToast("Could not pin that message"));
@@ -235,6 +264,8 @@ function togglePin(msgId) {
 
 function openPinsPanel() {
   if (!pinsWrap || pinsWrap.classList.contains("open")) return;
+  // One dropdown at a time: the bookmarks panel opens from the next button over.
+  globalThis.closeBookmarksPanel?.();
   renderPins();
   pinsWrap.classList.add("open");
   pinsBtn?.setAttribute("aria-expanded", "true");
@@ -270,3 +301,6 @@ globalThis.applyPins = applyPins;
 globalThis.refreshPins = refreshPins;
 globalThis.paintPinMarkers = paintPinMarkers;
 globalThis.closePinsPanel = closePinsPanel;
+globalThis.savedItemWhen = savedItemWhen;
+globalThis.savedItemPreviewHtml = savedItemPreviewHtml;
+globalThis.setMsgCaption = setMsgCaption;

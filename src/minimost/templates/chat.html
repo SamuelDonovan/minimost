@@ -121,9 +121,29 @@
                     </svg>
                     <span id="pins-count" class="icon-text"></span>
                 </button>
-                <div id="pins-panel">
-                    <div id="pins-panel-head">Pinned messages</div>
+                <div id="pins-panel" class="saved-panel">
+                    <div id="pins-panel-head" class="saved-panel-head">
+                        <span class="saved-panel-title">Pinned messages</span>
+                        <span class="saved-scope saved-scope-shared"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="11" height="11" fill="currentColor" viewBox="0 0 16 16"><path d="M7 14s-1 0-1-1 1-4 5-4 5 3 5 4-1 1-1 1H7Zm4-6a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm-5.784 6A2.238 2.238 0 0 1 5 13c0-1.355.68-2.75 1.936-3.72A6.325 6.325 0 0 0 5 9c-4 0-5 3-5 4s1 1 1 1h4.216ZM4.5 8a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z"/></svg> Shared — everyone in this channel sees these</span>
+                    </div>
                     <div id="pins-list"></div>
+                </div>
+            </div>
+            <!-- Private counterpart to pins: one list per user, across every
+                 channel. Hidden until something is bookmarked, like pins. -->
+            <div id="topbar-bookmarks">
+                <button id="bookmarks-btn" class="icon-btn" style="display:none" title="Your bookmarks (only you can see these)" aria-label="Your bookmarks (only you can see these)" aria-expanded="false" onclick="toggleBookmarksPanel()">
+                    <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
+                        <path d="M2 2a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v13.5a.5.5 0 0 1-.777.416L8 13.101l-5.223 2.815A.5.5 0 0 1 2 15.5V2zm2-1a1 1 0 0 0-1 1v12.566l4.723-2.482a.5.5 0 0 1 .554 0L13 14.566V2a1 1 0 0 0-1-1H4z"/>
+                    </svg>
+                    <span id="bookmarks-count" class="icon-text"></span>
+                </button>
+                <div id="bookmarks-panel" class="saved-panel">
+                    <div id="bookmarks-panel-head" class="saved-panel-head">
+                        <span class="saved-panel-title">Your bookmarks</span>
+                        <span class="saved-scope saved-scope-private"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="11" height="11" fill="currentColor" viewBox="0 0 16 16"><path d="M8 1a2 2 0 0 1 2 2v4H6V3a2 2 0 0 1 2-2zm3 6V3a3 3 0 0 0-6 0v4a2 2 0 0 0-2 2v5a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2z"/></svg> Private — only you can see these</span>
+                    </div>
+                    <div id="bookmarks-list"></div>
                 </div>
             </div>
             <span class="chan-hash">#</span><span id="chan"></span>
@@ -705,7 +725,8 @@
             <li><kbd>o</kbd> – Reply to highlighted message</li>
             <li><kbd>y</kbd> – Copy highlighted message text to clipboard</li>
             <li><kbd>e</kbd> – React to highlighted message with emoji</li>
-            <li><kbd>p</kbd> – Pin or unpin highlighted message</li>
+            <li><kbd>p</kbd> – Pin or unpin highlighted message (everyone sees pins)</li>
+            <li><kbd>b</kbd> – Bookmark or un-bookmark highlighted message (only you see bookmarks)</li>
             <li><kbd>Esc</kbd> – Exit visual mode</li>
         </ul>
         </section>
@@ -739,12 +760,25 @@
         <h3 class="help-section">Pinned messages</h3>
         <ul>
             <li>Hover a message and click the pin to pin it to the channel, or press <kbd>p</kbd> in visual mode</li>
-            <li>A pin belongs to the channel, not to you — everyone in it sees the same list, and anyone in it can unpin</li>
+            <li><b>Pins are public:</b> a pin belongs to the channel, not to you — everyone in it sees the same list, and anyone in it can unpin</li>
+            <li>Want to save something just for yourself? Use a bookmark instead (below)</li>
             <li>Pin anyone's message, not just your own</li>
             <li>The pin icon in the channel header shows how many there are; click it for the list, and click any entry to jump to that message</li>
             <li>A pinned message carries a <b>Pinned by</b> note where it sits in the conversation</li>
             <li>Unpin from the message itself, or with the <b>×</b> on its row in the list</li>
             <li>Each channel holds up to 50 pins; deleting a pinned message removes it from the list</li>
+        </ul>
+        </section>
+
+        <section class="help-sect">
+        <h3 class="help-section">Bookmarks</h3>
+        <ul>
+            <li><b>Bookmarks are private:</b> only you can see them — nobody else is told, not even the person who wrote the message</li>
+            <li>Hover a message and click the bookmark to save it, or press <kbd>b</kbd> in visual mode</li>
+            <li>Once you have a bookmark, a bookmark icon appears in the channel header; it opens your list, gathered from every channel and DM; click an entry to jump to that message</li>
+            <li>A bookmarked message carries a <b>Bookmarked · only you can see this</b> note, shown only to you</li>
+            <li>Remove one from the message itself, or with the <b>×</b> on its row in the list</li>
+            <li>You can keep up to 200 bookmarks; deleted messages, and ones in channels you have left, drop out of the list</li>
         </ul>
         </section>
 
@@ -2355,6 +2389,7 @@ function prependMessages(rows) {
     // Same as the append path: a page of history arrives with blank pin buttons
     // and needs the current pin list painted onto just those nodes.
     paintPinMarkers(added);
+    paintBookmarkMarkers(added);
     // Same reasoning as the previews above: watermarks did not move, so only
     // the page just prepended needs its receipts painted.
     updateReadReceiptUI(added);
@@ -2636,7 +2671,10 @@ function _buildMsgHtml(m, time, fullTime, color) {
         // everyone's messages, not just your own. The pressed state is painted
         // by paintPinMarkers() from the pin list rather than rendered here —
         // this function has no view of what is currently pinned.
-        actionsHtml += `<button class="pin-btn" title="Pin to channel" aria-pressed="false" onclick="togglePin(${m.id})"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16"><path d="M4.146.146A.5.5 0 0 1 4.5 0h7a.5.5 0 0 1 .5.5c0 .68-.342 1.174-.646 1.479-.126.125-.25.224-.354.298v4.431l.078.048c.203.127.476.314.751.555C12.36 7.775 13 8.527 13 9.5a.5.5 0 0 1-.5.5h-4v4.5c0 .276-.224 1.5-.5 1.5s-.5-1.224-.5-1.5V10h-4a.5.5 0 0 1-.5-.5c0-.973.64-1.725 1.17-2.189A6 6 0 0 1 5 6.708V2.277a3 3 0 0 1-.354-.298C4.342 1.674 4 1.179 4 .5a.5.5 0 0 1 .146-.354"/></svg></button>`;
+        actionsHtml += `<button class="pin-btn" title="Pin to channel (visible to everyone)" aria-pressed="false" onclick="togglePin(${m.id})"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16"><path d="M4.146.146A.5.5 0 0 1 4.5 0h7a.5.5 0 0 1 .5.5c0 .68-.342 1.174-.646 1.479-.126.125-.25.224-.354.298v4.431l.078.048c.203.127.476.314.751.555C12.36 7.775 13 8.527 13 9.5a.5.5 0 0 1-.5.5h-4v4.5c0 .276-.224 1.5-.5 1.5s-.5-1.224-.5-1.5V10h-4a.5.5 0 0 1-.5-.5c0-.973.64-1.725 1.17-2.189A6 6 0 0 1 5 6.708V2.277a3 3 0 0 1-.354-.298C4.342 1.674 4 1.179 4 .5a.5.5 0 0 1 .146-.354"/></svg></button>`;
+        // The private counterpart to the pin beside it; its pressed state comes
+        // from paintBookmarkMarkers() for the same reason as the pin's.
+        actionsHtml += `<button class="bookmark-btn" title="Bookmark (private, only you can see it)" aria-pressed="false" onclick="toggleBookmark(${m.id})"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16"><path d="M2 2a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v13.5a.5.5 0 0 1-.777.416L8 13.101l-5.223 2.815A.5.5 0 0 1 2 15.5V2zm2-1a1 1 0 0 0-1 1v12.566l4.723-2.482a.5.5 0 0 1 .554 0L13 14.566V2a1 1 0 0 0-1-1H4z"/></svg></button>`;
     }
     if (actionsHtml) headerHtml += `<span class="msg-actions">${actionsHtml}</span>`;
 
@@ -2892,6 +2930,7 @@ function applyMessages(data, requestedChannel = channel) {
             // every incoming message would walk the whole loaded window for a
             // result that cannot have changed for rows nothing rewrote.
             paintPinMarkers([...newNodes, ...rerendered]);
+            paintBookmarkMarkers([...newNodes, ...rerendered]);
 
             const mentionAlert = mentionMsg && notifyArmed;
 
@@ -3390,6 +3429,7 @@ async function revealMessage(msgChannel, msgId, ts) {
 <script src="{{ url_for('static', filename='chat-search.js') }}"></script>
 <script src="{{ url_for('static', filename='chat-mentions.js') }}"></script>
 <script src="{{ url_for('static', filename='chat-pins.js') }}"></script>
+<script src="{{ url_for('static', filename='chat-bookmarks.js') }}"></script>
 <script src="{{ url_for('static', filename='chat-calls.js') }}"></script>
 <script src="{{ url_for('static', filename='chat-events.js') }}"></script>
 <script src="{{ url_for('static', filename='auth-password-rules.js') }}"></script>

@@ -850,7 +850,8 @@ select {
 .reply-btn,
 .delete-btn,
 .react-btn,
-.pin-btn {
+.pin-btn,
+.bookmark-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -866,7 +867,8 @@ select {
 .reply-btn:hover,
 .delete-btn:hover,
 .react-btn:hover,
-.pin-btn:hover {
+.pin-btn:hover,
+.bookmark-btn:hover {
   opacity: 1;
 }
 /* An already-pinned message keeps its pin control lit, so the button reads as
@@ -874,6 +876,12 @@ select {
 .pin-btn.active {
   opacity: 1;
   color: #f7c948;
+}
+/* Bookmarks are the private counterpart, so they take a different colour from
+   pins everywhere they appear: amber is shared with the channel, blue is yours. */
+.bookmark-btn.active {
+  opacity: 1;
+  color: #6cb6ff;
 }
 /* Persistent "(edited)" note in the message header. Muted enough to stay out
    of the way, but always on screen — hover the marker for the edit time. */
@@ -1423,9 +1431,11 @@ mark.fuzzy-highlight {
   color: #888;
 }
 
-/* Pinned messages: a channel-wide list, reached from a topbar button whose
-   dropdown mirrors the search panel above. */
-#topbar-pins {
+/* Pinned messages (a channel-wide list) and bookmarks (a private, per-user
+   one), each reached from a topbar button whose dropdown mirrors the search
+   panel above. */
+#topbar-pins,
+#topbar-bookmarks {
   position: relative;
   display: flex;
   align-items: center;
@@ -1434,10 +1444,15 @@ mark.fuzzy-highlight {
   color: #f7c948;
   opacity: 0.85;
 }
-#pins-btn.icon-btn:hover {
+#bookmarks-btn.icon-btn {
+  color: #6cb6ff;
+  opacity: 0.85;
+}
+#pins-btn.icon-btn:hover,
+#bookmarks-btn.icon-btn:hover {
   opacity: 1;
 }
-#pins-panel {
+.saved-panel {
   display: none;
   position: absolute;
   top: calc(100% + 8px);
@@ -1458,19 +1473,40 @@ mark.fuzzy-highlight {
   border-radius: 10px;
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
 }
-#topbar-pins.open #pins-panel {
+#topbar-pins.open #pins-panel,
+#topbar-bookmarks.open #bookmarks-panel {
   display: flex;
 }
-#pins-panel-head {
+/* Each panel's header names who can see the list, so a pin is never mistaken
+   for a private note or a bookmark for a shared one. */
+.saved-panel-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
   padding: 10px 12px;
   border-bottom: 1px solid #333;
+}
+.saved-panel-title {
   font-size: 12px;
   font-weight: 600;
   color: #bbb;
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
-#pins-list {
+.saved-scope {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+}
+.saved-scope-shared {
+  color: #f7c948;
+}
+.saved-scope-private {
+  color: #6cb6ff;
+}
+#pins-list,
+#bookmarks-list {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
@@ -1540,7 +1576,8 @@ mark.fuzzy-highlight {
    .visual-selected, and a message can be any combination of the three. Sitting
    inside .msg-content-col also means it stays in flow on a grouped message,
    whose header is lifted out to the top-right corner. */
-.pin-marker {
+.pin-marker,
+.bookmark-marker {
   display: flex;
   align-items: center;
   gap: 4px;
@@ -1549,7 +1586,11 @@ mark.fuzzy-highlight {
   opacity: 0.85;
   margin-bottom: 2px;
 }
-.pin-marker svg {
+.bookmark-marker {
+  color: #6cb6ff;
+}
+.pin-marker svg,
+.bookmark-marker svg {
   flex-shrink: 0;
 }
 
@@ -4082,7 +4123,8 @@ a {
      around 650px — off the right of any viewport narrower than that. This
      breakpoint rather than the 600px one below because the sidebar only stops
      taking space in flow at 600px, which is what leaves 601–650px short. */
-  #pins-panel {
+  #pins-panel,
+  #bookmarks-panel {
     position: fixed;
     top: 46px;
     left: 8px;

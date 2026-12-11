@@ -588,6 +588,9 @@ function _handleVisualKey(e) {
     // Stay in visual mode: unlike reply or edit, pinning does not move focus
     // anywhere, so dropping the selection would just cost the user their place.
     void togglePin(id);
+  } else if (key === "b") {
+    // Same reasoning as "p": the private bookmark leaves the selection put.
+    void toggleBookmark(id);
   }
 }
 
@@ -920,6 +923,9 @@ document.addEventListener("DOMContentLoaded", () => {
   // open one), so its refreshPins() never runs — prime the pin list here the
   // same way the first message page is primed below.
   void refreshPins();
+  // Bookmarks span every channel, so they load once here rather than on each
+  // switch; the SSE stream keeps them current after that.
+  void refreshBookmarks();
   // Announce presence immediately on load rather than waiting for the first input event.
   sendPresence(document.visibilityState === "visible" ? "active" : "hidden");
 

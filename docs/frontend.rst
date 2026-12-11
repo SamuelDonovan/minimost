@@ -322,6 +322,34 @@ request is in flight. The server caps a channel at ``MAX_PINS_PER_CHANNEL`` (50)
 and truncates each preview to ``PIN_PREVIEW_CHARS`` (300), which bounds a payload
 that is re-pushed to every open stream on the channel whenever it changes.
 
+Bookmarks
+---------
+
+Bookmarks live in ``chat-bookmarks.js`` and are the **private** counterpart to
+pins: a bookmark belongs to the user who set it, nobody else sees it, and one
+list spans every channel. The module follows the same shape as pins — the server
+is the source of truth, and ``toggleBookmark()``'s response or the ``bookmarks``
+SSE event hands back the whole list for ``applyBookmarks()`` to repaint from —
+with these differences:
+
+- The list is not channel-scoped, so ``applyBookmarks()`` takes no channel and
+  ``refreshBookmarks()`` runs once at startup rather than on every switch.
+- The topbar button (``#bookmarks-btn``) is hidden at zero, like the pins
+  button, but stays shown across channel switches while anything is saved.
+- Each row names the channel the message is in, using the sidebar's label.
+
+Row previews and the caption above a message's body come from helpers shared
+with ``chat-pins.js`` (``savedItemPreviewHtml()``, ``savedItemWhen()`` and
+``setMsgCaption()``), and opening either panel closes the other.
+
+**Keeping public and private apart.** The two features look alike, so every
+surface says who can see it. Pins use amber and the word *everyone* (panel
+header "Shared — everyone in this channel sees these", caption "Pinned by X ·
+visible to everyone", toasts "Pinned for everyone in this channel"). Bookmarks
+use blue, a lock and the words *only you* (panel header "Private — only you can
+see these", caption "Bookmarked · only you can see this", toast "Bookmarked —
+only you can see this").
+
 .. _mentions:
 
 Mentions

@@ -95,7 +95,8 @@ Event Stream
    **Named events emitted** — each carries the same JSON its matching REST
    endpoint returns: ``messages``, ``typing``, ``read_receipts``, ``pins``,
    ``online_users``, ``dms``, ``channel_unreads``, ``private_channels``,
-   ``mentions``, ``unread_count``, ``incoming_calls``, and ``screenshares``.
+   ``mentions``, ``bookmarks``, ``unread_count``, ``incoming_calls``, and
+   ``screenshares``.
 
 Channels
 --------
@@ -346,6 +347,42 @@ event, so clients call ``GET /pins`` only for their first paint.
               "pinned_ts": 1716000042.5
           }
       ]
+
+Bookmarks
+---------
+
+A bookmark is the **private** counterpart to a pin. It belongs to the user who
+set it and is never shown to anyone else, including the message's author, and
+one list spans every channel the user can read. Changes are also pushed on the
+user's own SSE streams as the ``bookmarks`` event, which keeps their other tabs
+in step.
+
+.. http:post:: /bookmark/(msg_id)
+
+   Bookmark or un-bookmark a message for the current user. The bookmark is
+   toggled.
+
+   **Requires authentication.**
+
+   :param int msg_id: Message ID.
+   :>json array: The caller's bookmarks after the toggle, in the same shape
+       ``GET /bookmarks`` returns.
+   :status 404: Message not found, deleted, or in a channel the caller may
+       not access.
+   :status 409: The caller already holds ``MAX_BOOKMARKS_PER_USER`` (200)
+       bookmarks. Removing one still works at the cap.
+
+.. http:get:: /bookmarks
+
+   Return the current user's bookmarks, most recently bookmarked first.
+   ``content`` is truncated to ``PIN_PREVIEW_CHARS`` (300). Deleted messages,
+   and messages in channels the user can no longer read (for example a private
+   channel they have left), are left out.
+
+   **Requires authentication.**
+
+   :>json array: Objects with ``id``, ``channel``, ``sender``, ``content``,
+       ``filename``, ``ts`` and ``bookmarked_ts``.
 
 Users and Presence
 ------------------

@@ -39,6 +39,7 @@ const APPLY_FNS = [
   "applyChannelUnreads",
   "applyPrivateChannels",
   "applyMentions",
+  "applyBookmarks",
   "applyUnreadCount",
   "applyIncomingCalls",
 ];
@@ -89,6 +90,12 @@ describe("connectEvents()", () => {
     connectEvents();
     lastStream().emit("pins", JSON.stringify([{ id: 7 }]));
     expect(applyPins).toHaveBeenCalledWith([{ id: 7 }], "general");
+  });
+
+  test("routes a bookmarks event, which is not channel-scoped", () => {
+    connectEvents();
+    lastStream().emit("bookmarks", JSON.stringify([{ id: 9 }]));
+    expect(applyBookmarks).toHaveBeenCalledWith([{ id: 9 }]);
   });
 
   test("routes a global event to its render function", () => {

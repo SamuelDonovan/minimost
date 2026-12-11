@@ -191,6 +191,8 @@ def init_messages_db():
     * ``dm_hidden`` — per-(user, channel) hidden-DM markers.
     * ``pins`` — one row per pinned message; a channel's pins are shared by
       every member rather than being a per-user bookmark list.
+    * ``bookmarks`` — one row per ``(user, message)``; private to the user who
+      saved it, and the per-user counterpart to ``pins``.
 
     WAL keeps readers (the 500 ms pollers) from blocking the single writer;
     ``auto_vacuum = INCREMENTAL`` reclaims space from retention/edits without the
@@ -298,6 +300,22 @@ def init_messages_db():
     cur.execute(
         "CREATE INDEX IF NOT EXISTS idx_pins_channel_ts ON pins(channel, pinned_ts)"
     )
+
+    # A bookmark is the private counterpart to a pin: it belongs to the user who
+    # set it, nobody else ever sees it, and it spans every channel they can read.
+    # Keyed on (user, message_id) so the toggle is again a single atomic
+    # insert/delete, and so the primary key's own index answers "this user's
+    # bookmarks" — the only read pattern — with no separate index. Most recent
+    # first is a sort over at most MAX_BOOKMARKS_PER_USER rows.
+    cur.execute("""
+    CREATE TABLE IF NOT EXISTS bookmarks (
+        user          TEXT NOT NULL,
+        message_id    INTEGER NOT NULL,
+        bookmarked_ts REAL NOT NULL,
+        PRIMARY KEY (user, message_id),
+        FOREIGN KEY (message_id) REFERENCES messages(id)
+    )
+    """)
 
     _ensure_search_index(cur)
 
