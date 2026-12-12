@@ -58,11 +58,11 @@ Key JavaScript variables maintained in the module scope:
    * - ``CURRENT_USER``
      - Injected from the Jinja2 template: ``{{ session.user }}``.
    * - ``notifMuted``
-     - Boolean loaded from ``localStorage['notifMuted']``; persists across
-       page reloads.
+     - Boolean from the account's ``notifMuted`` preference (see
+       :ref:`preferences`); follows the user across machines.
    * - ``notifSound``
-     - Id of the chosen new-message sound, loaded from
-       ``localStorage['notifSound']``. An id the Settings picker no longer
+     - Id of the chosen new-message sound, from the account's
+       ``notifSound`` preference. An id the Settings picker no longer
        offers falls back to the first (default) entry.
    * - ``currentPresence``
      - The state most recently sent to ``/presence``.
@@ -466,9 +466,9 @@ Two notification channels are supported:
 - **Sound notifications** — the user's chosen new-message sound is played
   through an ``Audio`` element when a new message arrives and the user has
   not muted notifications. Settings → *Message sound* offers thirty sounds,
-  each auditioned as it is selected; the choice is persisted per browser in
-  ``localStorage['notifSound']`` and the mute state in
-  ``localStorage['notifMuted']``. See :ref:`sound-design` for the full set.
+  each auditioned as it is selected; the choice and the mute state are saved
+  to the account as the ``notifSound`` and ``notifMuted`` preferences (see
+  :ref:`preferences`). See :ref:`sound-design` for the full set.
 
 ``refreshUnreadIndicators()`` keeps every unread signal on the same grand
 total (DMs + public + private channels):
@@ -1059,5 +1059,30 @@ Mobile Support
 The sidebar is hidden by default on narrow screens and revealed by a
 hamburger menu button. The ``touch-action: manipulation`` CSS property
 disables double-tap zoom on buttons for a more app-like feel. Pinch-to-zoom
-adjusts the message font size, and this preference is saved in
-``localStorage['fontSize']``.
+adjusts the message font size, and this is saved to the account as the
+``chatFontSize`` preference (see :ref:`preferences`).
+
+.. _preferences:
+
+Preferences
+-----------
+
+Display and notification choices are stored on the server per account, not
+in the browser, so they follow the user to any machine. ``chat-settings.js``
+owns them:
+
+* ``getPref(key)`` reads one; an absent key means "use the default".
+  ``savePrefs(changes)`` merges changes locally and ``POST``\ s them to
+  ``/preferences``. ``saveChatFontSizeSoon()`` debounces the burst of saves a
+  pinch or ``Ctrl``\ +scroll produces into one request.
+* The page embeds the saved set as ``SERVER_PREFERENCES`` so the first render
+  is already right, and the SSE ``preferences`` event (``applyPreferences``)
+  brings other tabs and devices in step. A frame that arrives while a local
+  save is pending or in flight is ignored, as it may predate that save.
+* **Migration.** These used to live in ``localStorage`` under the same names
+  (``chatFontSize``, ``enterToSend``, ``notifMuted``, ``notifSound``,
+  ``nativeNotifEnabled``, ``notifyWhenActive``). On load,
+  ``_migrateLocalPreferences()`` uploads any of them the account does not
+  have yet; the account wins for keys it already has. The local copies are
+  removed only once the server has confirmed the save, so a failed upload is
+  simply retried on the next load.

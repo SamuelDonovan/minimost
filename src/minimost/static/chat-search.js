@@ -1685,11 +1685,28 @@ function applyChatFontSize(size) {
 }
 
 (function () {
-  let fontSize =
-    Number.parseFloat(localStorage.getItem("chatFontSize")) ||
-    CHAT_FONT_DEFAULT;
-  fontSize = Math.min(CHAT_FONT_MAX, Math.max(CHAT_FONT_MIN, fontSize));
+  // The saved size is an account preference (chat-settings.js), so it follows
+  // the user between machines.
+  const saved =
+    typeof getPref === "function" ? getPref("chatFontSize") : undefined;
+  let fontSize = Math.min(
+    CHAT_FONT_MAX,
+    Math.max(CHAT_FONT_MIN, Number(saved) || CHAT_FONT_DEFAULT),
+  );
   applyChatFontSize(fontSize);
+
+  // The size can also change from Settings or another device; start each
+  // gesture from what is on screen rather than this closure's last value.
+  function currentFontSize() {
+    const px = Number.parseFloat(
+      document.getElementById("chat").style.fontSize,
+    );
+    return Number.isFinite(px) ? px : fontSize;
+  }
+
+  function saveFontSize(size) {
+    if (typeof saveChatFontSizeSoon === "function") saveChatFontSizeSoon(size);
+  }
 
   let startDist = null;
   let startSize = fontSize;
@@ -1707,7 +1724,7 @@ function applyChatFontSize(size) {
     (e) => {
       if (e.touches.length === 2) {
         startDist = pinchDist(e.touches);
-        startSize = fontSize;
+        startSize = currentFontSize();
       }
     },
     { passive: true },
@@ -1733,7 +1750,7 @@ function applyChatFontSize(size) {
     (e) => {
       if (e.touches.length < 2) {
         startDist = null;
-        localStorage.setItem("chatFontSize", fontSize);
+        saveFontSize(fontSize);
       }
     },
     { passive: true },
@@ -1746,10 +1763,10 @@ function applyChatFontSize(size) {
       e.preventDefault();
       fontSize = Math.min(
         CHAT_FONT_MAX,
-        Math.max(CHAT_FONT_MIN, fontSize - e.deltaY * 0.05),
+        Math.max(CHAT_FONT_MIN, currentFontSize() - e.deltaY * 0.05),
       );
       applyChatFontSize(fontSize);
-      localStorage.setItem("chatFontSize", fontSize);
+      saveFontSize(fontSize);
     },
     { passive: false },
   );

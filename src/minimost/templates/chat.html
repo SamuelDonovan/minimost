@@ -25,6 +25,7 @@
     const STUN_PORT = {{ stun_port }};
     const CSRF_TOKEN = "{{ csrf_token() }}";
     const INITIAL_CUSTOM_EMOJIS = {{ custom_emojis | tojson }};
+    const SERVER_PREFERENCES = {{ preferences | tojson }};
 </script>
 
 <button id="sidebar-backdrop" aria-label="Close sidebar" onclick="closeSidebar()"></button>
@@ -1282,7 +1283,7 @@ function editLastOwnMessage() {
 
 msgBox.addEventListener("keydown", e => {
     if (e.key === "Enter") {
-        const enterToSend = localStorage.getItem("enterToSend") !== "false";
+        const enterToSend = getPref("enterToSend") !== false;
         if (enterToSend ? !e.shiftKey : e.ctrlKey) {
             e.preventDefault();
             send();

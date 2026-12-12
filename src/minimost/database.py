@@ -124,6 +124,12 @@ def init_auth_db():
         db.execute("ALTER TABLE user_settings ADD COLUMN bio TEXT")
     except sqlite3.OperationalError:
         pass
+    # Per-account client preferences (font size, notification choices, …) as a
+    # JSON object; see chat.PREFERENCE_VALIDATORS for the keys it may hold.
+    try:
+        db.execute("ALTER TABLE user_settings ADD COLUMN preferences TEXT")
+    except sqlite3.OperationalError:
+        pass
     # Account-lockout columns — added by migration for databases created before
     # the lockout feature existed.  Harmless OperationalError once present.
     try:

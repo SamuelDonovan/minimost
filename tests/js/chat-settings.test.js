@@ -43,12 +43,20 @@ beforeEach(() => {
   });
   document.getElementById("settings-modal").style.display = "none";
   document.getElementById("users-modal").style.display = "none";
-  // Reset localStorage
+  // Preferences live on the account now; start each test from a known set
+  // and no legacy localStorage copies.
   localStorage.clear();
-  localStorage.setItem("notifMuted", "false");
-  localStorage.setItem("nativeNotifEnabled", "true");
-  localStorage.setItem("chatFontSize", "14");
-  localStorage.setItem("enterToSend", "true");
+  _preferences = {
+    notifMuted: false,
+    nativeNotifEnabled: true,
+    chatFontSize: 14,
+    enterToSend: true,
+  };
+  _prefSavesInFlight = 0;
+  clearTimeout(_fontSaveTimer);
+  _fontSaveTimer = null;
+  // Re-derive notifMuted & co. so state from one test cannot leak into the next.
+  _syncPreferenceState();
   // Ensure select element for enter key
   const ek = document.getElementById("settings-enter-key");
   if (ek && ek.tagName !== "SELECT") {
@@ -57,6 +65,140 @@ beforeEach(() => {
   // Ensure font slider has value
   const fs = document.getElementById("settings-font-size");
   if (fs) fs.value = "14";
+});
+
+// Body of the most recent POST /preferences, or null if there was none.
+function lastPrefsPost() {
+  const calls = global.fetch.mock.calls.filter(
+    (c) => c[0] === "/preferences" && c[1]?.method === "POST",
+  );
+  return calls.length ? JSON.parse(calls.at(-1)[1].body) : null;
+}
+
+// Let pending promise callbacks run.
+const flush = () => new Promise((r) => setTimeout(r, 0));
+
+// ── Server-side preferences ───────────────────────────────────────────────────
+describe("preferences", () => {
+  test("savePrefs merges locally and POSTs only the changes", async () => {
+    const saved = savePrefs({ notifMuted: true });
+    expect(getPref("notifMuted")).toBe(true);
+    expect(getPref("chatFontSize")).toBe(14);
+    expect(lastPrefsPost()).toEqual({ notifMuted: true });
+    expect(_prefSavesInFlight).toBe(1);
+    await saved;
+    expect(_prefSavesInFlight).toBe(0);
+  });
+
+  test("a failed save shows a toast", async () => {
+    global.showToast = jest.fn();
+    global.fetch.mockResolvedValue({ ok: false, status: 500 });
+    await expect(savePrefs({ notifMuted: true })).rejects.toThrow();
+    expect(global.showToast).toHaveBeenCalled();
+    delete global.showToast;
+  });
+
+  test("applyPreferences replaces the set and updates state", () => {
+    global.applyChatFontSize = jest.fn();
+    applyPreferences({ notifMuted: true, chatFontSize: 19 });
+    expect(notifMuted).toBe(true);
+    expect(nativeNotifEnabled).toBe(true); // absent → default on
+    expect(getPref("enterToSend")).toBeUndefined();
+    expect(global.applyChatFontSize).toHaveBeenCalledWith(19);
+  });
+
+  test("applyPreferences ignores frames while a save is in flight", () => {
+    _prefSavesInFlight = 1;
+    applyPreferences({ notifMuted: true });
+    expect(notifMuted).toBe(false);
+  });
+
+  test("applyPreferences ignores frames while a font save is pending", () => {
+    jest.useFakeTimers();
+    saveChatFontSizeSoon(16);
+    applyPreferences({ chatFontSize: 12 });
+    expect(getPref("chatFontSize")).toBe(16);
+    jest.useRealTimers();
+  });
+
+  test("saveChatFontSizeSoon coalesces a burst into one save", () => {
+    jest.useFakeTimers();
+    saveChatFontSizeSoon(15);
+    saveChatFontSizeSoon(15.5);
+    saveChatFontSizeSoon(16.25);
+    expect(lastPrefsPost()).toBeNull();
+    jest.advanceTimersByTime(500);
+    expect(lastPrefsPost()).toEqual({ chatFontSize: 16.25 });
+    const posts = global.fetch.mock.calls.filter(
+      (c) => c[0] === "/preferences",
+    );
+    expect(posts).toHaveLength(1);
+    jest.useRealTimers();
+  });
+});
+
+// ── localStorage → account migration ──────────────────────────────────────────
+describe("_migrateLocalPreferences()", () => {
+  test("uploads legacy values the account lacks, then clears them", async () => {
+    _preferences = {};
+    localStorage.setItem("chatFontSize", "16.5");
+    localStorage.setItem("enterToSend", "false");
+    localStorage.setItem("notifMuted", "true");
+    localStorage.setItem("notifSound", "pop");
+    _migrateLocalPreferences();
+    expect(lastPrefsPost()).toEqual({
+      chatFontSize: 16.5,
+      enterToSend: false,
+      notifMuted: true,
+      notifSound: "pop",
+    });
+    await flush();
+    expect(localStorage.getItem("chatFontSize")).toBeNull();
+    expect(localStorage.getItem("notifSound")).toBeNull();
+  });
+
+  test("the account wins for keys it already has", async () => {
+    _preferences = { notifMuted: false };
+    localStorage.setItem("notifMuted", "true");
+    localStorage.setItem("notifyWhenActive", "true");
+    _migrateLocalPreferences();
+    expect(lastPrefsPost()).toEqual({ notifyWhenActive: true });
+    expect(getPref("notifMuted")).toBe(false);
+    await flush();
+    expect(localStorage.getItem("notifMuted")).toBeNull();
+  });
+
+  test("keeps local copies when the upload fails, to retry next load", async () => {
+    _preferences = {};
+    global.fetch.mockResolvedValue({ ok: false, status: 500 });
+    localStorage.setItem("notifMuted", "true");
+    _migrateLocalPreferences();
+    await flush();
+    await flush();
+    expect(localStorage.getItem("notifMuted")).toBe("true");
+  });
+
+  test("clears redundant local copies without a request", () => {
+    _preferences = { notifMuted: true };
+    localStorage.setItem("notifMuted", "true");
+    _migrateLocalPreferences();
+    expect(lastPrefsPost()).toBeNull();
+    expect(localStorage.getItem("notifMuted")).toBeNull();
+  });
+
+  test("does nothing when there is nothing local", () => {
+    _migrateLocalPreferences();
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  test("skips unreadable legacy values", () => {
+    _preferences = {};
+    localStorage.setItem("chatFontSize", "huge");
+    localStorage.setItem("enterToSend", "maybe");
+    localStorage.setItem("notifMuted", "true");
+    _migrateLocalPreferences();
+    expect(lastPrefsPost()).toEqual({ notifMuted: true });
+  });
 });
 
 // ── COLOR_PRESETS ──────────────────────────────────────────────────────────────
@@ -73,7 +215,7 @@ describe("COLOR_PRESETS", () => {
 });
 
 // ── notifMuted / nativeNotifEnabled initialisation ────────────────────────────
-describe("localStorage initialization", () => {
+describe("preference initialization", () => {
   test("notifMuted is boolean", () => {
     // The variable is let-scoped but we can check the checkbox reflects it
     const cb = document.getElementById("settings-notif-sounds");
@@ -92,8 +234,8 @@ describe("openSettings()", () => {
     );
   });
 
-  test("populates font size slider and label from localStorage", () => {
-    localStorage.setItem("chatFontSize", "18");
+  test("populates font size slider and label from the saved preference", () => {
+    _preferences.chatFontSize = 18;
     openSettings();
     expect(document.getElementById("settings-font-size").value).toBe("18");
     expect(
@@ -397,11 +539,12 @@ describe("updateMembersCount()", () => {
 
 // ── settings-save-btn ─────────────────────────────────────────────────────────
 describe("settings-save-btn", () => {
-  test("persists prefs to localStorage and closes the modal", () => {
+  test("saves prefs to the account and closes the modal", () => {
     document.getElementById("settings-font-size").value = "17";
     document.getElementById("settings-modal").style.display = "flex";
     document.getElementById("settings-save-btn").click();
-    expect(localStorage.getItem("chatFontSize")).toBe("17");
+    expect(lastPrefsPost()).toMatchObject({ chatFontSize: 17 });
+    expect(getPref("chatFontSize")).toBe(17);
     expect(document.getElementById("settings-modal").style.display).toBe(
       "none",
     );
@@ -514,14 +657,14 @@ describe("notification sound picker", () => {
     picker().value = "chime";
     document.getElementById("settings-save-btn").click();
     expect(notifSound).toBe("chime");
-    expect(localStorage.getItem("notifSound")).toBe("chime");
+    expect(lastPrefsPost()).toMatchObject({ notifSound: "chime" });
   });
 
   test("cancel leaves the saved choice alone", () => {
     picker().value = "chime";
     document.getElementById("settings-cancel-btn").click();
     expect(notifSound).toBe("marimba");
-    expect(localStorage.getItem("notifSound")).toBeNull();
+    expect(lastPrefsPost()).toBeNull();
   });
 
   test("an id the picker no longer offers falls back to the first option", () => {
@@ -568,16 +711,16 @@ describe("settings-notify-active change", () => {
     );
   });
 
-  test("save persists the toggle to localStorage", () => {
+  test("save persists the toggle to the account", () => {
     const cb = document.getElementById("settings-notify-active");
     cb.checked = true;
     document.getElementById("settings-save-btn").click();
-    expect(localStorage.getItem("notifyWhenActive")).toBe("true");
+    expect(lastPrefsPost()).toMatchObject({ notifyWhenActive: true });
     expect(notifyWhenActive).toBe(true);
 
     cb.checked = false;
     document.getElementById("settings-save-btn").click();
-    expect(localStorage.getItem("notifyWhenActive")).toBe("false");
+    expect(lastPrefsPost()).toMatchObject({ notifyWhenActive: false });
     expect(notifyWhenActive).toBe(false);
   });
 });

@@ -1,13 +1,147 @@
-let notifMuted = localStorage.getItem("notifMuted") === "true";
-let nativeNotifEnabled = localStorage.getItem("nativeNotifEnabled") !== "false";
+// ── Preferences ───────────────────────────────────────────────────────────────
+// Stored on the server per account (GET/POST /preferences) so they follow the
+// user to any machine. The page embeds the saved set as SERVER_PREFERENCES so
+// the first render is already right, and the SSE `preferences` event keeps
+// every other open tab in step. A key that is absent means "use the default".
+//
+// These used to live in localStorage under the same names; on load, any of
+// them the account does not have yet is uploaded once (see
+// _migrateLocalPreferences) so nobody loses what they had set.
+
+const PREFERENCE_KEYS = [
+  "chatFontSize",
+  "enterToSend",
+  "notifMuted",
+  "notifSound",
+  "nativeNotifEnabled",
+  "notifyWhenActive",
+];
+
+let _preferences = { ...globalThis.SERVER_PREFERENCES };
+// While a save is in flight, an SSE frame may still carry the old values;
+// applying it would briefly undo the change, so such frames are skipped. The
+// server pushes again once the save commits.
+let _prefSavesInFlight = 0;
+
+function getPref(key) {
+  return _preferences[key];
+}
+
+// Merge *changes* into the preferences and save them to the account.
+function savePrefs(changes) {
+  Object.assign(_preferences, changes);
+  _prefSavesInFlight++;
+  return fetch("/preferences", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(changes),
+  })
+    .then((res) => {
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.json();
+    })
+    .catch((err) => {
+      console.error("Saving preferences failed:", err);
+      globalThis.showToast?.("Couldn't save your preferences.");
+      throw err;
+    })
+    .finally(() => {
+      _prefSavesInFlight--;
+    });
+}
+
+// Turn one legacy localStorage string into the value the server stores, or
+// undefined to skip it.
+function _parseLocalPref(key, raw) {
+  if (key === "chatFontSize") {
+    const n = Number.parseFloat(raw);
+    return Number.isFinite(n) ? n : undefined;
+  }
+  if (key === "notifSound") return _knownNotifSound(raw);
+  if (raw === "true") return true;
+  if (raw === "false") return false;
+  return undefined;
+}
+
+function _clearLocalPrefs() {
+  PREFERENCE_KEYS.forEach((key) => localStorage.removeItem(key));
+}
+
+// Upload whatever this browser still holds in localStorage that the account
+// has not set yet. The account wins for keys it already has. The local copies
+// are only removed once the server has them, so a failed upload loses nothing
+// and is simply retried on the next load.
+function _migrateLocalPreferences() {
+  const upload = {};
+  let anyLocal = false;
+  for (const key of PREFERENCE_KEYS) {
+    const raw = localStorage.getItem(key);
+    if (raw === null) continue;
+    anyLocal = true;
+    if (key in _preferences) continue;
+    const value = _parseLocalPref(key, raw);
+    if (value !== undefined) upload[key] = value;
+  }
+  if (!anyLocal) return;
+  if (Object.keys(upload).length === 0) {
+    _clearLocalPrefs();
+    return;
+  }
+  savePrefs(upload).then(_clearLocalPrefs, () => {
+    /* keep the local copies for the next attempt */
+  });
+}
+
+// SSE handler: the account's preferences changed (possibly on another device).
+function applyPreferences(prefs) {
+  if (!prefs || typeof prefs !== "object") return;
+  // A local change not yet saved (or still saving) is newer than this frame.
+  if (_prefSavesInFlight > 0 || _fontSaveTimer !== null) return;
+  const oldFont = getPref("chatFontSize");
+  _preferences = { ...prefs };
+  _syncPreferenceState();
+  const font = getPref("chatFontSize");
+  if (font !== oldFont && typeof applyChatFontSize === "function") {
+    applyChatFontSize(
+      font ?? (typeof CHAT_FONT_DEFAULT === "number" ? CHAT_FONT_DEFAULT : 14),
+    );
+  }
+}
+
+// Save the chat font size, coalescing the burst of calls a pinch or a
+// ctrl+wheel scroll produces into one request.
+let _fontSaveTimer = null;
+function saveChatFontSizeSoon(size) {
+  _preferences.chatFontSize = size;
+  clearTimeout(_fontSaveTimer);
+  _fontSaveTimer = setTimeout(() => {
+    _fontSaveTimer = null;
+    savePrefs({ chatFontSize: size }).catch(() => {});
+  }, 500);
+}
+
+let notifMuted;
+let nativeNotifEnabled;
 // Alerts normally stay quiet while MiniMost is the focused window, on the
 // assumption that a message you can already see needs no announcing. Opt in to
 // alerting on every message regardless of focus. Off by default.
-let notifyWhenActive = localStorage.getItem("notifyWhenActive") === "true";
+let notifyWhenActive;
 // Which new-message sound to play: an id from static/notifications/sounds.json,
 // which the server renders into the Settings picker. A saved id the picker no
 // longer offers (a sound renamed or removed) falls back to the default.
-let notifSound = _knownNotifSound(localStorage.getItem("notifSound"));
+let notifSound;
+
+// Copy the stored preferences into the state variables the rest of the app
+// reads directly.
+function _syncPreferenceState() {
+  notifMuted = getPref("notifMuted") === true;
+  nativeNotifEnabled = getPref("nativeNotifEnabled") !== false;
+  notifyWhenActive = getPref("notifyWhenActive") === true;
+  notifSound = _knownNotifSound(getPref("notifSound"));
+}
+
+_migrateLocalPreferences();
+_syncPreferenceState();
 
 function _knownNotifSound(id) {
   const picker = document.getElementById("settings-notif-sound");
@@ -218,9 +352,7 @@ function _updateColorPreview(color) {
 }
 
 function openSettings() {
-  const fontSize =
-    Number.parseFloat(localStorage.getItem("chatFontSize")) ||
-    CHAT_FONT_DEFAULT;
+  const fontSize = getPref("chatFontSize") || CHAT_FONT_DEFAULT;
   const fontSlider = document.getElementById("settings-font-size");
   fontSlider.value = Math.round(
     Math.min(CHAT_FONT_MAX, Math.max(CHAT_FONT_MIN, fontSize)),
@@ -228,7 +360,7 @@ function openSettings() {
   document.getElementById("settings-font-size-label").textContent =
     `(${fontSlider.value}px)`;
 
-  const enterToSend = localStorage.getItem("enterToSend") !== "false";
+  const enterToSend = getPref("enterToSend") !== false;
   document.getElementById("settings-enter-key").value = enterToSend
     ? "send"
     : "newline";
@@ -359,29 +491,35 @@ document
 document.getElementById("settings-save-btn").addEventListener("click", () => {
   // Font size
   const fontSize = Number(document.getElementById("settings-font-size").value);
-  localStorage.setItem("chatFontSize", fontSize);
   applyChatFontSize(fontSize);
 
   // Enter key behavior
   const enterToSend =
     document.getElementById("settings-enter-key").value === "send";
-  localStorage.setItem("enterToSend", enterToSend);
 
   // Notification sounds mute
   notifMuted = !document.getElementById("settings-notif-sounds").checked;
-  localStorage.setItem("notifMuted", notifMuted);
   notifSound = _knownNotifSound(
     document.getElementById("settings-notif-sound").value,
   );
-  localStorage.setItem("notifSound", notifSound);
 
   // Native OS notifications
   nativeNotifEnabled = document.getElementById("settings-native-notif").checked;
-  localStorage.setItem("nativeNotifEnabled", nativeNotifEnabled);
 
   // Alert even while MiniMost has focus
   notifyWhenActive = document.getElementById("settings-notify-active").checked;
-  localStorage.setItem("notifyWhenActive", notifyWhenActive);
+
+  // Saved to the account, so the same choices apply on every machine.
+  clearTimeout(_fontSaveTimer);
+  _fontSaveTimer = null;
+  savePrefs({
+    chatFontSize: fontSize,
+    enterToSend,
+    notifMuted,
+    notifSound,
+    nativeNotifEnabled,
+    notifyWhenActive,
+  }).catch(() => {});
 
   closeSettings();
 });

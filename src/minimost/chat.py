@@ -1022,6 +1022,167 @@ def save_settings():
     return "ok"
 
 
+# ── Preferences ───────────────────────────────────────────────────────────────
+# Client-side preferences stored per account, so they follow the user from
+# machine to machine. Stored as one JSON object in user_settings.preferences.
+# A key that is absent means "use the client's default".
+
+# Must match CHAT_FONT_MIN / CHAT_FONT_MAX in static/chat-search.js.
+CHAT_FONT_MIN = 11
+CHAT_FONT_MAX = 22
+
+
+def _pref_bool(value):
+    if not isinstance(value, bool):
+        raise ValueError("must be true or false")
+    return value
+
+
+def _pref_font_size(value):
+    # bool is an int subclass; reject it explicitly.
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError("must be a number")
+    if math.isnan(value) or math.isinf(value):
+        raise ValueError("must be a number")
+    # Pinch and ctrl+wheel produce fractional sizes; clamp rather than reject
+    # so a value saved before the range changed still loads.
+    return round(min(CHAT_FONT_MAX, max(CHAT_FONT_MIN, float(value))), 2)
+
+
+def _pref_notif_sound(value):
+    if not isinstance(value, str) or value not in {
+        s["id"] for s in NOTIFICATION_SOUNDS
+    }:
+        raise ValueError("unknown sound")
+    return value
+
+
+# Every preference the server will store, mapped to a function that returns
+# the normalised value or raises ValueError.
+PREFERENCE_VALIDATORS = {
+    "chatFontSize": _pref_font_size,
+    "enterToSend": _pref_bool,
+    "notifMuted": _pref_bool,
+    "notifSound": _pref_notif_sound,
+    "nativeNotifEnabled": _pref_bool,
+    "notifyWhenActive": _pref_bool,
+}
+
+
+def _clean_preferences(raw) -> dict:
+    """Return the valid, known entries of a stored preferences object."""
+    if not isinstance(raw, dict):
+        return {}
+    clean = {}
+    for key, value in raw.items():
+        validator = PREFERENCE_VALIDATORS.get(key)
+        if validator is None:
+            continue
+        try:
+            clean[key] = validator(value)
+        except ValueError:
+            continue
+    return clean
+
+
+def load_preferences(user: str) -> dict:
+    """Return *user*'s saved preferences (only the keys they have set)."""
+    db = sqlite3.connect(auth.AUTH_DB)
+    db.execute(_WAL)
+    row = db.execute(
+        "SELECT preferences FROM user_settings WHERE username = ?", (user,)
+    ).fetchone()
+    db.close()
+    if not row or not row[0]:
+        return {}
+    try:
+        return _clean_preferences(json.loads(row[0]))
+    except ValueError:
+        return {}
+
+
+@chat_bp.route("/preferences", methods=["GET"])
+@auth.login_required
+def get_preferences():
+    """Return the current user's saved client preferences.
+
+    Route: ``GET /preferences``
+
+    Also pushed on the SSE stream as the ``preferences`` event, so a change
+    made on one device reaches the user's other open tabs.
+
+    :returns: JSON object holding only the keys the user has set; see
+        :data:`PREFERENCE_VALIDATORS`.
+    :rtype: flask.Response (application/json)
+    """
+    return jsonify(load_preferences(session["user"]))
+
+
+@chat_bp.route("/preferences", methods=["POST"])
+@auth.login_required
+def save_preferences():
+    """Merge changes into the current user's client preferences.
+
+    Route: ``POST /preferences``
+
+    JSON body: an object of preference keys to new values. Keys not in the
+    body are left as they are; a ``null`` value removes the key, restoring
+    the client default.
+
+    :returns: The full saved preferences object after the merge.
+    :rtype: flask.Response (application/json)
+    :raises: ``400`` — body is not an object, or holds an unknown key or an
+        invalid value. Nothing is saved in that case.
+    """
+    user = session["user"]
+    changes = request.get_json(silent=True)
+    if not isinstance(changes, dict):
+        return jsonify({"error": "expected a JSON object"}), 400
+
+    updates = {}
+    removals = []
+    for key, value in changes.items():
+        validator = PREFERENCE_VALIDATORS.get(key)
+        if validator is None:
+            return jsonify({"error": "unknown preference: {0}".format(key)}), 400
+        if value is None:
+            removals.append(key)
+            continue
+        try:
+            updates[key] = validator(value)
+        except ValueError as exc:
+            return jsonify({"error": "{0} {1}".format(key, exc)}), 400
+
+    db = sqlite3.connect(auth.AUTH_DB, isolation_level=None)
+    db.execute(_WAL)
+    try:
+        # Read-modify-write under a write lock, so two tabs saving different
+        # keys at once cannot drop each other's change.
+        db.execute("BEGIN IMMEDIATE")
+        db.execute(_SQL_ENSURE_SETTINGS, (user,))
+        row = db.execute(
+            "SELECT preferences FROM user_settings WHERE username = ?", (user,)
+        ).fetchone()
+        try:
+            prefs = _clean_preferences(json.loads(row[0])) if row[0] else {}
+        except ValueError:
+            prefs = {}
+        prefs.update(updates)
+        for key in removals:
+            prefs.pop(key, None)
+        db.execute(
+            "UPDATE user_settings SET preferences = ? WHERE username = ?",
+            (json.dumps(prefs, sort_keys=True), user),
+        )
+        db.execute("COMMIT")
+    except Exception:
+        db.execute("ROLLBACK")
+        raise
+    finally:
+        db.close()
+    return jsonify(prefs)
+
+
 @chat_bp.route("/profile/<username>", methods=["GET"])
 @auth.login_required
 def get_profile(username):
@@ -2806,6 +2967,17 @@ def _sniff_emoji_ext(head: bytes) -> Optional[str]:
     return None
 
 
+def _unlink_quietly(path: Path) -> None:
+    """Delete *path*, ignoring a file that is already gone.
+
+    ``Path.unlink(missing_ok=True)`` would do, but needs Python 3.8.
+    """
+    try:
+        path.unlink()
+    except FileNotFoundError:
+        pass
+
+
 def _custom_reaction_name(reaction: str) -> Optional[str]:
     """Return the emoji name in a ``:name:`` reaction key, or ``None``."""
     if len(reaction) < 3 or reaction[0] != ":" or reaction[-1] != ":":
@@ -2932,7 +3104,7 @@ def upload_custom_emoji():
             db.commit()
         except sqlite3.IntegrityError:
             # Lost a race with another upload of the same name.
-            (EMOJI_DIR / filename).unlink(missing_ok=True)
+            _unlink_quietly(EMOJI_DIR / filename)
             return jsonify({"error": f":{name}: already exists"}), 409
     finally:
         db.close()
@@ -2979,7 +3151,7 @@ def delete_custom_emoji(name):
         db.commit()
     finally:
         db.close()
-    (EMOJI_DIR / row["filename"]).unlink(missing_ok=True)
+    _unlink_quietly(EMOJI_DIR / row["filename"])
     return "ok"
 
 
@@ -3802,4 +3974,5 @@ def index():
         "chat.html",
         notif_sounds=NOTIFICATION_SOUNDS,
         custom_emojis=custom_emoji_list(),
+        preferences=load_preferences(session["user"]),
     )

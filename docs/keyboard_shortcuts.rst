@@ -161,4 +161,5 @@ Tips
   conversations in sidebar order.
 - The ``gg`` chord has a 500 ms window — type both ``g`` presses quickly.
 - Font size can be adjusted with ``Ctrl + mouse scroll`` (desktop) or pinch
-  gesture (mobile). The preference is saved in browser ``localStorage``.
+  gesture (mobile). The preference is saved to your account, so it follows
+  you to other machines.

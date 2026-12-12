@@ -111,6 +111,7 @@ function connectEvents() {
   _bindEvent(es, "bookmarks", applyBookmarks);
   _bindEvent(es, "unread_count", applyUnreadCount);
   _bindEvent(es, "custom_emojis", applyCustomEmojis);
+  _bindEvent(es, "preferences", applyPreferences);
   _bindEvent(es, "incoming_calls", applyIncomingCalls);
 
   es.onopen = _markConnected;

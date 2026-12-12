@@ -202,6 +202,9 @@ _GLOBAL_COLLECTORS = (
     ("unread_count", 1.0, False, chat.unread_count),
     # Workspace-wide, so every tab learns about a new or deleted emoji at once.
     ("custom_emojis", 2.0, False, chat.list_custom_emojis),
+    # Per-account preferences, so a change on one device reaches the user's
+    # other open tabs and machines.
+    ("preferences", 1.0, False, chat.get_preferences),
     ("incoming_calls", 1.0, True, calls.incoming_calls),
 )
 

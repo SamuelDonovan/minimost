@@ -628,6 +628,42 @@ User Settings
    :status 200: Returns ``"ok"``.
    :status 400: Invalid colour format.
 
+Preferences
+-----------
+
+Client preferences saved per account so they follow the user between
+machines. Changes are also pushed on the SSE stream as the ``preferences``
+event, to the user's own streams only.
+
+.. http:get:: /preferences
+
+   Return the current user's saved preferences. Only keys the user has set
+   are present; a missing key means the client uses its default.
+
+   **Requires authentication.**
+
+   :>json number chatFontSize: Message font size in px, 11–22.
+   :>json boolean enterToSend: ``true`` if Enter sends (Shift+Enter for a
+       newline); ``false`` if Ctrl+Enter sends.
+   :>json boolean notifMuted: Mute the new-message sound.
+   :>json string notifSound: Sound id from ``static/notifications/sounds.json``.
+   :>json boolean nativeNotifEnabled: Show OS notifications. The browser
+       must still grant notification permission on each machine.
+   :>json boolean notifyWhenActive: Alert even while MiniMost has focus.
+
+.. http:post:: /preferences
+
+   Merge changes into the current user's preferences.
+
+   **Requires authentication.**
+
+   :<json object: Keys from ``GET /preferences`` with their new values. Keys
+       left out are unchanged; ``null`` removes a key. ``chatFontSize`` is
+       clamped to 11–22.
+   :>json object: The full saved preferences after the merge.
+   :status 400: Body is not a JSON object, or has an unknown key or a value
+       of the wrong type. Nothing is saved.
+
 Avatars
 -------
 
