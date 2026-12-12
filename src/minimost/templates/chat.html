@@ -375,21 +375,34 @@
         <div id="account-delete-view" style="display:none">
             <h3 id="settings-delete-title" style="margin-top:0">Delete account</h3>
             <div id="settings-delete-warning" class="settings-delete-warning"></div>
+            <!-- A password field outside any <form> is lumped by Chrome into one
+                 page-wide pseudo-form, and it then guesses the nearest earlier
+                 text box (the message search) is the username and offers
+                 saved logins there. Its own form, with the account's username
+                 alongside, keeps the password manager scoped to this field.
+                 Submitting does nothing: the buttons below do the work, so
+                 Enter does not delete an account by accident. -->
+            <form id="delete-account-form" onsubmit="event.preventDefault()">
+            <input type="text" name="username" autocomplete="username" value="{{ session.user }}" hidden>
             <div class="settings-row" style="margin-top:16px">
                 <label for="settings-delete-password">Confirm your password</label>
                 <input type="password" id="settings-delete-password" placeholder="Password" autocomplete="current-password">
                 <div id="settings-delete-error" class="settings-delete-error" style="display:none"></div>
             </div>
             <div class="modal-actions" style="margin-top:16px">
-                <button id="settings-delete-confirm-btn" class="settings-danger-btn settings-danger-btn-confirm" onclick="confirmDelete()">Delete My Account</button>
-                <button onclick="cancelDeleteConfirm()">Cancel</button>
+                <button type="button" id="settings-delete-confirm-btn" class="settings-danger-btn settings-danger-btn-confirm" onclick="confirmDelete()">Delete My Account</button>
+                <button type="button" onclick="cancelDeleteConfirm()">Cancel</button>
             </div>
+            </form>
         </div>
 
         <!-- Change password view -->
         <div id="account-password-view" style="display:none">
             <h3 style="margin-top:0">Change password</h3>
             <form id="change-password-form" autocomplete="off">
+                <!-- Tells the password manager which account the new password
+                     belongs to, so it updates that login rather than guessing. -->
+                <input type="text" name="username" autocomplete="username" value="{{ session.user }}" hidden>
                 <div class="auth-field">
                     <input
                         id="change-current-password"
