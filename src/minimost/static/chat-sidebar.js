@@ -251,13 +251,27 @@ function applyDMs(dms) {
 // Presence
 let currentPresence = "offline";
 
+// Re-send the current state on this interval even when it has not changed.
+// The server counts a user as offline once they have been silent for
+// presence.PRESENCE_TIMEOUT (180 s), and calls treat a participant who has
+// gone quiet for two minutes as gone, so without a beat a user sitting in one
+// focused tab with nothing changing would vanish from everyone's view.
+const PRESENCE_HEARTBEAT_MS = 30_000;
+
 function sendPresence(state) {
   if (state === currentPresence) return;
   currentPresence = state;
+  _postPresence(state);
+}
+
+// heartbeat: a periodic re-send rather than a change. The server lets a beat
+// from a background tab demote the user only once no tab has reported
+// "active" for a while, so two open tabs do not make them flicker.
+function _postPresence(state, heartbeat = false) {
   fetch("/presence", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ state }),
+    body: JSON.stringify(heartbeat ? { state, heartbeat } : { state }),
   }).catch(() => {
     // Fire-and-forget: a presence beat that misses because the link is down is
     // not worth reporting — the connection banner already says so, and the next
@@ -265,6 +279,17 @@ function sendPresence(state) {
     // rejection in the console every 30s while offline.
   });
 }
+
+// The heartbeat. Skipped once the page has reported itself offline (it is
+// being closed). Background tabs throttle this to about once a minute, which
+// PRESENCE_TIMEOUT allows for.
+setInterval(() => {
+  if (currentPresence !== "offline") _postPresence(currentPresence, true);
+}, PRESENCE_HEARTBEAT_MS);
+
+// Report in as soon as the page loads, rather than waiting for the first
+// mouse move or key press.
+sendPresence(document.visibilityState === "visible" ? "active" : "hidden");
 
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible") {
@@ -334,6 +359,34 @@ function ensureNotifPermission() {
 ["pointerdown", "keydown"].forEach((evt) =>
   document.addEventListener(evt, ensureNotifPermission),
 );
+
+// The three statuses other users see: idle (no input) and hidden (tab in the
+// background) both read as away. Mirrors presence._STATE_GROUP on the server.
+function presenceGroup(state) {
+  if (state === "active") return "active";
+  if (state === "idle" || state === "hidden" || state === "away") return "away";
+  return "offline";
+}
+
+// "30 minutes", "1 hour", "3 days" — the largest whole unit, at least a minute.
+function formatPresenceDuration(seconds) {
+  const minutes = Math.max(1, Math.floor(seconds / 60));
+  if (minutes < 60) return minutes === 1 ? "1 minute" : `${minutes} minutes`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return hours === 1 ? "1 hour" : `${hours} hours`;
+  const days = Math.floor(hours / 24);
+  return days === 1 ? "1 day" : `${days} days`;
+}
+
+// Hover-card line for a status and how long it has lasted (null = unknown or
+// withheld, as for a manual "appear offline").
+function presenceStatusText(status, forSeconds) {
+  if (status === "active") return "Active now";
+  const label = status === "away" ? "Away" : "Offline";
+  return forSeconds === null || forSeconds === undefined
+    ? label
+    : `${label} ${formatPresenceDuration(forSeconds)}`;
+}
 
 function setPresence(presenceEl, state) {
   switch (state) {

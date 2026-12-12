@@ -486,7 +486,10 @@ Users and Presence
 
 .. http:get:: /online_users
 
-   Return presence states for recently active users.
+   Return presence states for recently active users: those who have reported
+   presence within the last 180 seconds (``PRESENCE_TIMEOUT``). Clients
+   heartbeat every 30 seconds, so a user drops off within a few minutes of
+   their browser closing, crashing or going to sleep.
 
    **Requires authentication.**
 
@@ -507,7 +510,32 @@ Users and Presence
 
    :<json string state: One of ``"active"``, ``"idle"``, ``"hidden"``,
        ``"offline"``.
+   :<json boolean heartbeat: Optional. ``true`` on the client's 30-second
+       re-send of its current state. A heartbeat cannot demote a user from
+       active while another of their tabs reported ``"active"`` in the last
+       75 seconds (``ACTIVE_HOLD``), so a background tab does not make them
+       flicker between active and away. A heartbeat that changes nothing
+       does not wake the SSE streams.
    :status 204: State updated.
+
+.. http:get:: /presence_status/(username)
+
+   How long a user has been active, away or offline, for the
+   "Away 30 minutes" line on the user hover card. ``idle`` and ``hidden``
+   both count as away, and moving between them does not restart the clock.
+
+   **Requires authentication.**
+
+   :>json string status: ``"active"``, ``"away"`` or ``"offline"``.
+   :>json for_seconds: Seconds in that status, or ``null`` when unknown
+       (never signed in) or withheld: under a manual presence override such
+       as "appear offline", the time would give the user away.
+
+   **Example response:**
+
+   .. code-block:: json
+
+      {"status": "away", "for_seconds": 1800}
 
 .. http:get:: /typing/(channel)
 

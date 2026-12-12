@@ -40,6 +40,7 @@ from flask import (
     Flask,
     abort,
     current_app,
+    g,
     jsonify,
     redirect,
     render_template,
@@ -509,6 +510,7 @@ def _signal_state_change(response):
         request.method in ("POST", "PUT", "PATCH", "DELETE")
         and response.status_code < 400
         and request.blueprint in ("chat", "presence", "calls")
+        and not g.get("skip_event_signal")
     ):
         presence.bump_event_signal()
     return response

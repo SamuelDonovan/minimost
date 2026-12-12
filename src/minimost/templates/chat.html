@@ -941,6 +941,7 @@
 <div id="dm-hover-card">
     <div id="dm-hover-avatar"></div>
     <span id="dm-hover-name"></span>
+    <span id="dm-hover-status"></span>
     <p id="dm-hover-bio"></p>
 </div>
 
@@ -1897,6 +1898,7 @@ function _showDmHoverCard(el, username) {
     container.innerHTML = "";
     container.appendChild(makeAvatarWrap(username, 64));
     document.getElementById("dm-hover-name").textContent = username;
+    _showHoverPresence(username);
 
     const cached = profileCache[username];
     bioEl.textContent = (cached && cached.bio) ? cached.bio : "";
@@ -1920,6 +1922,39 @@ function _showDmHoverCard(el, username) {
                 }
             });
     }
+}
+
+// "Active now" / "Away 30 minutes" / "Offline 3 days" under the name. The
+// live presence map gives the state at once; how long comes from
+// /presence_status, kept briefly so sweeping the pointer across a list of
+// names does not fire a request per pass.
+const _PRESENCE_STATUS_TTL_MS = 15000;
+const _presenceStatusCache = {};
+
+function _showHoverPresence(username) {
+    const el = document.getElementById("dm-hover-status");
+    const live = presenceMapCache[username] || "offline";
+    const cached = _presenceStatusCache[username];
+    const fresh = cached && Date.now() - cached.at < _PRESENCE_STATUS_TTL_MS;
+    el.textContent = fresh
+        ? presenceStatusText(cached.status, cached.for_seconds + (Date.now() - cached.at) / 1000)
+        : presenceStatusText(presenceGroup(live), null);
+    el.dataset.status = fresh ? cached.status : presenceGroup(live);
+    if (fresh) return;
+
+    fetch(`/presence_status/${encodeURIComponent(username)}`)
+        .then(r => r.ok ? r.json() : null)
+        .then(data => {
+            if (!data) return;
+            _presenceStatusCache[username] = { ...data, at: Date.now() };
+            const card = document.getElementById("dm-hover-card");
+            if (card.classList.contains("visible") &&
+                document.getElementById("dm-hover-name").textContent === username) {
+                el.textContent = presenceStatusText(data.status, data.for_seconds);
+                el.dataset.status = data.status;
+            }
+        })
+        .catch(() => {});
 }
 
 function _hideDmHoverCard() {

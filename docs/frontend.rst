@@ -149,7 +149,9 @@ Loops that remain on ``setInterval`` (all unrelated to the SSE stream):
        travels peer-to-peer and is never polled.
    * - Presence heartbeat
      - 30 s
-     - Re-sends the current presence state to keep ``last_seen`` fresh.
+     - Re-sends the current presence state (flagged ``heartbeat``) to keep
+       ``last_seen`` fresh; see ``POST /presence``. The server counts a user
+       silent for 180 s as offline.
    * - Idle check
      - 5 s
      - Compares ``Date.now() - lastActivity`` to 5 minutes; sends

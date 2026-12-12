@@ -1436,7 +1436,7 @@ def online_users():
     Route: ``GET /online_users``
 
     Requires authentication.  Queries ``presence.db`` for any user whose
-    ``last_seen`` timestamp is within the last 3600 seconds (one hour).
+    ``last_seen`` timestamp is within :data:`minimost.presence.PRESENCE_TIMEOUT`.
     Users who have not reported any presence update in that window are
     considered offline and excluded from the response.
 
@@ -1450,8 +1450,7 @@ def online_users():
         state, e.g. ``{"alice": "active", "bob": "idle"}``.
     :rtype: flask.Response (application/json)
     """
-    presence_timeout = 3600
-    cutoff = int(time()) - presence_timeout
+    cutoff = int(time()) - presence.PRESENCE_TIMEOUT
     db = sqlite3.connect(presence.PRESENCE_DB)
     db.execute(_WAL)
     db.row_factory = sqlite3.Row
@@ -1468,6 +1467,22 @@ def online_users():
     return jsonify(
         {row["user"]: (row["override"] or row["state"]).lower() for row in rows}
     )
+
+
+@chat_bp.route("/presence_status/<username>", methods=["GET"])
+@auth.login_required
+def presence_status(username):
+    """Return how long a user has been active, away or offline.
+
+    Route: ``GET /presence_status/<username>``
+
+    Drives the "Away 30 minutes" line on the user hover card.
+
+    :returns: ``{"status": "active" | "away" | "offline", "for_seconds": int
+        or null}``; see :func:`minimost.presence.presence_status`.
+    :rtype: flask.Response (application/json)
+    """
+    return jsonify(presence.presence_status(username))
 
 
 def messages_since(channel, user, after):

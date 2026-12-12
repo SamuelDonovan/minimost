@@ -1064,6 +1064,18 @@ select {
   font-weight: 600;
   white-space: nowrap;
 }
+#dm-hover-card #dm-hover-status {
+  font-size: 12px;
+  color: #aaa;
+  margin-top: -6px;
+  white-space: nowrap;
+}
+#dm-hover-card #dm-hover-status[data-status="active"] {
+  color: #6cf;
+}
+#dm-hover-card #dm-hover-status[data-status="away"] {
+  color: #fc6;
+}
 #dm-hover-card #dm-hover-bio {
   font-size: 12px;
   color: #aaa;

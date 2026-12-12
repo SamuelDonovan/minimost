@@ -62,7 +62,7 @@ import time
 import sqlite3
 
 # From Flask
-from flask import session, request, Blueprint
+from flask import g, session, request, Blueprint
 
 # Local Imports
 from .paths import data_dir
@@ -75,6 +75,30 @@ _VALID_STATES = {"active", "idle", "hidden", "offline"}
 # "Offline".  ``None`` (Automatic) clears the override and falls back to the
 # live, activity-derived state.
 _VALID_OVERRIDES = {"active", "idle", "offline"}
+
+# How long a user may go without a presence write before they count as
+# offline. The client re-sends its state every 30 s (the heartbeat in
+# static/chat-sidebar.js), and browsers throttle timers in background tabs to
+# about once a minute, so this allows several missed beats. A browser that
+# crashes or a laptop that sleeps sends nothing, and drops off after this long.
+PRESENCE_TIMEOUT = 180
+
+# With several tabs open, an unused background tab keeps beating "hidden"
+# while another is in use. A heartbeat therefore may not demote an "active"
+# user while some tab has reported "active" this recently (2.5 beats), or the
+# user would flicker between active and away every beat. A real change (going
+# idle, hiding the tab) is not a heartbeat and always applies.
+ACTIVE_HOLD = 75
+
+# What other users are shown. "idle" (no input for 5 minutes) and "hidden"
+# (tab in the background) both read as away, so moving between the two does
+# not restart the "away for …" clock.
+_STATE_GROUP = {
+    "active": "active",
+    "idle": "away",
+    "hidden": "away",
+    "offline": "offline",
+}
 _WAL = "PRAGMA journal_mode=WAL"
 
 PRESENCE_DB = str(data_dir() / "presence.db")
@@ -116,6 +140,18 @@ def _init_tables():
     # predate the account modal's "appear online/away/offline" feature.
     try:
         db.execute("ALTER TABLE presence ADD COLUMN override TEXT")
+    except sqlite3.OperationalError:
+        pass
+    # Migration: when the user last moved between active / away / offline,
+    # for the "away 30 minutes" hover text. NULL on older rows, which fall back
+    # to last_seen until their next change.
+    try:
+        db.execute("ALTER TABLE presence ADD COLUMN state_since INTEGER")
+    except sqlite3.OperationalError:
+        pass
+    # Migration: when any tab last reported "active"; see ACTIVE_HOLD.
+    try:
+        db.execute("ALTER TABLE presence ADD COLUMN active_seen INTEGER")
     except sqlite3.OperationalError:
         pass
     db.execute("""
@@ -404,7 +440,8 @@ def presence():
       (``"hidden"`` when the tab goes to the background,
       ``"active"`` when it returns).
     * After detecting 5 minutes of keyboard/mouse inactivity (``"idle"``).
-    * On a 30-second heartbeat to keep ``last_seen`` fresh.
+    * On a 30-second heartbeat, re-sending the current state, to keep
+      ``last_seen`` fresh (see :data:`PRESENCE_TIMEOUT`).
 
     Silently returns ``204`` if the session is missing or the state is
     invalid.
@@ -412,6 +449,8 @@ def presence():
     Request body (JSON):
         **state** (str): One of ``"active"``, ``"idle"``, ``"hidden"``,
         ``"offline"``.
+        **heartbeat** (bool, optional): ``true`` on the periodic re-send;
+        see :data:`ACTIVE_HOLD`.
 
     :returns: Empty body with HTTP 204 No Content.
     :rtype: flask.Response
@@ -420,7 +459,10 @@ def presence():
     if user:
         data = request.get_json(silent=True) or {}
         state = data.get("state")
-        update_presence(user, state)
+        if not update_presence(user, state, heartbeat=data.get("heartbeat") is True):
+            # A heartbeat changes nothing anyone sees, so don't wake every
+            # open SSE stream for it (see minimost._signal_state_change).
+            g.skip_event_signal = True
     return "", 204
 
 
@@ -489,12 +531,49 @@ def reset_all_offline() -> None:
     """
     db = sqlite3.connect(PRESENCE_DB)
     db.execute(_WAL)
+    # Anyone still marked online was last really here at their last beat, not
+    # at this restart, so that is when they went offline.
+    db.execute("UPDATE presence SET state_since = last_seen WHERE state != 'offline'")
     db.execute("UPDATE presence SET state = 'offline', override = NULL")
     db.commit()
     db.close()
 
 
-def update_presence(user: str, state) -> None:
+def _next_presence(row, state, heartbeat, now):
+    """Decide a user's new presence row from their current one and a report.
+
+    :param row: ``(state, last_seen, state_since, active_seen)`` or ``None``.
+    :returns: ``(state, state_since, changed, active_seen)`` to store.
+    """
+    active_seen = now if state == "active" else None
+    if row is None:
+        return state, now, True, active_seen
+    old_state, last_seen, old_since, old_active_seen = row
+    if active_seen is None:
+        active_seen = old_active_seen
+    stale = last_seen < now - PRESENCE_TIMEOUT
+    if (
+        heartbeat
+        and not stale
+        and old_state == "active"
+        and state != "active"
+        and (old_active_seen or 0) >= now - ACTIVE_HOLD
+    ):
+        # Another tab is still in use; this one is just idle or hidden.
+        state = "active"
+    if stale:
+        # They dropped off without saying so (crash, sleep), so to everyone
+        # else they have been offline since their last beat. Coming back
+        # starts a new spell now; still offline keeps it.
+        since = last_seen if state == "offline" else now
+    elif _STATE_GROUP[old_state] == _STATE_GROUP[state]:
+        since = old_since if old_since is not None else last_seen
+    else:
+        since = now
+    return state, since, stale or old_state != state, active_seen
+
+
+def update_presence(user: str, state, heartbeat: bool = False) -> bool:
     """Write a presence record directly to ``presence.db``.
 
     This function is the shared implementation used by both the
@@ -510,21 +589,78 @@ def update_presence(user: str, state) -> None:
     :param state: New presence state — one of ``"active"``, ``"idle"``,
         ``"hidden"``, ``"offline"``.
     :type state: str
-    :returns: None
+    :param heartbeat: ``True`` for the client's periodic re-send of its
+        current state, which may not demote a user another tab still shows
+        as active (see :data:`ACTIVE_HOLD`).
+    :returns: ``True`` if what other users see changed (a different state, or
+        a user returning after timing out), ``False`` for a plain heartbeat.
+    :rtype: bool
     """
     if state not in _VALID_STATES:
-        return
+        return False
+    now = int(time.time())
+    db = sqlite3.connect(PRESENCE_DB, isolation_level=None)
+    db.execute(_WAL)
+    try:
+        # Read and write under one lock so two tabs reporting at once cannot
+        # both decide they changed the state.
+        db.execute("BEGIN IMMEDIATE")
+        row = db.execute(
+            "SELECT state, last_seen, state_since, active_seen FROM presence"
+            " WHERE user = ?",
+            (user,),
+        ).fetchone()
+        state, since, changed, active_seen = _next_presence(row, state, heartbeat, now)
+        db.execute(
+            "INSERT INTO presence"
+            " (user, last_seen, state, state_since, active_seen)"
+            " VALUES (?, ?, ?, ?, ?) "
+            "ON CONFLICT(user) DO UPDATE SET last_seen = excluded.last_seen, "
+            "state = excluded.state, state_since = excluded.state_since, "
+            "active_seen = excluded.active_seen",
+            (user, now, state, since, active_seen),
+        )
+        db.execute("COMMIT")
+    except Exception:
+        db.execute("ROLLBACK")
+        raise
+    finally:
+        db.close()
+    return changed
+
+
+def presence_status(user: str) -> dict:
+    """Return what other users should see of *user*'s presence.
+
+    :returns: ``{"status": "active" | "away" | "offline", "for_seconds": int
+        or None}``. ``for_seconds`` is how long they have been in that status,
+        or ``None`` when it is unknown (never signed in) or must not be shown:
+        a manual override such as "appear offline" would be given away by a
+        "last active" time.
+    """
     now = int(time.time())
     db = sqlite3.connect(PRESENCE_DB)
     db.execute(_WAL)
-    db.execute(
-        "INSERT INTO presence (user, last_seen, state) VALUES (?, ?, ?) "
-        "ON CONFLICT(user) DO UPDATE SET last_seen = excluded.last_seen, "
-        "state = excluded.state",
-        (user, now, state),
-    )
-    db.commit()
+    row = db.execute(
+        "SELECT state, last_seen, state_since, override FROM presence"
+        " WHERE user = ?",
+        (user,),
+    ).fetchone()
     db.close()
+    if row is None:
+        return {"status": "offline", "for_seconds": None}
+    state, last_seen, since, override = row
+    if override:
+        return {"status": _STATE_GROUP.get(override, "offline"), "for_seconds": None}
+    if last_seen < now - PRESENCE_TIMEOUT:
+        # No beat for a while: gone since the last one.
+        return {"status": "offline", "for_seconds": max(0, now - last_seen)}
+    if since is None:
+        since = last_seen
+    return {
+        "status": _STATE_GROUP.get(state, "offline"),
+        "for_seconds": max(0, now - since),
+    }
 
 
 def set_override(user: str, override) -> None:

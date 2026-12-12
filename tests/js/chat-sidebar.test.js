@@ -723,3 +723,69 @@ describe("sidebarEntry()", () => {
     expect(sb.children.length).toBeGreaterThan(before);
   });
 });
+
+// ── presence heartbeat ────────────────────────────────────────────────────────
+describe("_postPresence()", () => {
+  const body = () => JSON.parse(global.fetch.mock.calls.at(-1)[1].body);
+
+  test("a change carries only the state", () => {
+    _postPresence("idle");
+    expect(body()).toEqual({ state: "idle" });
+  });
+
+  test("a heartbeat is flagged so the server can hold an active user", () => {
+    _postPresence("hidden", true);
+    expect(body()).toEqual({ state: "hidden", heartbeat: true });
+  });
+
+  test("the interval matches what the server and calls allow for", () => {
+    // presence.PRESENCE_TIMEOUT is 180s and calls._PRESENCE_STALE 120s.
+    expect(PRESENCE_HEARTBEAT_MS).toBeLessThanOrEqual(60_000);
+  });
+});
+
+// ── hover-card presence text ──────────────────────────────────────────────────
+describe("presenceGroup()", () => {
+  test.each([
+    ["active", "active"],
+    ["idle", "away"],
+    ["hidden", "away"],
+    ["away", "away"],
+    ["offline", "offline"],
+    [undefined, "offline"],
+  ])("%s → %s", (state, group) => {
+    expect(presenceGroup(state)).toBe(group);
+  });
+});
+
+describe("formatPresenceDuration()", () => {
+  test.each([
+    [0, "1 minute"],
+    [59, "1 minute"],
+    [60, "1 minute"],
+    [119, "1 minute"],
+    [30 * 60, "30 minutes"],
+    [3599, "59 minutes"],
+    [3600, "1 hour"],
+    [5 * 3600 + 1800, "5 hours"],
+    [86399, "23 hours"],
+    [86400, "1 day"],
+    [3 * 86400, "3 days"],
+  ])("%ss → %s", (seconds, text) => {
+    expect(formatPresenceDuration(seconds)).toBe(text);
+  });
+});
+
+describe("presenceStatusText()", () => {
+  test("active ignores the duration", () => {
+    expect(presenceStatusText("active", 500)).toBe("Active now");
+  });
+  test("away and offline show how long", () => {
+    expect(presenceStatusText("away", 1800)).toBe("Away 30 minutes");
+    expect(presenceStatusText("offline", 3 * 86400)).toBe("Offline 3 days");
+  });
+  test("a withheld or unknown duration shows the bare status", () => {
+    expect(presenceStatusText("offline", null)).toBe("Offline");
+    expect(presenceStatusText("away", undefined)).toBe("Away");
+  });
+});
