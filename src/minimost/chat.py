@@ -44,9 +44,11 @@ CHANNELS : list of str
     to ``["general"]`` if the file is absent or malformed.
 
 VALID_REACTIONS : set of str
-    Set of valid reaction emoji names, derived from the SVG filenames in
-    ``static/reactions/``.  Only names in this set are accepted by the
-    ``/react/<msg_id>`` endpoint.
+    Set of valid built-in reaction emoji names.  The ``/react/<msg_id>``
+    endpoint accepts these plus existing custom emoji written as ``:name:``.
+
+EMOJI_DIR : pathlib.Path
+    Absolute path to the ``emojis/`` directory holding custom emoji images.
 
 NOTIFICATION_SOUNDS : list of dict
     The new-message sounds a user can pick in Settings, as ``{"id", "name"}``
@@ -130,6 +132,18 @@ def _max_avatar_size_bytes() -> int:
     return 5 * 1024 * 1024
 
 
+def _max_emoji_size_bytes() -> int:
+    """Return the configured max custom emoji size in bytes (default 512 KiB)."""
+    try:
+        data = json.loads(_SETTINGS_FILE.read_text())
+        value = data.get("max_emoji_size_kb")
+        if isinstance(value, (int, float)) and value > 0:
+            return int(value * 1024)
+    except (OSError, json.JSONDecodeError):
+        pass
+    return 512 * 1024
+
+
 _WAL = "PRAGMA journal_mode=WAL"
 _SQL_AVATAR = "SELECT avatar_file FROM user_settings WHERE username = ?"
 _SQL_ENSURE_SETTINGS = "INSERT OR IGNORE INTO user_settings (username) VALUES (?)"
@@ -168,6 +182,11 @@ UPLOAD_DIR.mkdir(exist_ok=True)
 
 AVATAR_DIR = data_dir() / "avatars"
 AVATAR_DIR.mkdir(exist_ok=True)
+
+# Workspace-wide custom emoji images. Kept apart from uploads/ so the retention
+# sweeps in minimost.clean never age them out.
+EMOJI_DIR = data_dir() / "emojis"
+EMOJI_DIR.mkdir(exist_ok=True)
 
 # settings.json is bundled inside the package (src/minimost/) so it ships in
 # the wheel; _HERE is the package directory.
@@ -2671,8 +2690,9 @@ def react(msg_id):
     current reactions from the response.
 
     Form fields:
-        **reaction** (str): The emoji name (SVG filename without extension)
-        to toggle.  Must be a member of :data:`VALID_REACTIONS`.
+        **reaction** (str): The emoji name to toggle.  Either a member of
+        :data:`VALID_REACTIONS`, or a custom emoji written as ``:name:``
+        (see :func:`upload_custom_emoji`).
 
     :param msg_id: The integer ``id`` of the message to react to.
     :type msg_id: int
@@ -2680,15 +2700,17 @@ def react(msg_id):
         ``{"thumbs_up": ["alice", "bob"], "heart": ["charlie"]}``.
     :rtype: flask.Response (application/json)
 
-    :raises: ``400 invalid reaction`` — if *reaction* is not in
-        :data:`VALID_REACTIONS`.
+    :raises: ``400 invalid reaction`` — if *reaction* is neither in
+        :data:`VALID_REACTIONS` nor an existing custom emoji (removing a
+        reaction whose custom emoji has since been deleted is still allowed).
     :raises: ``404 not found`` — if *msg_id* does not exist, or the caller may
         not access its channel.
     """
     user = session["user"]
     reaction = request.form.get("reaction", "").strip()
 
-    if reaction not in VALID_REACTIONS:
+    custom_name = _custom_reaction_name(reaction)
+    if reaction not in VALID_REACTIONS and custom_name is None:
         return "invalid reaction", 400
 
     db = get_db()
@@ -2721,6 +2743,11 @@ def react(msg_id):
             "DELETE FROM reactions WHERE message_id=? AND emoji=? AND reactor=?",
             (msg_id, reaction, user),
         )
+    elif custom_name is not None and not _custom_emoji_exists(db, custom_name):
+        # Removing a reaction is always allowed (above), but a new one may only
+        # use a custom emoji that still exists.
+        db.close()
+        return "invalid reaction", 400
     else:
         db.execute(
             "INSERT INTO reactions (message_id, emoji, reactor) VALUES (?, ?, ?)",
@@ -2741,6 +2768,232 @@ def react(msg_id):
         reactions.setdefault(emoji, []).append(reactor)
 
     return jsonify(reactions)
+
+
+# ── Custom emoji ──────────────────────────────────────────────────────────────
+# Workspace-wide images anyone can upload. Messages refer to one as ``:name:``
+# and reactions store it under that same ``:name:`` key, which keeps custom
+# reactions in a namespace of their own: a built-in reaction name never has
+# colons, so the two can never collide.
+
+# Lower-case words joined by single ``_`` or ``-``. Forbidding leading,
+# trailing and doubled separators means a shortcode can never contain ``__``,
+# which the client's markdown would otherwise read as underline.
+CUSTOM_EMOJI_NAME_RE = re.compile(r"[a-z0-9]+(?:[_-][a-z0-9]+)*")
+CUSTOM_EMOJI_NAME_MIN_LEN = 2
+CUSTOM_EMOJI_NAME_MAX_LEN = 32
+# Every emoji is pushed to every open tab, so the list must stay bounded.
+MAX_CUSTOM_EMOJIS = 500
+
+# The stored type is decided by the file's leading bytes, never by the name the
+# browser sent, so nothing but these raster formats is ever served from
+# EMOJI_DIR (an SVG could carry script).
+_EMOJI_SIGNATURES = (
+    (b"\x89PNG\r\n\x1a\n", ".png"),
+    (b"GIF87a", ".gif"),
+    (b"GIF89a", ".gif"),
+    (b"\xff\xd8\xff", ".jpg"),
+)
+
+
+def _sniff_emoji_ext(head: bytes) -> Optional[str]:
+    """Return the file extension for an emoji image's leading bytes, or ``None``."""
+    for signature, ext in _EMOJI_SIGNATURES:
+        if head.startswith(signature):
+            return ext
+    if len(head) >= 12 and head[:4] == b"RIFF" and head[8:12] == b"WEBP":
+        return ".webp"
+    return None
+
+
+def _custom_reaction_name(reaction: str) -> Optional[str]:
+    """Return the emoji name in a ``:name:`` reaction key, or ``None``."""
+    if len(reaction) < 3 or reaction[0] != ":" or reaction[-1] != ":":
+        return None
+    name = reaction[1:-1]
+    if not CUSTOM_EMOJI_NAME_RE.fullmatch(name):
+        return None
+    return name
+
+
+def _custom_emoji_exists(db, name: str) -> bool:
+    """Return whether a custom emoji called *name* exists."""
+    row = db.execute("SELECT 1 FROM custom_emojis WHERE name = ?", (name,)).fetchone()
+    return row is not None
+
+
+def custom_emoji_list() -> List[dict]:
+    """Return every custom emoji as ``{"name", "url", "creator"}``, by name."""
+    db = get_db()
+    rows = db.execute(
+        "SELECT name, filename, creator FROM custom_emojis ORDER BY name"
+    ).fetchall()
+    db.close()
+    return [
+        {
+            "name": r["name"],
+            "url": f"/emoji_files/{r['filename']}",
+            "creator": r["creator"],
+        }
+        for r in rows
+    ]
+
+
+def _validate_custom_emoji_name(name: str) -> Optional[str]:
+    """Return an error message if *name* is not a usable new shortcode."""
+    if not (CUSTOM_EMOJI_NAME_MIN_LEN <= len(name) <= CUSTOM_EMOJI_NAME_MAX_LEN):
+        return (
+            f"name must be {CUSTOM_EMOJI_NAME_MIN_LEN}-"
+            f"{CUSTOM_EMOJI_NAME_MAX_LEN} characters"
+        )
+    if not CUSTOM_EMOJI_NAME_RE.fullmatch(name):
+        return "name may use lower-case letters, digits, and single _ or - between them"
+    if name in VALID_REACTIONS:
+        return "that name is already a built-in emoji"
+    return None
+
+
+@chat_bp.route("/emojis", methods=["GET"])
+@auth.login_required
+def list_custom_emojis():
+    """List the workspace's custom emoji.
+
+    Route: ``GET /emojis``
+
+    Also pushed to every open tab as the ``custom_emojis`` SSE event, so a new
+    or deleted emoji shows up everywhere without a refresh.
+
+    :returns: JSON array of ``{"name", "url", "creator"}``, sorted by name.
+    :rtype: flask.Response (application/json)
+    """
+    return jsonify(custom_emoji_list())
+
+
+@chat_bp.route("/emojis", methods=["POST"])
+@auth.login_required
+@ratelimit.rate_limit("emoji", by="user")
+def upload_custom_emoji():
+    """Add a custom emoji for the whole workspace.
+
+    Route: ``POST /emojis``
+
+    Form fields:
+        **name** (str): The shortcode, without colons (see
+        :data:`CUSTOM_EMOJI_NAME_RE`). Stored lower-cased.
+        **image** (file): A PNG, GIF, JPEG or WebP image no larger than the
+        ``max_emoji_size_kb`` setting (default 512 KiB). The type is read
+        from the file's contents, not its name.
+
+    :returns: The new emoji as ``{"name", "url", "creator"}`` (``201``).
+    :rtype: flask.Response (application/json)
+
+    :raises: ``400`` — bad name, missing file, or not a supported image.
+    :raises: ``409`` — the name is taken, or the workspace is at
+        :data:`MAX_CUSTOM_EMOJIS`.
+    :raises: ``413`` — the image is too large.
+    """
+    user = session["user"]
+    name = request.form.get("name", "").strip().strip(":").lower()
+    error = _validate_custom_emoji_name(name)
+    if error:
+        return jsonify({"error": error}), 400
+
+    f = request.files.get("image")
+    if not f or not f.filename:
+        return jsonify({"error": "no image"}), 400
+
+    f.stream.seek(0, 2)
+    size = f.stream.tell()
+    f.stream.seek(0)
+    max_bytes = _max_emoji_size_bytes()
+    if size > max_bytes:
+        return jsonify({"error": f"image too large (max {max_bytes // 1024} KB)"}), 413
+
+    ext = _sniff_emoji_ext(f.stream.read(16))
+    f.stream.seek(0)
+    if ext is None:
+        return jsonify({"error": "image must be PNG, GIF, JPEG or WebP"}), 400
+
+    filename = f"{uuid.uuid4().hex}{ext}"
+    db = get_db()
+    try:
+        if _custom_emoji_exists(db, name):
+            return jsonify({"error": f":{name}: already exists"}), 409
+        count = db.execute("SELECT COUNT(*) FROM custom_emojis").fetchone()[0]
+        if count >= MAX_CUSTOM_EMOJIS:
+            return jsonify({"error": "custom emoji limit reached"}), 409
+        f.save(EMOJI_DIR / filename)
+        try:
+            db.execute(
+                "INSERT INTO custom_emojis (name, filename, creator, created_ts)"
+                " VALUES (?, ?, ?, ?)",
+                (name, filename, user, time()),
+            )
+            db.commit()
+        except sqlite3.IntegrityError:
+            # Lost a race with another upload of the same name.
+            (EMOJI_DIR / filename).unlink(missing_ok=True)
+            return jsonify({"error": f":{name}: already exists"}), 409
+    finally:
+        db.close()
+
+    return (
+        jsonify({"name": name, "url": f"/emoji_files/{filename}", "creator": user}),
+        201,
+    )
+
+
+@chat_bp.route("/emojis/<name>", methods=["DELETE"])
+@auth.login_required
+def delete_custom_emoji(name):
+    """Delete a custom emoji. Only the user who uploaded it may do so.
+
+    Route: ``DELETE /emojis/<name>``
+
+    Reactions that used the emoji are removed too, and the affected messages
+    have ``reactions_ts`` bumped so every viewer re-renders their chips.
+    Messages that mention ``:name:`` in their text simply show the shortcode.
+
+    :returns: ``"ok"``.
+    :raises: ``403`` — the caller did not upload it.
+    :raises: ``404`` — no such emoji.
+    """
+    user = session["user"]
+    db = get_db()
+    try:
+        row = db.execute(
+            "SELECT filename, creator FROM custom_emojis WHERE name = ?", (name,)
+        ).fetchone()
+        if not row:
+            return _NOT_FOUND, 404
+        if row["creator"] != user:
+            return "only the uploader can delete this emoji", 403
+        key = f":{name}:"
+        db.execute(
+            "UPDATE messages SET reactions_ts = ? WHERE id IN "
+            "(SELECT message_id FROM reactions WHERE emoji = ?)",
+            (time(), key),
+        )
+        db.execute("DELETE FROM reactions WHERE emoji = ?", (key,))
+        db.execute("DELETE FROM custom_emojis WHERE name = ?", (name,))
+        db.commit()
+    finally:
+        db.close()
+    (EMOJI_DIR / row["filename"]).unlink(missing_ok=True)
+    return "ok"
+
+
+@chat_bp.route("/emoji_files/<filename>", methods=["GET"])
+@auth.login_required
+def custom_emoji_file(filename):
+    """Serve a custom emoji image.
+
+    Route: ``GET /emoji_files/<filename>``
+
+    Filenames are random and never reused (a replaced emoji gets a new file),
+    so the response may be cached for a long time.
+    """
+    return send_from_directory(EMOJI_DIR, filename, max_age=7 * 24 * 3600)
 
 
 def _pins_for_channel(db, channel):
@@ -3545,4 +3798,8 @@ def index():
     :returns: A rendered HTML response.
     :rtype: flask.Response (text/html)
     """
-    return render_template("chat.html", notif_sounds=NOTIFICATION_SOUNDS)
+    return render_template(
+        "chat.html",
+        notif_sounds=NOTIFICATION_SOUNDS,
+        custom_emojis=custom_emoji_list(),
+    )

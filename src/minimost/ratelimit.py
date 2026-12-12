@@ -73,6 +73,7 @@ DEFAULT_LIMITS = {
     "password_reset": (30, 3600),
     "send": (240, 60),
     "avatar": (60, 3600),
+    "emoji": (60, 3600),
     "create_channel": (60, 3600),
 }
 

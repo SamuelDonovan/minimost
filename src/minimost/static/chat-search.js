@@ -354,8 +354,10 @@ const _EMOJI_SEQ = new RegExp(
 );
 
 function isEmojiOnly(text) {
-  const t = (text || "").replace(/\s+/g, "");
+  let t = (text || "").replace(/\s+/g, "");
   if (!t) return false;
+  // Known custom emoji (`:name:`, chat-emojis.js) count as emoji too.
+  if (typeof stripCustomEmojiCodes === "function") t = stripCustomEmojiCodes(t);
   return t.replace(_EMOJI_SEQ, "").length === 0;
 }
 
@@ -427,6 +429,11 @@ function formatText(text) {
     const copyBtn = `<button class="code-copy-btn" onclick="copyCodeBlock(this)" title="Copy code">Copy</button>`;
     return `<div class="msg-code-block"><div class="msg-code-header">${langLabel}${copyBtn}</div><pre class="msg-code-pre"><code>${highlighted}</code></pre></div>`;
   });
+
+  // 7. Custom emoji (`:name:` → image). Last, so it can skip code and links.
+  if (typeof applyCustomEmojiImages === "function") {
+    safe = applyCustomEmojiImages(safe);
+  }
 
   return safe;
 }

@@ -226,6 +226,7 @@ __marimo__/
 uploads/*
 users/*
 avatars/*
+emojis/*
 
 # RPM build scratch dir (.copr/Makefile srpm)
 .srpm-build/

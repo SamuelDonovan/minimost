@@ -193,6 +193,8 @@ def init_messages_db():
       every member rather than being a per-user bookmark list.
     * ``bookmarks`` — one row per ``(user, message)``; private to the user who
       saved it, and the per-user counterpart to ``pins``.
+    * ``custom_emojis`` — one row per workspace-wide uploaded emoji, keyed by
+      its shortcode name.
 
     WAL keeps readers (the 500 ms pollers) from blocking the single writer;
     ``auto_vacuum = INCREMENTAL`` reclaims space from retention/edits without the
@@ -314,6 +316,19 @@ def init_messages_db():
         bookmarked_ts REAL NOT NULL,
         PRIMARY KEY (user, message_id),
         FOREIGN KEY (message_id) REFERENCES messages(id)
+    )
+    """)
+
+    # Custom emoji are shared by the whole workspace: one row per shortcode,
+    # pointing at an image file in the data dir's ``emojis/`` folder. The name
+    # is the primary key because it is what messages (``:name:``) and reactions
+    # refer to; ``creator`` decides who may delete it.
+    cur.execute("""
+    CREATE TABLE IF NOT EXISTS custom_emojis (
+        name       TEXT PRIMARY KEY,
+        filename   TEXT NOT NULL,
+        creator    TEXT NOT NULL,
+        created_ts REAL NOT NULL
     )
     """)
 

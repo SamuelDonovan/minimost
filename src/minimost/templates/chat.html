@@ -24,6 +24,7 @@
     const MAX_MESSAGE_CHARS = {{ max_message_chars }};
     const STUN_PORT = {{ stun_port }};
     const CSRF_TOKEN = "{{ csrf_token() }}";
+    const INITIAL_CUSTOM_EMOJIS = {{ custom_emojis | tojson }};
 </script>
 
 <button id="sidebar-backdrop" aria-label="Close sidebar" onclick="closeSidebar()"></button>
@@ -624,12 +625,38 @@
 <div id="reaction-picker" style="display:none;">
     <input type="text" id="reaction-search" placeholder="Search reactions…" aria-label="Search reactions" autocomplete="off">
     <div class="reaction-picker-grid" id="reaction-picker-grid"></div>
+    <button type="button" class="picker-add-custom-emoji" onclick="openCustomEmojiModal(event)">+ Add custom emoji</button>
 </div>
 
 <!-- Emoji Picker (insert into message box) -->
 <div id="emoji-picker" style="display:none;">
     <input type="text" id="emoji-search" placeholder="Search emoji…" aria-label="Search emoji" autocomplete="off">
     <div class="emoji-picker-grid" id="emoji-picker-grid"></div>
+    <button type="button" class="picker-add-custom-emoji" onclick="openCustomEmojiModal(event)">+ Add custom emoji</button>
+</div>
+
+<!-- Custom Emoji Modal -->
+<div id="custom-emoji-modal" class="modal">
+    <dialog open class="modal-content" style="max-width:420px" aria-modal="true" aria-labelledby="custom-emoji-title">
+        <div class="modal-header">
+            <h3 id="custom-emoji-title">Custom Emoji</h3>
+            <button class="modal-close-x" onclick="closeCustomEmojiModal()" title="Close" aria-label="Close">&#x2715;</button>
+        </div>
+        <p class="custom-emoji-hint">Custom emoji are shared with everyone. Use them in messages as <code>:name:</code> or as reactions.</p>
+        <div class="custom-emoji-form">
+            <div class="custom-emoji-preview" id="custom-emoji-preview" aria-hidden="true"></div>
+            <div class="custom-emoji-fields">
+                <input type="text" id="custom-emoji-name" placeholder="name, e.g. party_parrot" aria-label="Emoji name" maxlength="32" autocomplete="off">
+                <input type="file" id="custom-emoji-file" accept="image/png,image/gif,image/jpeg,image/webp" aria-label="Emoji image">
+            </div>
+        </div>
+        <div id="custom-emoji-error" class="custom-emoji-error" role="alert"></div>
+        <div class="modal-actions">
+            <button id="custom-emoji-submit-btn" onclick="submitCustomEmoji()">Add emoji</button>
+        </div>
+        <hr>
+        <div class="custom-emoji-list" id="custom-emoji-list"></div>
+    </dialog>
 </div>
 
 <!-- Code block language picker (insert fenced block into message box) -->
@@ -748,6 +775,7 @@
             <li>Click an existing reaction to add yours to it, click again to take it back</li>
             <li>Hover a reaction to see who reacted</li>
             <li>The emoji button in the composer inserts emoji into the message you are writing</li>
+            <li>Add your own emoji with "+ Add custom emoji" in either emoji picker, then use them as <code>:name:</code></li>
         </ul>
         </section>
 
@@ -3396,6 +3424,7 @@ async function revealMessage(msgChannel, msgId, ts) {
 <script src="{{ url_for('static', filename='chat-settings.js') }}"></script>
 <script src="{{ url_for('static', filename='chat-channels.js') }}"></script>
 <script src="{{ url_for('static', filename='chat-reactions.js') }}"></script>
+<script src="{{ url_for('static', filename='chat-emojis.js') }}"></script>
 <script src="{{ url_for('static', filename='chat-search.js') }}"></script>
 <script src="{{ url_for('static', filename='chat-mentions.js') }}"></script>
 <script src="{{ url_for('static', filename='chat-pins.js') }}"></script>

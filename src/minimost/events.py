@@ -200,6 +200,8 @@ _GLOBAL_COLLECTORS = (
     # updates the list without a refresh.
     ("bookmarks", 1.0, False, chat.bookmarks),
     ("unread_count", 1.0, False, chat.unread_count),
+    # Workspace-wide, so every tab learns about a new or deleted emoji at once.
+    ("custom_emojis", 2.0, False, chat.list_custom_emojis),
     ("incoming_calls", 1.0, True, calls.incoming_calls),
 )
 

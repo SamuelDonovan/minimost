@@ -288,12 +288,66 @@ Reactions
    **Requires authentication.**
 
    :param int msg_id: Message ID.
-   :form reaction: Emoji name (e.g. ``thumbsup``, ``heart``). Must be a
-       valid reaction name from the ``VALID_REACTIONS`` set.
+   :form reaction: Emoji name (e.g. ``thumbsup``, ``heart``) from the
+       ``VALID_REACTIONS`` set, or a custom emoji written as ``:name:``.
    :>json object: Current reactions map after the toggle, e.g.
-       ``{"thumbs_up": ["alice", "bob"]}``
-   :status 400: Invalid reaction name.
+       ``{"thumbs_up": ["alice", "bob"], ":party_parrot:": ["carol"]}``
+   :status 400: Invalid reaction name, or a custom emoji that does not exist
+       (removing an existing reaction is always allowed).
    :status 404: Message not found.
+
+Custom Emoji
+------------
+
+Custom emoji are shared by the whole workspace. Anyone may add one; only the
+user who added it may delete it. Message text refers to one as ``:name:`` and
+reactions store it under the key ``:name:``. The list is also pushed on the SSE
+stream as the ``custom_emojis`` event, and embedded in the chat page for the
+first render.
+
+.. http:get:: /emojis
+
+   List every custom emoji, sorted by name.
+
+   **Requires authentication.**
+
+   :>jsonarr string name: Shortcode, without colons.
+   :>jsonarr string url: Image URL (``/emoji_files/<file>``).
+   :>jsonarr string creator: Username of the uploader.
+
+.. http:post:: /emojis
+
+   Add a custom emoji. Rate-limited by the ``emoji`` entry in ``rate_limits``.
+
+   **Requires authentication.**
+
+   :form name: 2–32 characters: lower-case letters and digits, joined by
+       single ``_`` or ``-``. Surrounding colons are stripped and the name is
+       lower-cased. May not be a built-in reaction name.
+   :form image: PNG, GIF, JPEG or WebP (``multipart/form-data``). The type is
+       read from the file's contents.
+   :>json: The new emoji, as in ``GET /emojis``.
+   :status 201: Created.
+   :status 400: Invalid name, no file, or unsupported image type.
+   :status 409: Name already taken, or the 500-emoji limit is reached.
+   :status 413: File exceeds ``max_emoji_size_kb``.
+
+.. http:delete:: /emojis/(name)
+
+   Delete a custom emoji. Reactions that used it are removed too.
+
+   **Requires authentication.**
+
+   :status 200: Returns ``"ok"``.
+   :status 403: The caller did not upload this emoji.
+   :status 404: No such emoji.
+
+.. http:get:: /emoji_files/(filename)
+
+   Serve a custom emoji image. Filenames are never reused, so responses are
+   cacheable for a week.
+
+   **Requires authentication.**
 
 Pinned Messages
 ---------------

@@ -25,6 +25,7 @@ Example (showing all available keys with their defaults)::
         "max_upload_dir_size_mb": 2048,
         "max_upload_size_mb": 25,
         "max_avatar_size_mb": 5,
+        "max_emoji_size_kb": 512,
         "stun_port": 3478,
         "max_login_attempts": 5,
         "lockout_duration_minutes": 15,
@@ -41,6 +42,7 @@ Example (showing all available keys with their defaults)::
             "password_reset": [30, 3600],
             "send": [240, 60],
             "avatar": [60, 3600],
+            "emoji": [60, 3600],
             "create_channel": [60, 3600]
         }
     }
@@ -140,6 +142,12 @@ content. The two are independent, so you can cap by age, by size, or both.
     is always small in practice — this limit guards against oversized source
     files being loaded into browser memory. Defaults to ``5``. Changes require
     a **server restart** to take effect.
+
+``max_emoji_size_kb``
+    Maximum size in kilobytes of a custom emoji image. Still images larger than
+    128 pixels are scaled down in the browser before upload; animated GIF and
+    WebP files are sent unchanged, so this is what bounds them. Defaults to
+    ``512``. Changes require a **server restart** to take effect.
 
 ``stun_port``
     UDP port the bundled STUN server listens on, used by WebRTC calls and
@@ -284,10 +292,11 @@ content. The two are independent, so you can cap by age, by size, or both.
       change-password)
     - ``send`` — ``[240, 60]`` (240/min per user — messages and attachments)
     - ``avatar`` — ``[60, 3600]`` (60/hour per user)
+    - ``emoji`` — ``[60, 3600]`` (60/hour per user — custom emoji uploads)
     - ``create_channel`` — ``[60, 3600]`` (60/hour per user)
 
-    Login, signup, and password-reset are keyed by client IP; send, avatar, and
-    create_channel by the logged-in user. Read fresh on each request (cached by
+    Login, signup, and password-reset are keyed by client IP; send, avatar,
+    emoji, and create_channel by the logged-in user. Read fresh on each request (cached by
     file mtime), so changes take effect without a restart.
 
     .. note::
@@ -425,6 +434,20 @@ file size is controlled by ``"max_avatar_size_mb"`` in ``settings.json``
 When a user uploads a new avatar, the previous file is automatically deleted.
 Avatar files are **not** subject to the automatic retention cleanup — they
 persist until the user replaces or removes them, or the user account is deleted.
+
+emojis/ directory
+-----------------
+
+**Location:** ``<project_root>/emojis/``
+
+Stores custom emoji images, named ``<uuid32hex>.<png|gif|jpg|webp>`` and linked
+to their shortcode by the ``custom_emojis`` table in the shared message
+database. The file type is taken from the image's contents, never from the
+uploaded filename, and only those four raster formats are accepted. A workspace
+holds at most 500 custom emoji.
+
+Custom emoji are **not** subject to the automatic retention cleanup — they
+persist until the user who uploaded them deletes them.
 
 gunicorn.conf.py
 ----------------

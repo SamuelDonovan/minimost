@@ -19,9 +19,11 @@ def isolated_dbs(tmp_path, monkeypatch):
     users_dir = tmp_path / "users"
     uploads_dir = tmp_path / "uploads"
     avatars_dir = tmp_path / "avatars"
+    emojis_dir = tmp_path / "emojis"
     users_dir.mkdir()
     uploads_dir.mkdir()
     avatars_dir.mkdir()
+    emojis_dir.mkdir()
 
     monkeypatch.setattr(auth_mod, "AUTH_DB", auth_db)
     monkeypatch.setattr(presence_mod, "PRESENCE_DB", presence_db)
@@ -30,6 +32,7 @@ def isolated_dbs(tmp_path, monkeypatch):
     # so tests never read, write, or delete real uploads/avatars.
     monkeypatch.setattr(chat_mod, "UPLOAD_DIR", uploads_dir)
     monkeypatch.setattr(chat_mod, "AVATAR_DIR", avatars_dir)
+    monkeypatch.setattr(chat_mod, "EMOJI_DIR", emojis_dir)
     # Skip the (relatively slow) TLS keygen in create_app for every test; the
     # certificate logic is covered directly in test_pki.py instead.
     monkeypatch.setenv("MINIMOST_SKIP_TLS", "1")

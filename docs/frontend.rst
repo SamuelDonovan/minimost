@@ -275,6 +275,26 @@ from the array) provides O(1) name-to-character access. The workflow:
 Each reaction chip shows the emoji character and a count. Hovering reveals a
 tooltip with the list of reactor usernames.
 
+Custom Emoji
+------------
+
+Custom emoji live in ``chat-emojis.js``, loaded after ``chat-reactions.js``.
+The list starts from ``INITIAL_CUSTOM_EMOJIS`` (embedded in the page so the
+first render already shows images) and is kept current by the SSE
+``custom_emojis`` event through ``applyCustomEmojis()``, which rebuilds the
+custom items at the end of both the reaction and composer emoji pickers.
+
+* **In messages** a custom emoji is the text ``:name:``. ``formatText()`` turns
+  known shortcodes into ``<img class="custom-emoji">`` as its last step,
+  skipping ``<code>`` and ``<a>`` contents, and ``isEmojiOnly()`` counts them
+  so a message of only custom emoji is shown large.
+* **As reactions** the key is ``:name:``, which never collides with a built-in
+  reaction name. ``reactionGlyphHtml()`` draws the image on the chip.
+* **Managing** happens in the Custom Emoji dialog, opened from "+ Add custom
+  emoji" under either picker. Still images are scaled to 128 px in a canvas
+  before upload; GIF and WebP are sent as-is to keep animation. Only the
+  uploader sees a Delete button.
+
 Pinned Messages
 ---------------
 

@@ -598,6 +598,17 @@ function pickerReact(reactionName) {
   closeReactionPicker();
 }
 
+// What a reaction chip shows: the built-in emoji character, a custom emoji's
+// image (chat-emojis.js), or failing both the escaped reaction name.
+function reactionGlyphHtml(name) {
+  if (REACTION_EMOJI[name]) return REACTION_EMOJI[name];
+  const custom =
+    typeof customEmojiNameFromKey === "function"
+      ? customEmojiNameFromKey(name)
+      : null;
+  return (custom && customEmojiImgHtml(custom)) || escapeHtml(name);
+}
+
 function buildReactionsHtml(msgId, reactionsJson) {
   let reactions;
   try {
@@ -612,7 +623,7 @@ function buildReactionsHtml(msgId, reactionsJson) {
     const isActive = users.includes(CURRENT_USER);
     const tooltip = escapeHtml(users.join(", "));
     html += `<span class="reaction-chip${isActive ? " active" : ""}" onclick="toggleReaction(${msgId}, '${name}')">`;
-    html += `<span style="font-size:16px">${REACTION_EMOJI[name] || name}</span>`;
+    html += `<span style="font-size:16px">${reactionGlyphHtml(name)}</span>`;
     html += `<span class="reaction-count">${users.length}</span>`;
     html += `<span class="reaction-tooltip">${tooltip}</span>`;
     html += `</span>`;
