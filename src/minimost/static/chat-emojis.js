@@ -240,10 +240,9 @@ function _resetCustomEmojiForm() {
 }
 
 // Suggest a shortcode from a filename: "Party Parrot.gif" -> "party_parrot".
-function customEmojiNameFromFilename(filename) {
-  const f = filename || "";
-  const dot = f.lastIndexOf(".");
-  const base = dot > 0 ? f.slice(0, dot) : f;
+function customEmojiNameFromFilename(filename = "") {
+  const dot = filename.lastIndexOf(".");
+  const base = dot > 0 ? filename.slice(0, dot) : filename;
   return base
     .toLowerCase()
     .split(/[^a-z0-9]/)

@@ -2442,8 +2442,9 @@ a {
   font-size: 0.85em;
 }
 .custom-emoji-delete.confirm {
-  background: var(--danger, #e53e3e);
-  color: #fff;
+  background: #7a1f1f;
+  color: #f5c0c0;
+  border: 1px solid #a33030;
 }
 
 .reactions {

@@ -383,7 +383,8 @@
                  Submitting does nothing: the buttons below do the work, so
                  Enter does not delete an account by accident. -->
             <form id="delete-account-form" onsubmit="event.preventDefault()">
-            <input type="text" name="username" autocomplete="username" value="{{ session.user }}" hidden>
+            <label for="delete-account-username" hidden>Username</label>
+            <input type="text" id="delete-account-username" name="username" autocomplete="username" value="{{ session.user }}" hidden>
             <div class="settings-row" style="margin-top:16px">
                 <label for="settings-delete-password">Confirm your password</label>
                 <input type="password" id="settings-delete-password" placeholder="Password" autocomplete="current-password">
@@ -402,7 +403,8 @@
             <form id="change-password-form" autocomplete="off">
                 <!-- Tells the password manager which account the new password
                      belongs to, so it updates that login rather than guessing. -->
-                <input type="text" name="username" autocomplete="username" value="{{ session.user }}" hidden>
+                <label for="change-password-username" hidden>Username</label>
+                <input type="text" id="change-password-username" name="username" autocomplete="username" value="{{ session.user }}" hidden>
                 <div class="auth-field">
                     <input
                         id="change-current-password"

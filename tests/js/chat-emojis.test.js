@@ -76,7 +76,7 @@ describe("initial load", () => {
     const items = document.querySelectorAll(
       "#reaction-picker-grid .custom-emoji-item",
     );
-    expect(items.length).toBe(2);
+    expect(items).toHaveLength(2);
   });
 });
 
@@ -110,14 +110,14 @@ describe("applyCustomEmojiImages()", () => {
       '<code class="msg-inline-code">:blob:</code> ' +
       '<a href="http://x/:blob:">http://x/:blob:</a> :blob:';
     const out = applyCustomEmojiImages(src);
-    expect(out.match(/<img/g).length).toBe(1);
+    expect(out.match(/<img/g)).toHaveLength(1);
     expect(out).toContain('<code class="msg-inline-code">:blob:</code>');
     expect(out).toContain('href="http://x/:blob:"');
   });
 
   test("handles adjacent shortcodes", () => {
     const out = applyCustomEmojiImages(":blob::blob:");
-    expect(out.match(/<img/g).length).toBe(2);
+    expect(out.match(/<img/g)).toHaveLength(2);
   });
 });
 
@@ -146,7 +146,7 @@ describe("pickers", () => {
     applyCustomEmojis([BLOB]);
     const grid = document.getElementById("reaction-picker-grid");
     const custom = grid.querySelectorAll(".custom-emoji-item");
-    expect(custom.length).toBe(1);
+    expect(custom).toHaveLength(1);
     expect(grid.lastElementChild.dataset.name).toBe("blob");
   });
 
@@ -175,11 +175,11 @@ describe("manage list", () => {
     const rows = document.querySelectorAll(
       "#custom-emoji-list .custom-emoji-row",
     );
-    expect(rows.length).toBe(2);
+    expect(rows).toHaveLength(2);
     const deletes = document.querySelectorAll(
       "#custom-emoji-list .custom-emoji-delete",
     );
-    expect(deletes.length).toBe(1); // CURRENT_USER is alice
+    expect(deletes).toHaveLength(1); // CURRENT_USER is alice
   });
 
   test("delete needs a confirming second click", async () => {
