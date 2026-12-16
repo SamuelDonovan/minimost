@@ -50,6 +50,7 @@ from flask import (
 )
 
 from . import audit
+from . import auth as auth_mod
 from . import calls as calls_mod
 from . import chat as chat_mod
 from . import common, presence
@@ -726,6 +727,7 @@ def create_app():
     calls_mod.reset_all_calls_ended()
     calls_mod.reset_all_screenshares_ended()
     _migrate_search_indexes()
+    _backfill_username_tombstones(app)
     _provision_tls(app)
 
     from .stun import start_stun_server
@@ -747,6 +749,25 @@ def _migrate_search_indexes() -> None:
     """
     with suppress(Exception):
         common.init_messages_db()
+
+
+def _backfill_username_tombstones(app) -> None:
+    """Retire usernames freed by deletions made before tombstones existed.
+
+    See :func:`minimost.auth.backfill_username_tombstones`. A failure must not
+    stop the server from booting, but unlike the index migration it is logged
+    rather than suppressed: a missed backfill leaves a deleted account's DMs
+    claimable by whoever registers its old name.
+    """
+    try:
+        added = auth_mod.backfill_username_tombstones()
+    except Exception:  # noqa: BLE001 — never block boot; surface it instead
+        app.logger.exception("Could not backfill deleted-username tombstones")
+        return
+    if added:
+        app.logger.warning(
+            "Retired %d username(s) of previously deleted accounts", added
+        )
 
 
 def _start_cleanup_scheduler(

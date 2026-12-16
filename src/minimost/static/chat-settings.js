@@ -602,13 +602,15 @@ const _deleteInfo = {
     warning: `<p>Your login credentials will be permanently removed and your messages will be
             re-attributed to <strong>Deleted User</strong>. You will no longer be able to log in
             or recover your account.</p>
-            <p>Message content and chat history will remain visible to other users.</p>`,
+            <p>Message content and chat history will remain visible to other users.</p>
+            <p>Your username will be retired and cannot be registered again.</p>`,
     btnLabel: "Soft Delete My Account",
   },
   hard: {
     title: "Hard Delete Account",
     warning: `<p>Your account <strong>and every message you have ever sent</strong> will be
             permanently and irreversibly deleted from all channels and conversations.</p>
+            <p>Your username will be retired and cannot be registered again.</p>
             <p>This action cannot be undone under any circumstances.</p>`,
     btnLabel: "Permanently Delete Everything",
   },

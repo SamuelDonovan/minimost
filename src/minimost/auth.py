@@ -640,6 +640,101 @@ def _record_password(db, username: str, password_hash: str, set_ts, count: int) 
     )
 
 
+def tombstone_username(db, username: str, ts: float = None) -> None:
+    """Record that *username* belonged to a deleted account.
+
+    Must run on the ``auth.db`` connection *db* in the same transaction as the
+    ``DELETE FROM users`` so the name can never be observed as free: it is
+    either still an account or already a tombstone. The caller commits.
+
+    Usernames outlive their accounts in shared data — DM channel ids such as
+    ``dm:alice:bob`` grant access to whoever holds a name in the id — so a
+    reused name would inherit the deleted account's conversations.
+
+    :param db: An open connection to ``auth.db``.
+    :param username: The account's canonical username.
+    :param ts: Deletion time; defaults to now.
+    """
+    db.execute(
+        "INSERT OR IGNORE INTO deleted_usernames (username, deleted_ts) VALUES (?, ?)",
+        (username, time.time() if ts is None else ts),
+    )
+
+
+def is_username_tombstoned(db, username: str) -> bool:
+    """Return ``True`` if *username* (any case) belonged to a deleted account."""
+    return (
+        db.execute(
+            "SELECT 1 FROM deleted_usernames WHERE username = ? COLLATE NOCASE",
+            (username,),
+        ).fetchone()
+        is not None
+    )
+
+
+def _dm_participants(messages_db_path) -> set:
+    """Return every username that appears in a DM channel id in *messages_db_path*.
+
+    The range predicate (``'dm:' <= channel < 'dm;'``) is the prefix match
+    ``LIKE 'dm:%'`` written so it can use ``idx_messages_channel_ts``.
+    """
+    db = sqlite3.connect(str(messages_db_path))
+    try:
+        db.execute(_WAL)
+        rows = db.execute(
+            "SELECT DISTINCT channel FROM messages "
+            "WHERE channel >= 'dm:' AND channel < 'dm;'"
+        ).fetchall()
+    finally:
+        db.close()
+    names = set()
+    for (channel,) in rows:
+        names.update(channel.split(":")[1:])
+    return names
+
+
+def backfill_username_tombstones() -> int:
+    """Tombstone names freed by account deletions made before tombstones existed.
+
+    Earlier versions released a deleted account's username for re-registration.
+    Any DM participant with no account must have been such an account (sending
+    to an unknown DM participant is rejected, so no live path creates one), and
+    its DMs are still reachable by whoever registers that name next — so each
+    one is tombstoned. Names that match a current account case-insensitively are
+    left alone: if one was already re-registered, that cannot be told apart from
+    the original owner here.
+
+    Idempotent and cheap (one index range scan); safe to run on every boot and
+    from every worker.
+
+    :returns: The number of tombstones added.
+    :rtype: int
+    """
+    messages_db = common.shared_db_path()
+    if not Path(messages_db).exists():
+        return 0
+    candidates = {
+        name
+        for name in _dm_participants(messages_db)
+        if _USERNAME_RE.fullmatch(name) and name.lower() not in _RESERVED_USERNAMES
+    }
+    if not candidates:
+        return 0
+    db = sqlite3.connect(AUTH_DB)
+    try:
+        db.execute(_WAL)
+        live = {row[0].lower() for row in db.execute("SELECT username FROM users")}
+        before = db.total_changes
+        now = time.time()
+        for name in sorted(candidates):
+            if name.lower() not in live:
+                tombstone_username(db, name, now)
+        db.commit()
+        return db.total_changes - before
+    finally:
+        db.close()
+
+
 def _validate_signup(username: str, password: str, confirm: str):
     """Validate signup form fields and return an error string, or ``None`` on success.
 
@@ -751,6 +846,18 @@ def signup_post():
         db.close()
         return render_template(
             _SIGNUP_TEMPLATE, error="User already exists", username=username
+        )
+    # A deleted account's name is retired for good: DM channel ids embed it, so
+    # a new owner would inherit the old owner's conversations.
+    if is_username_tombstoned(db, username):
+        db.close()
+        audit.log_event(
+            "account_create", "failure", user=username, detail="username_retired"
+        )
+        return render_template(
+            _SIGNUP_TEMPLATE,
+            error="That username belonged to a deleted account and can't be reused",
+            username=username,
         )
     now = time.time()
     pw_hash = hash_password(password)

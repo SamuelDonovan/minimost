@@ -1414,9 +1414,11 @@ def delete_account():
         except FileNotFoundError:
             pass
 
-    # Remove from auth.db
+    # Remove from auth.db, retiring the username in the same transaction so it is
+    # never observable as free (see auth.tombstone_username).
     adb = sqlite3.connect(auth.AUTH_DB)
     adb.execute(_WAL)
+    auth.tombstone_username(adb, user)
     adb.execute("DELETE FROM users WHERE username = ?", (user,))
     adb.execute("DELETE FROM user_settings WHERE username = ?", (user,))
     adb.execute("DELETE FROM password_reset_tokens WHERE username = ?", (user,))

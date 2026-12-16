@@ -173,7 +173,7 @@ anything is changed.
 Removes the user's login credentials, settings, and avatar. Every message they
 sent is re-attributed to ``Deleted User`` in the shared message store. Chat
 history remains intact and visible to other users. The account cannot be
-recovered, but a new account with the same username can be registered later.
+recovered, and its username is retired (see the note below).
 
 **Hard delete**
 
@@ -188,6 +188,21 @@ messages are unaffected); only the deleted user's own messages are removed.
    they are redirected to the login page. Private channel memberships and
    presence records are cleaned up automatically in both cases.
 
+.. note::
+
+   **Deleted usernames are never reused.** Both modes record the username in
+   the ``deleted_usernames`` table of ``auth.db``, and registration rejects any
+   name found there (case-insensitively). DM channel ids embed participants'
+   usernames (``dm:alice:bob``) and the other participant's messages survive
+   either kind of deletion, so a re-registered name would otherwise inherit the
+   old account's direct messages.
+
+   Servers upgraded from a version without tombstones retire such names
+   automatically at startup: any DM participant with no matching account is
+   tombstoned, and the count is logged. A name that was already re-registered
+   before the upgrade cannot be told apart from its original owner and is left
+   as it is.
+
 **Manual deletion (admin override)**
 
 If an account must be removed by an administrator without the user's
@@ -196,7 +211,8 @@ The self-service flow above is the recommended path whenever possible.
 
 .. code-block:: bash
 
-    # 1. Remove credentials and settings
+    # 1. Retire the username, then remove credentials and settings
+    sqlite3 auth.db "INSERT OR IGNORE INTO deleted_usernames (username, deleted_ts) VALUES ('alice', strftime('%s','now'));"
     sqlite3 auth.db "DELETE FROM users WHERE username = 'alice';"
     sqlite3 auth.db "DELETE FROM user_settings WHERE username = 'alice';"
     sqlite3 auth.db "DELETE FROM password_reset_tokens WHERE username = 'alice';"

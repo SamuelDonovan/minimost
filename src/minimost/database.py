@@ -75,6 +75,12 @@ def init_auth_db():
     each account has used, so a change/reset can reject reuse of a recent
     password (ASD STIG APSC-DV-001980).
 
+    A ``deleted_usernames`` table holds one tombstone per deleted account
+    (``username`` compared case-insensitively, ``deleted_ts``). Registration
+    refuses any tombstoned name, because DM channel ids embed usernames and a
+    re-registered name would otherwise inherit the deleted account's DMs. See
+    :func:`minimost.auth.tombstone_username`.
+
     This function is idempotent — safe to call multiple times.
 
     :returns: None
@@ -106,6 +112,18 @@ def init_auth_db():
             username    TEXT PRIMARY KEY,
             name_color  TEXT,
             avatar_file TEXT
+        )
+    """)
+    # Tombstones for usernames whose account was deleted. A username is woven
+    # into data that outlives the account — most importantly DM channel ids such
+    # as ``dm:alice:bob``, where membership of the id *is* the access check — so
+    # a freed name must never be registrable again, or its new owner would
+    # inherit the old owner's conversations. COLLATE NOCASE matches the
+    # case-insensitive uniqueness of usernames themselves.
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS deleted_usernames (
+            username   TEXT PRIMARY KEY COLLATE NOCASE,
+            deleted_ts REAL NOT NULL
         )
     """)
     db.execute("""

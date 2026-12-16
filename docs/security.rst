@@ -75,6 +75,13 @@ A small set of names is reserved and rejected at registration:
 "Deleted User" author used for soft-deleted accounts). The comparison is
 case-insensitive.
 
+The username of a deleted account is also retired permanently. Access to a
+DM is granted by appearing in its channel id (``dm:alice:bob``), and those
+messages outlive the account, so letting someone register a freed name would
+hand them the previous owner's conversations. Deletion writes a tombstone to
+``deleted_usernames`` in the same ``auth.db`` transaction that removes the
+account, and registration rejects tombstoned names regardless of case.
+
 **Brute-force protection**
 
 The ``/login`` route is **rate limited per client IP** (see
