@@ -406,7 +406,7 @@ async function deleteCustomEmoji(name, btn) {
     ?.addEventListener("keydown", (e) => {
       if (e.key === "Enter") {
         e.preventDefault();
-        submitCustomEmoji();
+        void submitCustomEmoji();
       }
     });
   if (typeof INITIAL_CUSTOM_EMOJIS !== "undefined") {
