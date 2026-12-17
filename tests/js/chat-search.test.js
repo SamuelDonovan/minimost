@@ -1134,3 +1134,28 @@ describe("_previewCodeEl()", () => {
     );
   });
 });
+
+// ── _msgHasPreviewableContent ────────────────────────────────────────────────
+describe("_msgHasPreviewableContent()", () => {
+  const msg = (html) => {
+    const el = document.createElement("div");
+    el.innerHTML = html;
+    return el;
+  };
+
+  test("any uploaded file is a candidate (the server sniffs for text)", () => {
+    for (const fn of ["build.log", "changes.patch", "README", "data.bin"]) {
+      expect(
+        _msgHasPreviewableContent(
+          msg(`<a class="file-download" data-fn="${fn}"></a>`),
+        ),
+      ).toBe(true);
+    }
+  });
+
+  test("a message with no link and no file is not", () => {
+    expect(_msgHasPreviewableContent(msg('<div class="text">hi</div>'))).toBe(
+      false,
+    );
+  });
+});

@@ -184,6 +184,35 @@ def is_text_filename(name):
     )
 
 
+# Control bytes that still occur in ordinary text: backspace (man-page
+# overstrike), tab, newline, vertical tab, form feed, carriage return and ESC
+# (ANSI colour codes in captured logs).
+_TEXT_CONTROL_BYTES = frozenset({8, 9, 10, 11, 12, 13, 27})
+
+
+def looks_like_text(sample):
+    """Return ``True`` if the leading bytes *sample* of a file look like text.
+
+    Used to preview uploaded files whose name is not in the known text set
+    (``.log``, ``.patch``, ``README``…). The sample must be non-empty, contain
+    no NUL byte, decode as UTF-8 (a multi-byte character cut off by the end of
+    the sample is allowed) and be at most 10% unusual control bytes.
+
+    :param sample: The first few KiB of the file.
+    :type sample: bytes
+    :rtype: bool
+    """
+    if not sample or b"\x00" in sample:
+        return False
+    try:
+        sample.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        if exc.reason != "unexpected end of data":
+            return False
+    controls = sum(1 for b in sample if b < 32 and b not in _TEXT_CONTROL_BYTES)
+    return controls * 10 <= len(sample)
+
+
 _PRIVATE_RANGES = re.compile(
     r"^(localhost|127\.|10\.|172\.(1[6-9]|2\d|3[01])\.|192\.168\.|::1)"
 )

@@ -2015,6 +2015,12 @@ def files(filename):
     return send_from_directory(UPLOAD_DIR, filename)
 
 
+# How much of an uploaded file /file_preview reads, and how much of that it
+# inspects to decide whether a file of unknown type is text.
+_FILE_PREVIEW_MAX_BYTES = 512 * 1024
+_FILE_PREVIEW_SNIFF_BYTES = 8 * 1024
+
+
 @chat_bp.route("/file_preview/<path:filename>", methods=["GET"])
 @auth.login_required
 def file_preview(filename):
@@ -2022,10 +2028,12 @@ def file_preview(filename):
 
     Route: ``GET /file_preview/<filename>``
 
-    Reads the file from :data:`UPLOAD_DIR`, checks its extension against the
-    known text-file extension set, and returns the same code-preview dict shape
-    used by the Bitbucket preview routes.  Returns ``{}`` for unrecognised
-    extensions or unreadable files.
+    Reads up to :data:`_FILE_PREVIEW_MAX_BYTES` of the file from
+    :data:`UPLOAD_DIR` and returns the same code-preview dict shape used by the
+    Bitbucket preview routes. A file previews if its name is in the known
+    text-file set or, failing that, if its content looks like text (see
+    :func:`minimost.preview.looks_like_text`). Returns ``{}`` for binary or
+    unreadable files.
     """
     safe_name = _secure_filename(filename)
     if not safe_name:
@@ -2042,13 +2050,22 @@ def file_preview(filename):
         filename[33:] if len(filename) > 33 and filename[32] == "_" else filename
     )
 
-    if not preview_mod.is_text_filename(display_name):
+    # The card shows at most 1000 lines, so don't read a large log whole.
+    try:
+        with path.open("rb") as f:
+            data = f.read(_FILE_PREVIEW_MAX_BYTES)
+    except OSError:
         return jsonify({})
 
-    try:
-        raw = path.read_text(encoding="utf-8", errors="replace")
-    except Exception:
+    # Known source/text names always preview; anything else (.log, .patch,
+    # README…) previews when its leading bytes look like text. The client
+    # highlights by extension and shows other files as plain text.
+    if not (
+        preview_mod.is_text_filename(display_name)
+        or preview_mod.looks_like_text(data[:_FILE_PREVIEW_SNIFF_BYTES])
+    ):
         return jsonify({})
+    raw = data.decode("utf-8", errors="replace")
 
     result = preview_mod._build_code_result(
         raw, display_name, None, None, f"/files/{filename}"

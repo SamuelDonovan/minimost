@@ -1495,107 +1495,12 @@ const _previewObserver = new IntersectionObserver(
   },
 );
 
-// Extensions the client checks before registering an uploaded file for preview.
-// Kept in sync with _TEXT_EXTENSIONS in preview.py (client-side guard only —
-// the server performs the authoritative check).
-const _PREVIEWABLE_EXTENSIONS = new Set([
-  "c",
-  "cc",
-  "cpp",
-  "cxx",
-  "h",
-  "hpp",
-  "py",
-  "pyw",
-  "js",
-  "mjs",
-  "cjs",
-  "jsx",
-  "ts",
-  "tsx",
-  "java",
-  "kt",
-  "scala",
-  "rs",
-  "go",
-  "rb",
-  "php",
-  "pl",
-  "lua",
-  "sh",
-  "bash",
-  "zsh",
-  "fish",
-  "cmake",
-  "mk",
-  "make",
-  "groovy",
-  "gradle",
-  "vhd",
-  "vhdl",
-  "v",
-  "vh",
-  "sv",
-  "svh",
-  "xml",
-  "xsl",
-  "xslt",
-  "xsd",
-  "svg",
-  "html",
-  "htm",
-  "css",
-  "scss",
-  "sass",
-  "less",
-  "json",
-  "yaml",
-  "yml",
-  "toml",
-  "ini",
-  "cfg",
-  "conf",
-  "txt",
-  "md",
-  "rst",
-  "csv",
-  "sql",
-  "r",
-  "swift",
-  "m",
-  "ex",
-  "exs",
-  "erl",
-  "tf",
-  "hcl",
-  "proto",
-]);
-
-// Original (display) basename of an uploaded file, lowercased — strips the
-// 32-char UUID prefix the server prepends to stored filenames.
-function _previewBaseName(fn) {
-  const name = fn.length > 33 && fn[32] === "_" ? fn.slice(33) : fn;
-  return name.toLowerCase();
-}
-
-// True if an uploaded file should get a code preview — by extension, or by
-// special name (Jenkinsfile*, Makefile) which have no useful extension.
-function _isPreviewableFile(fn) {
-  const base = _previewBaseName(fn);
-  const ext = base.includes(".") ? base.split(".").pop() : "";
-  if (_PREVIEWABLE_EXTENSIONS.has(ext)) return true;
-  return (
-    base.startsWith("jenkinsfile") ||
-    base === "makefile" ||
-    base === "gnumakefile"
-  );
-}
-
+// Any uploaded (non-image) file may get a preview: the server decides whether
+// it is text — by name for known source files, otherwise by sniffing its
+// content — and answers {} for binaries, which then keep the plain chip.
 function _msgHasPreviewableContent(msgEl) {
   if (msgEl.querySelector(".text a[href^='http']")) return true;
-  const fn = msgEl.querySelector("a.file-download[data-fn]")?.dataset.fn;
-  if (fn && _isPreviewableFile(fn)) return true;
-  return false;
+  return !!msgEl.querySelector("a.file-download[data-fn]");
 }
 
 function schedulePreview(msgEl) {
@@ -1648,7 +1553,6 @@ async function attachPreview(msgEl) {
     const fileLink = msgEl.querySelector("a.file-download[data-fn]");
     if (!fileLink) return;
     const fn = fileLink.dataset.fn;
-    if (!_isPreviewableFile(fn)) return;
 
     let data;
     try {

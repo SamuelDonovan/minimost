@@ -1240,6 +1240,43 @@ def test_file_preview_text_file(alice):
     (chat_mod.UPLOAD_DIR / fname).unlink()
 
 
+def test_file_preview_sniffs_unknown_text_file(alice):
+    """A text file outside the known-extension set still previews, as plain
+    text keyed by its own extension."""
+    fname = "build.log"
+    _attach(fname, data=b"step 1 ok\nstep 2 failed\n")
+    resp = alice.get(f"/file_preview/{fname}")
+    data = resp.get_json()
+    assert data["type"] == "code"
+    assert data["language"] == "log"
+    assert data["code"] == "step 1 ok\nstep 2 failed"
+    (chat_mod.UPLOAD_DIR / fname).unlink()
+
+
+def test_file_preview_sniffs_extensionless_text_file(alice):
+    fname = "a" * 32 + "_README"
+    _attach(fname, data=b"Read me first.\n")
+    data = alice.get(f"/file_preview/{fname}").get_json()
+    assert data["filename"] == "README"
+    assert data["language"] == ""
+    (chat_mod.UPLOAD_DIR / fname).unlink()
+
+
+def test_file_preview_unknown_binary_file(alice):
+    fname = "archive.zip"
+    _attach(fname, data=b"PK\x03\x04\x00\x00binary")
+    assert alice.get(f"/file_preview/{fname}").get_json() == {}
+    (chat_mod.UPLOAD_DIR / fname).unlink()
+
+
+def test_file_preview_reads_only_the_head_of_large_files(alice, monkeypatch):
+    monkeypatch.setattr(chat_mod, "_FILE_PREVIEW_MAX_BYTES", 6)
+    fname = "big.txt"
+    _attach(fname, data=b"line1\nline2\nline3\n")
+    assert alice.get(f"/file_preview/{fname}").get_json()["code"] == "line1"
+    (chat_mod.UPLOAD_DIR / fname).unlink()
+
+
 def test_file_preview_bad_filename(alice):
     resp = alice.get("/file_preview/")
     assert resp.status_code in (404, 302, 308)

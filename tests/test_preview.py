@@ -457,6 +457,37 @@ def test_og_preview_truncates_long_description():
     assert len(result["description"]) == 400
 
 
+# ── looks_like_text ──────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    "sample",
+    [
+        b"plain ascii log line\n",
+        "caf\u00e9 \u2713\n".encode(),
+        b"\x1b[31mred\x1b[0m\r\n\tindented\x0c",
+        # A multi-byte character cut off by the end of the sniffed sample.
+        "ok \u2713".encode()[:-1],
+    ],
+)
+def test_looks_like_text_accepts_text(sample):
+    assert preview.looks_like_text(sample) is True
+
+
+@pytest.mark.parametrize(
+    "sample",
+    [
+        b"",
+        b"PK\x03\x04\x00\x00",  # zip / docx
+        b"\xff\xd8\xff\xe0",  # jpeg: not UTF-8
+        b"\xc3\x28 invalid continuation byte",
+        bytes(range(1, 8)) * 4 + b"abc",  # mostly control bytes
+    ],
+)
+def test_looks_like_text_rejects_binary(sample):
+    assert preview.looks_like_text(sample) is False
+
+
 # ── _text_file_preview ───────────────────────────────────────────────────────
 
 
