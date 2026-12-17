@@ -8,17 +8,22 @@ When a user sends a message containing a URL, the client fetches a preview
 card from ``/link_preview?url=<url>`` and renders it below the message.
 This module implements the server-side logic for generating those cards.
 
-Three preview strategies are tried in order:
+Preview strategies, tried in order:
 
-1. **Bitbucket Cloud** — URLs on ``bitbucket.org``.  Fetches raw file content
+1. **Bitbucket pull requests** — pull-request URLs on ``bitbucket.org`` or a
+   Bitbucket Server / Data Center instance. Fetches the pull request from the
+   REST API and returns a card with its title, state, branches, author,
+   reviews and comment count.
+
+2. **Bitbucket Cloud** — URLs on ``bitbucket.org``.  Fetches raw file content
    via the Bitbucket Cloud REST API and returns a code snippet with optional
    line-number highlighting.
 
-2. **Bitbucket Server / Data Center** — Self-hosted Bitbucket instances
+3. **Bitbucket Server / Data Center** — Self-hosted Bitbucket instances
    matching the ``/projects/{P}/repos/{R}/browse/{path}`` URL pattern.
    Fetches raw content via the Bitbucket Server REST API.
 
-3. **OpenGraph / generic** — Falls back to fetching the HTML page and
+4. **OpenGraph / generic** — Falls back to fetching the HTML page and
    extracting ``<meta property="og:…">`` tags (plus ``<title>`` and Twitter
    card meta tags) to build a rich preview card.
 
@@ -59,6 +64,8 @@ _PRIVATE_RANGES : re.Pattern
     check).
 """
 
+import datetime
+import json
 import re
 import ipaddress
 import socket
@@ -706,6 +713,209 @@ def _bitbucket_server_preview(url):
     return _build_code_result(raw, filepath, line_start, line_end, url)
 
 
+# ── Bitbucket pull requests ──────────────────────────────────────────────────
+# Cloud:  https://bitbucket.org/{workspace}/{repo}/pull-requests/{id}[/...]
+#   API:  https://api.bitbucket.org/2.0/repositories/{workspace}/{repo}/pullrequests/{id}
+# Server: {host}/projects/{PROJECT}/repos/{repo}/pull-requests/{id}[/...]
+#         {host}/users/{user}/repos/{repo}/pull-requests/{id}[/...]
+#   API:  {host}/rest/api/1.0/projects/{PROJECT|~user}/repos/{repo}/pull-requests/{id}
+# Both APIs are called anonymously, like the file previews above, so only
+# pull requests the public can see get a card; anything else falls through to
+# the OpenGraph preview.
+
+# Generous: a pull request with a long description and many reviewers runs
+# well past the 64 KiB default, and a truncated body will not parse.
+_PR_MAX_BYTES = 512 * 1024
+_PR_DESCRIPTION_MAX = 400
+_PR_STATES = {"OPEN": "open", "MERGED": "merged", "DECLINED": "declined"}
+
+# Bitbucket Cloud reports a reviewer asking for changes as a participant state;
+# Server calls the same thing NEEDS_WORK.
+_BB_CLOUD_CHANGES_REQUESTED = "changes_requested"
+_BB_SERVER_NEEDS_WORK = "NEEDS_WORK"
+
+
+def _parse_bb_cloud_pr(url):
+    """Return ``(workspace, repo, pr_id)`` for a Bitbucket Cloud pull-request
+    URL (any tab of it: overview, diff, commits…), or ``None``."""
+    parsed = urllib.parse.urlparse(url)
+    if parsed.netloc not in (_BB_CLOUD_HOST, f"www.{_BB_CLOUD_HOST}"):
+        return None
+    parts = parsed.path.strip("/").split("/")
+    if len(parts) < 4 or parts[2] != "pull-requests" or not parts[3].isdigit():
+        return None
+    return parts[0], parts[1], int(parts[3])
+
+
+def _parse_bb_server_pr(url):
+    """Return ``(base, project_key, repo, pr_id)`` for a Bitbucket Server / Data
+    Center pull-request URL, or ``None``. A personal repository
+    (``/users/{user}/…``) gets the project key ``~{user}`` the REST API uses."""
+    parsed = urllib.parse.urlparse(url)
+    parts = parsed.path.strip("/").split("/")
+    if (
+        len(parts) < 6
+        or parts[0] not in ("projects", "users")
+        or parts[2] != "repos"
+        or parts[4] != "pull-requests"
+        or not parts[5].isdigit()
+    ):
+        return None
+    project = parts[1] if parts[0] == "projects" else "~" + parts[1]
+    base = "{}://{}".format(parsed.scheme, parsed.netloc)
+    return base, project, parts[3], int(parts[5])
+
+
+def _fetch_json(url):
+    """Fetch *url* with :func:`_fetch` and decode it as a JSON object, or
+    return ``None`` if the request fails or the body is not an object."""
+    try:
+        data = json.loads(_fetch(url, max_bytes=_PR_MAX_BYTES).decode("utf-8"))
+    except Exception:
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def _pr_result(url, **fields):
+    """Build a pull-request preview dict, normalising what both APIs share.
+
+    :returns: A dict with keys ``type`` (always ``"pr"``), ``url``, ``repo``,
+        ``number``, ``title``, ``state`` (``"open"``, ``"merged"``,
+        ``"declined"`` or ``"superseded"``), ``draft`` (bool), ``author``,
+        ``source_branch``, ``dest_branch``, ``description`` (at most
+        :data:`_PR_DESCRIPTION_MAX` characters), ``reviewers``,
+        ``approvals``, ``changes_requested``, ``comments`` (all ints) and
+        ``updated`` (ISO-8601 string, or ``""``) — or ``{}`` if there is no
+        title, as there is then nothing worth a card.
+    """
+    title = (fields.get("title") or "").strip()
+    if not title:
+        return {}
+    state = fields.get("state") or ""
+    description = (fields.get("description") or "").strip()
+    if len(description) > _PR_DESCRIPTION_MAX:
+        description = description[: _PR_DESCRIPTION_MAX - 1].rstrip() + "\u2026"
+    return {
+        "type": "pr",
+        "url": url,
+        "repo": fields.get("repo") or "",
+        "number": fields.get("number"),
+        "title": title[:200],
+        "state": _PR_STATES.get(state, state.lower()),
+        "draft": bool(fields.get("draft")),
+        "author": fields.get("author") or "",
+        "source_branch": fields.get("source_branch") or "",
+        "dest_branch": fields.get("dest_branch") or "",
+        "description": description,
+        "reviewers": int(fields.get("reviewers") or 0),
+        "approvals": int(fields.get("approvals") or 0),
+        "changes_requested": int(fields.get("changes_requested") or 0),
+        "comments": int(fields.get("comments") or 0),
+        "updated": fields.get("updated") or "",
+    }
+
+
+def _dig(obj, *keys):
+    """``obj[k1][k2]…``, or ``None`` as soon as a level is missing."""
+    for key in keys:
+        if not isinstance(obj, dict):
+            return None
+        obj = obj.get(key)
+    return obj
+
+
+def _bitbucket_cloud_pr_preview(url):
+    """Generate a pull-request card for a Bitbucket Cloud pull-request URL.
+
+    :returns: A dict as described by :func:`_pr_result`, or ``{}`` if the URL
+        does not match or the pull request cannot be read anonymously.
+    :rtype: dict
+    """
+    info = _parse_bb_cloud_pr(url)
+    if not info:
+        return {}
+    workspace, repo, pr_id = info
+    data = _fetch_json(
+        "https://api.bitbucket.org/2.0/repositories/{}/{}/pullrequests/{}".format(
+            workspace, repo, pr_id
+        )
+    )
+    if data is None:
+        return {}
+    participants = [p for p in data.get("participants") or [] if isinstance(p, dict)]
+    reviewers = [p for p in participants if p.get("role") == "REVIEWER"]
+    return _pr_result(
+        url,
+        repo=_dig(data, "destination", "repository", "full_name")
+        or "{}/{}".format(workspace, repo),
+        number=data.get("id", pr_id),
+        title=data.get("title"),
+        state=data.get("state"),
+        draft=data.get("draft"),
+        author=_dig(data, "author", "display_name"),
+        source_branch=_dig(data, "source", "branch", "name"),
+        dest_branch=_dig(data, "destination", "branch", "name"),
+        description=data.get("description") or _dig(data, "summary", "raw"),
+        reviewers=len(reviewers),
+        approvals=sum(1 for p in participants if p.get("approved")),
+        changes_requested=sum(
+            1 for p in participants if p.get("state") == _BB_CLOUD_CHANGES_REQUESTED
+        ),
+        comments=data.get("comment_count"),
+        updated=data.get("updated_on"),
+    )
+
+
+def _bitbucket_server_pr_preview(url):
+    """Generate a pull-request card for a Bitbucket Server / Data Center
+    pull-request URL.
+
+    :returns: A dict as described by :func:`_pr_result`, or ``{}`` if the URL
+        does not match or the pull request cannot be read anonymously.
+    :rtype: dict
+    """
+    info = _parse_bb_server_pr(url)
+    if not info:
+        return {}
+    base, project, repo, pr_id = info
+    data = _fetch_json(
+        "{}/rest/api/1.0/projects/{}/repos/{}/pull-requests/{}".format(
+            base, project, repo, pr_id
+        )
+    )
+    if data is None:
+        return {}
+    reviewers = [r for r in data.get("reviewers") or [] if isinstance(r, dict)]
+    updated = data.get("updatedDate")
+    if isinstance(updated, (int, float)) and not isinstance(updated, bool):
+        updated = (
+            datetime.datetime.fromtimestamp(updated / 1000, datetime.timezone.utc)
+            .isoformat()
+            .replace("+00:00", "Z")
+        )
+    else:
+        updated = ""
+    return _pr_result(
+        url,
+        repo="{}/{}".format(project, repo),
+        number=data.get("id", pr_id),
+        title=data.get("title"),
+        state=data.get("state"),
+        draft=data.get("draft"),
+        author=_dig(data, "author", "user", "displayName"),
+        source_branch=_dig(data, "fromRef", "displayId"),
+        dest_branch=_dig(data, "toRef", "displayId"),
+        description=data.get("description"),
+        reviewers=len(reviewers),
+        approvals=sum(1 for r in reviewers if r.get("approved")),
+        changes_requested=sum(
+            1 for r in reviewers if r.get("status") == _BB_SERVER_NEEDS_WORK
+        ),
+        comments=_dig(data, "properties", "commentCount"),
+        updated=updated,
+    )
+
+
 def _og_preview(url):
     """Generate a generic OpenGraph preview for any web URL.
 
@@ -785,11 +995,14 @@ def fetch_preview(url):
     1. Return the cached result if *url* is already in :data:`_CACHE`.
     2. Reject the URL if the scheme is not ``http``/``https``, or if
        :func:`_is_safe_url` returns ``False`` (SSRF protection).
-    3. Try :func:`_bitbucket_cloud_preview` if the host is ``bitbucket.org``.
-    4. Try :func:`_bitbucket_server_preview` if the URL matches the
+    3. Try :func:`_bitbucket_cloud_pr_preview` /
+       :func:`_bitbucket_server_pr_preview` for a pull-request URL.
+    4. Try :func:`_bitbucket_cloud_preview` if the host is ``bitbucket.org``.
+    5. Try :func:`_bitbucket_server_preview` if the URL matches the
        Bitbucket Server path pattern.
-    5. Fall back to :func:`_og_preview` for any other URL.
-    6. Cache the result (even ``{}``) and return it.
+    6. Fall back to :func:`_og_preview` for any other URL, or when the
+       strategy above produced nothing (e.g. a private repository).
+    7. Cache the result (even ``{}``) and return it.
 
     **FIFO cache eviction:**
 
@@ -812,7 +1025,11 @@ def fetch_preview(url):
     if not _is_safe_url(url):
         return {}
 
-    if parsed.netloc in (_BB_CLOUD_HOST, f"www.{_BB_CLOUD_HOST}"):
+    if _parse_bb_cloud_pr(url) is not None:
+        result = _bitbucket_cloud_pr_preview(url)
+    elif _parse_bb_server_pr(url) is not None:
+        result = _bitbucket_server_pr_preview(url)
+    elif parsed.netloc in (_BB_CLOUD_HOST, f"www.{_BB_CLOUD_HOST}"):
         result = _bitbucket_cloud_preview(url)
     elif _parse_bb_server(url) is not None:
         result = _bitbucket_server_preview(url)

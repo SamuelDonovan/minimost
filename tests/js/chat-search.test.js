@@ -1159,3 +1159,116 @@ describe("_msgHasPreviewableContent()", () => {
     );
   });
 });
+
+// ── Pull-request card ─────────────────────────────────────────────────────────
+describe("_previewPrEl()", () => {
+  const base = {
+    type: "pr",
+    url: "https://bitbucket.org/ws/repo/pull-requests/42",
+    repo: "ws/repo",
+    number: 42,
+    title: "Add pull-request previews",
+    state: "open",
+    draft: false,
+    author: "Ada",
+    source_branch: "feature/x",
+    dest_branch: "main",
+    description: "Line one\nLine two",
+    reviewers: 3,
+    approvals: 2,
+    changes_requested: 1,
+    comments: 5,
+    updated: "",
+  };
+  const text = (el, sel) => el.querySelector(sel)?.textContent;
+
+  test("shows state, repo and number, title link, branches and description", () => {
+    const el = _previewPrEl(base);
+    expect(el.classList.contains("pr-open")).toBe(true);
+    expect(text(el, ".preview-pr-state")).toBe("Open");
+    expect(text(el, ".preview-pr-repo")).toBe("ws/repo · #42");
+    const link = el.querySelector("a.preview-pr-title");
+    expect(link.textContent).toBe(base.title);
+    expect(link.href).toBe(base.url);
+    expect(link.target).toBe("_blank");
+    expect(link.rel).toContain("noopener");
+    expect(text(el, ".preview-pr-branches")).toBe("Ada · feature/x → main");
+    expect(text(el, ".preview-pr-desc")).toBe("Line one\nLine two");
+  });
+
+  test("summarises reviews and comments", () => {
+    const stats = text(_previewPrEl(base), ".preview-pr-stats");
+    expect(stats).toBe("2 of 3 approved · 1 requested changes · 5 comments");
+  });
+
+  test("singular comment, and no review counts when there are no reviewers", () => {
+    const stats = text(
+      _previewPrEl({
+        ...base,
+        reviewers: 0,
+        approvals: 0,
+        changes_requested: 0,
+        comments: 1,
+      }),
+      ".preview-pr-stats",
+    );
+    expect(stats).toBe("1 comment");
+  });
+
+  test.each([
+    [{ state: "merged" }, "pr-merged", "Merged"],
+    [{ state: "declined" }, "pr-declined", "Declined"],
+    [{ state: "superseded" }, "pr-superseded", "Superseded"],
+    [{ state: "open", draft: true }, "pr-draft", "Draft"],
+    // A merged PR that was once a draft is just merged.
+    [{ state: "merged", draft: true }, "pr-merged", "Merged"],
+  ])("%o is shown as %s", (fields, cls, label) => {
+    const el = _previewPrEl({ ...base, ...fields });
+    expect(el.classList.contains(cls)).toBe(true);
+    expect(text(el, ".preview-pr-state")).toBe(label);
+  });
+
+  test("escapes text from the server", () => {
+    const el = _previewPrEl({ ...base, title: "<img src=x onerror=alert(1)>" });
+    expect(el.querySelector("img")).toBeNull();
+    expect(text(el, ".preview-pr-title")).toBe("<img src=x onerror=alert(1)>");
+  });
+
+  test("leaves out branches and description when absent", () => {
+    const el = _previewPrEl({
+      ...base,
+      source_branch: "",
+      dest_branch: "",
+      description: "",
+    });
+    expect(el.querySelector(".preview-pr-branches")).toBeNull();
+    expect(el.querySelector(".preview-pr-desc")).toBeNull();
+  });
+
+  test("_attachPreviewEl renders a pr card", () => {
+    const msg = document.createElement("div");
+    msg.innerHTML = '<div class="msg-body"></div>';
+    _attachPreviewEl(msg, base);
+    expect(msg.querySelector(".link-preview .preview-pr")).not.toBeNull();
+  });
+});
+
+describe("_prUpdatedText()", () => {
+  const now = Date.parse("2026-12-16T12:00:00Z");
+  test.each([
+    ["2026-12-16T11:59:30Z", "just now"],
+    ["2026-12-16T11:55:00Z", "5m ago"],
+    ["2026-12-16T09:00:00Z", "3h ago"],
+    ["2026-12-14T12:00:00Z", "2d ago"],
+    ["", ""],
+    ["garbage", ""],
+  ])("%s → %s", (iso, expected) => {
+    expect(_prUpdatedText(iso, now)).toBe(expected);
+  });
+
+  test("older than a month shows a date", () => {
+    expect(_prUpdatedText("2026-01-01T00:00:00Z", now)).toBe(
+      new Date("2026-01-01T00:00:00Z").toLocaleDateString(),
+    );
+  });
+});

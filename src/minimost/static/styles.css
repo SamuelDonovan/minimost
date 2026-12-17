@@ -1982,6 +1982,96 @@ a {
   overflow: hidden;
 }
 
+/* Pull-request card (Bitbucket). The left rule and state badge share the
+   state's colour. */
+.preview-pr {
+  --pr-color: #2da44e;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 560px;
+  border-left: 3px solid var(--pr-color);
+  background: #252526;
+  border-radius: 4px;
+  padding: 8px 10px;
+  font-size: 0.88em;
+}
+.preview-pr.pr-merged {
+  --pr-color: #8250df;
+}
+.preview-pr.pr-declined,
+.preview-pr.pr-superseded {
+  --pr-color: #cf222e;
+}
+.preview-pr.pr-draft {
+  --pr-color: #6e7781;
+}
+.preview-pr-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.preview-pr-state {
+  flex-shrink: 0;
+  padding: 1px 7px;
+  border-radius: 10px;
+  background: var(--pr-color);
+  color: #fff;
+  font-size: 0.78em;
+  font-weight: 600;
+}
+.preview-pr-repo {
+  color: #888;
+  font-size: 0.82em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.preview-pr-title {
+  font-weight: 600;
+  color: #ddd;
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.preview-pr-title:hover {
+  text-decoration: underline;
+}
+.preview-pr-branches {
+  color: #aaa;
+  font-size: 0.85em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.preview-pr-branches code {
+  background: #1e1e1e;
+  border-radius: 3px;
+  padding: 0 4px;
+  color: #ccc;
+}
+.preview-pr-desc {
+  color: #aaa;
+  font-size: 0.85em;
+  white-space: pre-line;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.preview-pr-stats {
+  color: #888;
+  font-size: 0.8em;
+}
+.preview-pr-stats .pr-approved {
+  color: #3fb950;
+}
+.preview-pr-stats .pr-changes-requested {
+  color: #e5534b;
+}
+
 /* Code preview (Bitbucket / file upload) */
 .preview-code {
   border: 1px solid #3a3a3a;

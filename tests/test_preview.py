@@ -1,3 +1,5 @@
+import json
+
 import pytest
 from unittest.mock import patch, MagicMock
 import minimost.preview as preview
@@ -637,3 +639,219 @@ def test_fetch_preview_bb_cloud_empty_falls_back_to_og():
         ):
             result = preview.fetch_preview(url)
     assert result["type"] == "og"
+
+
+# ── Bitbucket pull requests ───────────────────────────────────────────────────
+
+
+_CLOUD_PR_URL = "https://bitbucket.org/ws/repo/pull-requests/42"
+_SERVER_PR_URL = "https://bb.example.com/projects/PROJ/repos/repo/pull-requests/7"
+
+_CLOUD_PR = {
+    "id": 42,
+    "title": "Add pull-request previews",
+    "state": "OPEN",
+    "draft": False,
+    "author": {"display_name": "Ada Lovelace"},
+    "source": {"branch": {"name": "feature/pr-cards"}},
+    "destination": {
+        "branch": {"name": "main"},
+        "repository": {"full_name": "ws/repo"},
+    },
+    "description": "Shows a card for PR links.",
+    "comment_count": 5,
+    "updated_on": "2026-12-01T10:00:00.000000+00:00",
+    "participants": [
+        {"role": "REVIEWER", "approved": True, "state": "approved"},
+        {"role": "REVIEWER", "approved": False, "state": "changes_requested"},
+        {"role": "REVIEWER", "approved": False, "state": None},
+        {"role": "PARTICIPANT", "approved": False, "state": None},
+    ],
+}
+
+_SERVER_PR = {
+    "id": 7,
+    "title": "Fix the frobnicator",
+    "state": "MERGED",
+    "author": {"user": {"displayName": "Grace Hopper"}},
+    "fromRef": {"displayId": "bugfix/frob"},
+    "toRef": {"displayId": "develop"},
+    "description": "x" * 1000,
+    "updatedDate": 1764583200000,  # 2025-12-01T10:00:00Z
+    "properties": {"commentCount": 1},
+    "reviewers": [
+        {"approved": True, "status": "APPROVED"},
+        {"approved": False, "status": "NEEDS_WORK"},
+    ],
+}
+
+
+def _json_bytes(obj):
+    return json.dumps(obj).encode()
+
+
+@pytest.mark.parametrize(
+    "url, expected",
+    [
+        (_CLOUD_PR_URL, ("ws", "repo", 42)),
+        (_CLOUD_PR_URL + "/", ("ws", "repo", 42)),
+        (_CLOUD_PR_URL + "/diff#chg-f.py", ("ws", "repo", 42)),
+        (
+            "https://www.bitbucket.org/ws/repo/pull-requests/1/overview",
+            ("ws", "repo", 1),
+        ),
+        ("https://bitbucket.org/ws/repo/pull-requests/", None),
+        ("https://bitbucket.org/ws/repo/pull-requests/abc", None),
+        ("https://bitbucket.org/ws/repo/src/main/f.py", None),
+        ("https://example.com/ws/repo/pull-requests/42", None),
+    ],
+)
+def test_parse_bb_cloud_pr(url, expected):
+    assert preview._parse_bb_cloud_pr(url) == expected
+
+
+@pytest.mark.parametrize(
+    "url, expected",
+    [
+        (_SERVER_PR_URL, ("https://bb.example.com", "PROJ", "repo", 7)),
+        (
+            "http://bb.example.com:7990/projects/P/repos/r/pull-requests/3/diff",
+            ("http://bb.example.com:7990", "P", "r", 3),
+        ),
+        (
+            "https://bb.example.com/users/jdoe/repos/r/pull-requests/9/overview",
+            ("https://bb.example.com", "~jdoe", "r", 9),
+        ),
+        ("https://bb.example.com/projects/P/repos/r/pull-requests", None),
+        ("https://bb.example.com/projects/P/repos/r/pull-requests/x", None),
+        ("https://bb.example.com/projects/P/repos/r/browse/f.py", None),
+        ("https://bb.example.com/teams/P/repos/r/pull-requests/3", None),
+    ],
+)
+def test_parse_bb_server_pr(url, expected):
+    assert preview._parse_bb_server_pr(url) == expected
+
+
+def test_bitbucket_cloud_pr_preview():
+    with patch.object(preview, "_fetch", return_value=_json_bytes(_CLOUD_PR)) as f:
+        result = preview._bitbucket_cloud_pr_preview(_CLOUD_PR_URL + "/diff")
+    f.assert_called_once()
+    assert f.call_args.args[0] == (
+        "https://api.bitbucket.org/2.0/repositories/ws/repo/pullrequests/42"
+    )
+    assert result == {
+        "type": "pr",
+        "url": _CLOUD_PR_URL + "/diff",
+        "repo": "ws/repo",
+        "number": 42,
+        "title": "Add pull-request previews",
+        "state": "open",
+        "draft": False,
+        "author": "Ada Lovelace",
+        "source_branch": "feature/pr-cards",
+        "dest_branch": "main",
+        "description": "Shows a card for PR links.",
+        "reviewers": 3,
+        "approvals": 1,
+        "changes_requested": 1,
+        "comments": 5,
+        "updated": "2026-12-01T10:00:00.000000+00:00",
+    }
+
+
+def test_bitbucket_cloud_pr_preview_draft_and_states():
+    pr = {**_CLOUD_PR, "draft": True}
+    with patch.object(preview, "_fetch", return_value=_json_bytes(pr)):
+        assert preview._bitbucket_cloud_pr_preview(_CLOUD_PR_URL)["draft"] is True
+    pr = {**_CLOUD_PR, "state": "SUPERSEDED"}
+    with patch.object(preview, "_fetch", return_value=_json_bytes(pr)):
+        assert preview._bitbucket_cloud_pr_preview(_CLOUD_PR_URL)["state"] == (
+            "superseded"
+        )
+
+
+def test_bitbucket_server_pr_preview():
+    with patch.object(preview, "_fetch", return_value=_json_bytes(_SERVER_PR)) as f:
+        result = preview._bitbucket_server_pr_preview(_SERVER_PR_URL)
+    assert f.call_args.args[0] == (
+        "https://bb.example.com/rest/api/1.0/projects/PROJ/repos/repo/pull-requests/7"
+    )
+    assert result["repo"] == "PROJ/repo"
+    assert result["state"] == "merged"
+    assert result["author"] == "Grace Hopper"
+    assert (result["source_branch"], result["dest_branch"]) == (
+        "bugfix/frob",
+        "develop",
+    )
+    assert (result["reviewers"], result["approvals"]) == (2, 1)
+    assert result["changes_requested"] == 1
+    assert result["comments"] == 1
+    assert result["updated"] == "2025-12-01T10:00:00Z"
+    # Long descriptions are cut, with an ellipsis.
+    assert len(result["description"]) == preview._PR_DESCRIPTION_MAX
+    assert result["description"].endswith("…")
+
+
+def test_bitbucket_server_pr_preview_personal_repo():
+    url = "https://bb.example.com/users/jdoe/repos/r/pull-requests/9"
+    with patch.object(preview, "_fetch", return_value=_json_bytes(_SERVER_PR)) as f:
+        preview._bitbucket_server_pr_preview(url)
+    assert "/projects/~jdoe/repos/r/pull-requests/9" in f.call_args.args[0]
+
+
+def test_bitbucket_server_pr_preview_tolerates_missing_fields():
+    with patch.object(
+        preview, "_fetch", return_value=_json_bytes({"id": 7, "title": "Bare"})
+    ):
+        result = preview._bitbucket_server_pr_preview(_SERVER_PR_URL)
+    assert result["title"] == "Bare"
+    assert (result["author"], result["updated"], result["comments"]) == ("", "", 0)
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        Exception("401 Unauthorized"),  # private repository
+        b"not json",
+        b"[1, 2]",
+        _json_bytes({"id": 42, "title": ""}),
+    ],
+)
+def test_bitbucket_pr_preview_gives_up(body):
+    kwargs = (
+        {"side_effect": body} if isinstance(body, Exception) else {"return_value": body}
+    )
+    with patch.object(preview, "_fetch", **kwargs):
+        assert preview._bitbucket_cloud_pr_preview(_CLOUD_PR_URL) == {}
+        assert preview._bitbucket_server_pr_preview(_SERVER_PR_URL) == {}
+
+
+def test_bitbucket_pr_preview_no_match():
+    assert preview._bitbucket_cloud_pr_preview("https://bitbucket.org/ws/r") == {}
+    assert preview._bitbucket_server_pr_preview("https://bb.example.com/x") == {}
+
+
+@pytest.mark.parametrize(
+    "url, handler",
+    [
+        (_CLOUD_PR_URL, "_bitbucket_cloud_pr_preview"),
+        (_SERVER_PR_URL, "_bitbucket_server_pr_preview"),
+    ],
+)
+def test_fetch_preview_routes_pull_requests(url, handler):
+    with patch.object(preview, "_is_safe_url", return_value=True), patch.object(
+        preview, handler, return_value={"type": "pr", "title": "T"}
+    ) as mock_pr, patch.object(preview, "_bitbucket_cloud_preview") as file_preview:
+        result = preview.fetch_preview(url)
+    mock_pr.assert_called_once_with(url)
+    file_preview.assert_not_called()
+    assert result["type"] == "pr"
+
+
+def test_fetch_preview_private_pull_request_falls_back_to_og():
+    with patch.object(preview, "_is_safe_url", return_value=True), patch.object(
+        preview, "_bitbucket_cloud_pr_preview", return_value={}
+    ), patch.object(
+        preview, "_og_preview", return_value={"type": "og", "title": "Log in"}
+    ):
+        assert preview.fetch_preview(_CLOUD_PR_URL)["type"] == "og"

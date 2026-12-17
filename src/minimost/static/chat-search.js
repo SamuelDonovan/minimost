@@ -1022,6 +1022,101 @@ function _previewOgEl(data) {
   return wrap;
 }
 
+// ── Pull-request card (Bitbucket) ────────────────────────────────────────────
+
+const _PR_STATE_LABELS = {
+  open: "Open",
+  merged: "Merged",
+  declined: "Declined",
+  superseded: "Superseded",
+};
+
+// "5m ago", "3h ago", "2d ago", or a date once it is over a month old.
+function _prUpdatedText(iso, now = Date.now()) {
+  const t = Date.parse(iso);
+  if (!Number.isFinite(t)) return "";
+  const s = Math.max(0, Math.round((now - t) / 1000));
+  if (s < 60) return "just now";
+  if (s < 3600) return `${Math.floor(s / 60)}m ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
+  if (s < 30 * 86400) return `${Math.floor(s / 86400)}d ago`;
+  return new Date(t).toLocaleDateString();
+}
+
+const _plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+function _prEl(tag, className, text) {
+  const el = document.createElement(tag);
+  el.className = className;
+  if (text !== undefined) el.textContent = text;
+  return el;
+}
+
+// The review / comment / updated line, e.g.
+// "2 of 3 approved · 1 change requested · 5 comments · updated 3h ago".
+function _prStatsEl(data) {
+  const stats = _prEl("div", "preview-pr-stats");
+  const add = (text, cls = "") => {
+    if (stats.childElementCount) stats.append(" · ");
+    stats.appendChild(_prEl("span", cls, text));
+  };
+  if (data.reviewers) {
+    add(
+      `${data.approvals} of ${data.reviewers} approved`,
+      data.approvals ? "pr-approved" : "",
+    );
+  } else if (data.approvals) {
+    add(`${data.approvals} approved`, "pr-approved");
+  }
+  if (data.changes_requested) {
+    add(`${data.changes_requested} requested changes`, "pr-changes-requested");
+  }
+  add(_plural(data.comments || 0, "comment"));
+  const updated = _prUpdatedText(data.updated);
+  if (updated) add(`updated ${updated}`);
+  return stats;
+}
+
+function _previewPrEl(data) {
+  const state = data.draft && data.state === "open" ? "draft" : data.state;
+  const wrap = _prEl("div", `preview-pr pr-${state}`);
+
+  const head = _prEl("div", "preview-pr-head");
+  head.appendChild(
+    _prEl(
+      "span",
+      "preview-pr-state",
+      state === "draft" ? "Draft" : _PR_STATE_LABELS[state] || state,
+    ),
+  );
+  head.appendChild(
+    _prEl("span", "preview-pr-repo", `${data.repo} · #${data.number}`),
+  );
+  wrap.appendChild(head);
+
+  const title = _prEl("a", "preview-pr-title", data.title);
+  title.href = data.url;
+  title.target = "_blank";
+  title.rel = "noopener noreferrer";
+  wrap.appendChild(title);
+
+  if (data.source_branch || data.dest_branch) {
+    const branches = _prEl("div", "preview-pr-branches");
+    if (data.author) branches.append(`${data.author} · `);
+    branches.appendChild(_prEl("code", "", data.source_branch));
+    branches.append(" → ");
+    branches.appendChild(_prEl("code", "", data.dest_branch));
+    wrap.appendChild(branches);
+  }
+
+  if (data.description) {
+    wrap.appendChild(_prEl("div", "preview-pr-desc", data.description));
+  }
+
+  wrap.appendChild(_prStatsEl(data));
+  return wrap;
+}
+
 // ── Syntax highlighter ───────────────────────────────────────────────────────
 
 const _EXT_TO_LANG = {
@@ -1516,6 +1611,8 @@ function _attachPreviewEl(msgEl, data) {
     previewEl.appendChild(_previewOgEl(data));
   } else if (data.type === "code") {
     previewEl.appendChild(_previewCodeEl(data));
+  } else if (data.type === "pr") {
+    previewEl.appendChild(_previewPrEl(data));
   }
   (msgEl.querySelector(".msg-body") || msgEl).appendChild(previewEl);
 }
@@ -1532,7 +1629,8 @@ async function attachPreview(msgEl) {
   if (msgEl.dataset.previewLoading === "1") return;
   msgEl.dataset.previewLoading = "1";
   try {
-    // Priority 1: HTTP link in message text (Bitbucket / text-file / OG)
+    // Priority 1: HTTP link in message text (Bitbucket file or pull request /
+    // text file / OG)
     const firstLink = msgEl.querySelector(".text a[href^='http']");
     if (firstLink) {
       let data;

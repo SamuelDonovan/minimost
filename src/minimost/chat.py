@@ -3688,8 +3688,8 @@ def link_preview():
     Route: ``GET /link_preview?url=<url>``
 
     Requires authentication.  Delegates to
-    :func:`minimost.preview.fetch_preview`, which supports Bitbucket Cloud,
-    Bitbucket Server, and generic OpenGraph previews.
+    :func:`minimost.preview.fetch_preview`, which supports Bitbucket Cloud
+    and Server files and pull requests, and generic OpenGraph previews.
 
     An empty JSON object ``{}`` is returned if:
 
@@ -3709,6 +3709,9 @@ def link_preview():
           "filepath": ..., "language": ..., "first_line_num": ...,
           "highlight_start": ..., "highlight_end": ..., "code": ...,
           "total_lines": ..., "url": ...}``
+        * **Pull request** (Bitbucket): ``{"type": "pr", "title": ...,
+          "state": ..., "repo": ..., "number": ..., ...}`` — see
+          :func:`minimost.preview._pr_result`.
         * **OpenGraph preview**: ``{"type": "og", "title": ...,
           "description": ..., "image": ..., "domain": ..., "url": ...}``
         * **No preview**: ``{}``
