@@ -288,15 +288,8 @@ def _read_token(prompt):
     return sys.stdin.readline().strip()
 
 
-def _cmd_tokens(argv):
-    """Add, list, remove or test the tokens MiniMost sends to services that
-    need a login. See :mod:`minimost.tokens`.
-
-    :param argv: Argument list (everything after ``tokens``).
-    :returns: The process exit status.
-    """
-    from minimost import tokens
-
+def _tokens_parser():
+    """The argument parser for ``minimost tokens``."""
     parser = argparse.ArgumentParser(
         prog="minimost tokens",
         description="Manage the tokens MiniMost uses for services that need a login",
@@ -324,40 +317,76 @@ def _cmd_tokens(argv):
         "test", help="show which token a URL would use, and fetch its link preview"
     )
     test.add_argument("url")
-    args = parser.parse_args(argv)
+    return parser
 
+
+def _tokens_add(args):
+    from minimost import tokens
+
+    if args.header:
+        kind_name = "header"
+    elif args.basic:
+        kind_name = "basic"
+    else:
+        kind_name = "bearer"
+    prompt = "user:token for {0}: " if args.basic else "Token for {0}: "
+    token = _read_token(prompt.format(args.match))
+    norm = tokens.add_rule(args.match, token, kind_name, args.header)
+    print("Saved {0} token for {1}.".format(kind_name, norm))
+    if not norm.startswith("https://"):
+        print(
+            "Note: it is also sent to plain http:// URLs on that host. "
+            "Use https://{0} to prevent that.".format(norm.split("://")[-1])
+        )
+    return 0
+
+
+def _tokens_list(args):
+    from minimost import tokens
+
+    rules = tokens.load_rules()
+    if not rules:
+        print("No tokens.")
+    for rule in rules:
+        kind_label = rule["kind"]
+        if rule["kind"] == "header":
+            kind_label = "header " + rule["header"]
+        print(
+            "{0}  {1}  {2}".format(
+                rule["match"], kind_label, tokens.mask(rule["token"])
+            )
+        )
+    return 0
+
+
+def _tokens_remove(args):
+    from minimost import tokens
+
+    if not tokens.remove_rule(args.match):
+        print("No token stored for {0}.".format(args.match), file=sys.stderr)
+        return 1
+    print("Removed the token for {0}.".format(args.match))
+    return 0
+
+
+def _cmd_tokens(argv):
+    """Add, list, remove or test the tokens MiniMost sends to services that
+    need a login. See :mod:`minimost.tokens`.
+
+    :param argv: Argument list (everything after ``tokens``).
+    :returns: The process exit status.
+    """
+    from minimost import tokens
+
+    args = _tokens_parser().parse_args(argv)
+    actions = {
+        "add": _tokens_add,
+        "list": _tokens_list,
+        "remove": _tokens_remove,
+        "test": lambda a: _tokens_test(a.url) or 0,
+    }
     try:
-        if args.action == "add":
-            kind_name = "header" if args.header else "basic" if args.basic else "bearer"
-            prompt = "user:token for {0}: " if args.basic else "Token for {0}: "
-            token = _read_token(prompt.format(args.match))
-            norm = tokens.add_rule(args.match, token, kind_name, args.header)
-            print("Saved {0} token for {1}.".format(kind_name, norm))
-            if not norm.startswith("https://"):
-                print(
-                    "Note: it is also sent to plain http:// URLs on that host. "
-                    "Use https://{0} to prevent that.".format(norm.split("://")[-1])
-                )
-        elif args.action == "list":
-            rules = tokens.load_rules()
-            if not rules:
-                print("No tokens.")
-            for rule in rules:
-                kind_label = rule["kind"]
-                if rule["kind"] == "header":
-                    kind_label = "header " + rule["header"]
-                print(
-                    "{0}  {1}  {2}".format(
-                        rule["match"], kind_label, tokens.mask(rule["token"])
-                    )
-                )
-        elif args.action == "remove":
-            if not tokens.remove_rule(args.match):
-                print("No token stored for {0}.".format(args.match), file=sys.stderr)
-                return 1
-            print("Removed the token for {0}.".format(args.match))
-        else:
-            _tokens_test(args.url)
+        return actions[args.action](args)
     except ValueError as exc:
         print("Error: {0}".format(exc), file=sys.stderr)
         return 2
@@ -367,7 +396,6 @@ def _cmd_tokens(argv):
             file=sys.stderr,
         )
         return 1
-    return 0
 
 
 def _tokens_test(url):

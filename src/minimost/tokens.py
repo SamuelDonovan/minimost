@@ -128,6 +128,28 @@ def _specificity(m):
     )
 
 
+def _host_matches(pattern, host):
+    """*host* is *pattern*, or for ``*.example.com`` any subdomain of it."""
+    if pattern.startswith("*."):
+        return host.endswith(pattern[1:])
+    return host == pattern
+
+
+def _port_matches(port, scheme, url_port):
+    """No port in the rule matches any; otherwise compare the effective port."""
+    if port is None:
+        return True
+    return (url_port or (443 if scheme == "https" else 80)) == port
+
+
+def _path_matches(prefix, path):
+    """Whole path segments only: ``/jenkins`` must not match ``/jenkins-old``."""
+    if not prefix:
+        return True
+    path = path or "/"
+    return path == prefix or path.startswith(prefix + "/")
+
+
 def _matches(m, url):
     try:
         parsed = urllib.parse.urlsplit(url)
@@ -138,23 +160,12 @@ def _matches(m, url):
     host = (parsed.hostname or "").lower()
     if scheme not in ("http", "https") or not host:
         return False
-    if m["scheme"] and m["scheme"] != scheme:
-        return False
-    if m["host"].startswith("*."):
-        if not host.endswith(m["host"][1:]):
-            return False
-    elif host != m["host"]:
-        return False
-    if m["port"] is not None:
-        effective = url_port or (443 if scheme == "https" else 80)
-        if effective != m["port"]:
-            return False
-    if m["path"]:
-        # Whole path segments only: /jenkins must not match /jenkins-old.
-        path = parsed.path or "/"
-        if path != m["path"] and not path.startswith(m["path"] + "/"):
-            return False
-    return True
+    return (
+        (not m["scheme"] or m["scheme"] == scheme)
+        and _host_matches(m["host"], host)
+        and _port_matches(m["port"], scheme, url_port)
+        and _path_matches(m["path"], parsed.path)
+    )
 
 
 # ── Storage ───────────────────────────────────────────────────────────────────
