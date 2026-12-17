@@ -1057,6 +1057,44 @@ def _pref_notif_sound(value):
     return value
 
 
+# Must match EMOJI_USAGE_MAX in static/chat-reactions.js.
+EMOJI_USAGE_MAX = 48
+_EMOJI_USAGE_NAME_MAX = 64
+_EMOJI_USAGE_COUNT_MAX = 1_000_000_000
+
+
+def _pref_emoji_usage(value):
+    """How often the user has picked each emoji, for the pickers' "Frequently
+    used" rows: a list of ``[name, count]`` pairs, most used first (ties most
+    recent first). A list rather than an object because the order carries the
+    tie-break and objects are stored with sorted keys."""
+    if not isinstance(value, list) or len(value) > EMOJI_USAGE_MAX:
+        raise ValueError(
+            "must be a list of at most {0} entries".format(EMOJI_USAGE_MAX)
+        )
+    clean = []
+    seen = set()
+    for entry in value:
+        if not (isinstance(entry, list) and len(entry) == 2):
+            raise ValueError("entries must be [name, count] pairs")
+        name, count = entry
+        if (
+            not isinstance(name, str)
+            or not 0 < len(name) <= _EMOJI_USAGE_NAME_MAX
+            or name in seen
+        ):
+            raise ValueError("has an invalid or repeated name")
+        if (
+            isinstance(count, bool)
+            or not isinstance(count, int)
+            or not 0 < count <= _EMOJI_USAGE_COUNT_MAX
+        ):
+            raise ValueError("counts must be positive integers")
+        seen.add(name)
+        clean.append([name, count])
+    return clean
+
+
 # Every preference the server will store, mapped to a function that returns
 # the normalised value or raises ValueError.
 PREFERENCE_VALIDATORS = {
@@ -1066,6 +1104,7 @@ PREFERENCE_VALIDATORS = {
     "notifSound": _pref_notif_sound,
     "nativeNotifEnabled": _pref_bool,
     "notifyWhenActive": _pref_bool,
+    "emojiUsage": _pref_emoji_usage,
 }
 
 

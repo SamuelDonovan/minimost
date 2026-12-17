@@ -311,6 +311,180 @@ describe("toggleReaction()", () => {
   });
 });
 
+// ── Frequently used ───────────────────────────────────────────────────────────
+describe("frequently used emoji", () => {
+  const flush = () => new Promise((r) => setTimeout(r, 0));
+  const usageSaved = () =>
+    global.fetch.mock.calls
+      .filter(([url]) => url === "/preferences")
+      .map(([, opts]) => JSON.parse(opts.body).emojiUsage);
+  const section = () => document.getElementById("reaction-picker-frequent");
+  const rowNames = () =>
+    [...section().querySelectorAll(".reaction-picker-item")].map(
+      (b) => b.dataset.name,
+    );
+
+  function openPicker() {
+    const anchor = document.createElement("button");
+    anchor.getBoundingClientRect = () => ({ left: 0, bottom: 0, right: 0 });
+    openReactionPicker(1, {
+      stopPropagation: jest.fn(),
+      currentTarget: anchor,
+    });
+  }
+
+  beforeEach(() => {
+    _preferences = {};
+  });
+  afterEach(() => {
+    closeReactionPicker();
+    delete global.customEmojis;
+    delete global._customPickerItem;
+    delete global.customEmojiNameFromKey;
+  });
+
+  test("recording counts a use and saves it to the account", () => {
+    recordEmojiUse("fire");
+    recordEmojiUse("fire");
+    recordEmojiUse("heart");
+    expect(emojiUsage()).toEqual([
+      ["fire", 2],
+      ["heart", 1],
+    ]);
+    expect(usageSaved().at(-1)).toEqual([
+      ["fire", 2],
+      ["heart", 1],
+    ]);
+  });
+
+  test("ties go to the most recently used", () => {
+    _preferences = {
+      emojiUsage: [
+        ["fire", 2],
+        ["heart", 1],
+        ["joy", 1],
+      ],
+    };
+    recordEmojiUse("smile");
+    expect(emojiUsage().map(([n]) => n)).toEqual([
+      "fire",
+      "smile",
+      "heart",
+      "joy",
+    ]);
+    recordEmojiUse("heart"); // now 2: ties fire, and is newer
+    expect(emojiUsage()[0]).toEqual(["heart", 2]);
+  });
+
+  test("keeps at most EMOJI_USAGE_MAX entries, dropping the least used", () => {
+    _preferences = {
+      emojiUsage: Array.from({ length: EMOJI_USAGE_MAX }, (_, i) => [
+        `e${i}`,
+        EMOJI_USAGE_MAX - i,
+      ]),
+    };
+    recordEmojiUse("new");
+    const names = emojiUsage().map(([n]) => n);
+    expect(names).toHaveLength(EMOJI_USAGE_MAX);
+    expect(names).toContain("new");
+    expect(names).not.toContain(`e${EMOJI_USAGE_MAX - 1}`);
+  });
+
+  test("the picker opens with two rows of the most used, then a line", () => {
+    const names = REACTIONS.slice(0, 12).map((r) => r.name);
+    _preferences = { emojiUsage: names.map((n, i) => [n, 20 - i]) };
+    openPicker();
+    expect(section().hidden).toBe(false);
+    // Five columns, two rows.
+    expect(rowNames()).toEqual(names.slice(0, 10));
+    expect(section().querySelector("hr.picker-frequent-sep")).not.toBeNull();
+    // It sits above the full grid, not inside it.
+    expect(section().nextElementSibling.id).toBe("reaction-picker-grid");
+  });
+
+  test("hidden when nothing has been used yet", () => {
+    openPicker();
+    expect(section().hidden).toBe(true);
+  });
+
+  test("steps aside while searching, back when the search clears", () => {
+    _preferences = { emojiUsage: [[REACTIONS[0].name, 1]] };
+    openPicker();
+    filterReactions("zzz");
+    expect(section().hidden).toBe(true);
+    filterReactions("");
+    expect(section().hidden).toBe(false);
+  });
+
+  test("search and Enter only look at the full set", () => {
+    const first = REACTIONS[0];
+    _preferences = { emojiUsage: [[first.name, 1]] };
+    openPicker();
+    filterReactions("zzz");
+    // The frequent copy is untouched by the filter.
+    expect(section().querySelector(".reaction-picker-item").style.display).toBe(
+      "",
+    );
+  });
+
+  test("clicking a frequent emoji reacts with it", () => {
+    const r = REACTIONS[3];
+    _preferences = { emojiUsage: [[r.name, 1]] };
+    openPicker();
+    section().querySelector(".reaction-picker-item").click();
+    expect(global.fetch).toHaveBeenCalledWith(
+      "/react/1",
+      expect.objectContaining({ method: "POST" }),
+    );
+  });
+
+  test("shows custom emoji that still exist, skips deleted ones", () => {
+    global.customEmojis = new Map([["parrot", { name: "parrot", url: "/p" }]]);
+    global.customEmojiNameFromKey = (k) => k.slice(1, -1);
+    global._customPickerItem = (e, cls) => {
+      const b = document.createElement("button");
+      b.className = cls;
+      b.dataset.name = e.name;
+      return b;
+    };
+    _preferences = {
+      emojiUsage: [
+        [":parrot:", 3],
+        [":gone:", 2],
+      ],
+    };
+    openPicker();
+    expect(rowNames()).toEqual(["parrot"]);
+  });
+
+  test("adding a reaction counts; removing one doesn't", async () => {
+    global.fetch.mockResolvedValueOnce({
+      ok: true,
+      json: () => Promise.resolve({ fire: [CURRENT_USER] }),
+    });
+    toggleReaction(42, "fire");
+    await flush();
+    expect(emojiUsage()).toEqual([["fire", 1]]);
+
+    global.fetch.mockResolvedValueOnce({
+      ok: true,
+      json: () => Promise.resolve({}),
+    });
+    toggleReaction(42, "fire");
+    await flush();
+    expect(emojiUsage()).toEqual([["fire", 1]]);
+  });
+
+  test("inserting from the emoji picker counts", () => {
+    const r = REACTIONS[0];
+    const box = document.getElementById("msg");
+    box.value = "";
+    emojiPickerPick(r.name);
+    expect(box.value).toBe(r.emoji);
+    expect(emojiUsage()).toEqual([[r.name, 1]]);
+  });
+});
+
 // ── pickerReact ───────────────────────────────────────────────────────────────
 describe("pickerReact() via openReactionPicker", () => {
   test("calls toggleReaction and closes picker", () => {

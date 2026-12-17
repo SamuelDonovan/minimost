@@ -123,7 +123,7 @@ function _renderCustomPickerItems() {
     [
       "emoji-picker-grid",
       "emoji-picker-item",
-      (name) => insertEmoji(`:${name}:`),
+      (name) => emojiPickerPick(`:${name}:`),
     ],
   ];
   for (const [gridId, className, onPick] of targets) {

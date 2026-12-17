@@ -2204,6 +2204,17 @@ a {
   display: flex;
   align-items: center;
   justify-content: center;
+  font-size: 22px;
+  line-height: 1;
+}
+.picker-frequent .picker-frequent-grid {
+  max-height: none;
+  overflow: visible;
+}
+.picker-frequent-sep {
+  border: none;
+  border-top: 1px solid #3a3a3a;
+  margin: 6px 2px;
 }
 .reaction-picker-item:hover {
   background: rgba(255, 255, 255, 0.09);

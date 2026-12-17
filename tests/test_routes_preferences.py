@@ -136,3 +136,33 @@ def test_index_embeds_preferences(alice):
 def test_stored_as_json(alice):
     _post(alice, {"notifMuted": True})
     assert _stored() == '{"notifMuted": true}'
+
+
+# ── emojiUsage ────────────────────────────────────────────────────────────────
+
+
+def test_emoji_usage_round_trips_in_order(alice):
+    usage = [["thumbsup", 5], [":party_parrot:", 2], ["fire", 2]]
+    resp = _post(alice, {"emojiUsage": usage})
+    assert resp.status_code == 200
+    # Order is the tie-break, so it must survive storage (objects don't).
+    assert alice.get("/preferences").get_json()["emojiUsage"] == usage
+
+
+@pytest.mark.parametrize(
+    "usage",
+    [
+        {"thumbsup": 1},
+        [["thumbsup"]],
+        [["thumbsup", 0]],
+        [["thumbsup", -1]],
+        [["thumbsup", 1.5]],
+        [["thumbsup", True]],
+        [["", 1]],
+        [["x" * 65, 1]],
+        [["thumbsup", 1], ["thumbsup", 2]],
+        [[f"e{i}", 1] for i in range(49)],
+    ],
+)
+def test_emoji_usage_rejects_bad_values(alice, usage):
+    assert _post(alice, {"emojiUsage": usage}).status_code == 400

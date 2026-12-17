@@ -508,24 +508,34 @@ const REACTION_EMOJI = Object.fromEntries(
   REACTIONS.map((r) => [r.name, r.emoji]),
 );
 
+// One built-in emoji as a picker button. The reaction picker reacts with it;
+// the emoji picker inserts it into the message box.
+function _builtinPickerItem(r, className, onPick) {
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = className;
+  btn.title = r.label;
+  btn.dataset.name = r.name;
+  btn.dataset.label = r.label.toLowerCase();
+  btn.textContent = r.emoji;
+  btn.onclick = function (e) {
+    e.stopPropagation();
+    onPick(r.name);
+  };
+  return btn;
+}
+
+function _reactionPickerItem(r) {
+  return _builtinPickerItem(r, "reaction-picker-item", pickerReact);
+}
+
+function _emojiPickerItem(r) {
+  return _builtinPickerItem(r, "emoji-picker-item", emojiPickerPick);
+}
+
 (function buildPicker() {
   const grid = document.getElementById("reaction-picker-grid");
-  REACTIONS.forEach((r) => {
-    const btn = document.createElement("button");
-    btn.className = "reaction-picker-item";
-    btn.title = r.label;
-    btn.dataset.name = r.name;
-    btn.dataset.label = r.label.toLowerCase();
-    btn.onclick = function (e) {
-      e.stopPropagation();
-      pickerReact(r.name);
-    };
-    const span = document.createElement("span");
-    span.textContent = r.emoji;
-    span.style.fontSize = "22px";
-    btn.appendChild(span);
-    grid.appendChild(btn);
-  });
+  REACTIONS.forEach((r) => grid.appendChild(_reactionPickerItem(r)));
   const search = document.getElementById("reaction-search");
   search.addEventListener("input", function () {
     filterReactions(this.value);
@@ -539,7 +549,7 @@ const REACTION_EMOJI = Object.fromEntries(
     } else if (e.key === "Enter") {
       e.preventDefault();
       const first = Array.from(
-        document.querySelectorAll(".reaction-picker-item"),
+        grid.querySelectorAll(".reaction-picker-item"),
       ).find((el) => el.style.display !== "none");
       if (first) first.click();
     }
@@ -548,11 +558,14 @@ const REACTION_EMOJI = Object.fromEntries(
 
 function filterReactions(query) {
   const q = query.toLowerCase().trim();
-  document.querySelectorAll(".reaction-picker-item").forEach(function (item) {
-    const match =
-      !q || item.dataset.name.includes(q) || item.dataset.label.includes(q);
-    item.style.display = match ? "" : "none";
-  });
+  document
+    .querySelectorAll("#reaction-picker-grid .reaction-picker-item")
+    .forEach(function (item) {
+      const match =
+        !q || item.dataset.name.includes(q) || item.dataset.label.includes(q);
+      item.style.display = match ? "" : "none";
+    });
+  _setFrequentEmojisHidden("reaction", !!q);
 }
 
 let currentPickerMsgId = null;
@@ -577,6 +590,7 @@ function openReactionPicker(msgId, event) {
   picker.style.left = left + "px";
   const search = document.getElementById("reaction-search");
   search.value = "";
+  renderFrequentEmojis("reaction");
   filterReactions("");
   requestAnimationFrame(function () {
     search.focus();
@@ -642,6 +656,11 @@ function toggleReaction(msgId, reactionName) {
       return res.json();
     })
     .then((reactions) => {
+      // Count it towards "Frequently used" only when this added the reaction,
+      // not when it took one away.
+      if (reactions[reactionName]?.includes(CURRENT_USER)) {
+        recordEmojiUse(reactionName);
+      }
       const div = document.getElementById("reactions-" + msgId);
       if (!div) return;
       const chat = document.getElementById("chat");
@@ -676,20 +695,7 @@ document.addEventListener("click", function (e) {
 (function buildEmojiPicker() {
   const grid = document.getElementById("emoji-picker-grid");
   if (!grid) return;
-  REACTIONS.forEach(function (r) {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "emoji-picker-item";
-    btn.title = r.label;
-    btn.dataset.name = r.name;
-    btn.dataset.label = r.label.toLowerCase();
-    btn.textContent = r.emoji;
-    btn.onclick = function (e) {
-      e.stopPropagation();
-      insertEmoji(r.emoji);
-    };
-    grid.appendChild(btn);
-  });
+  REACTIONS.forEach((r) => grid.appendChild(_emojiPickerItem(r)));
   const search = document.getElementById("emoji-search");
   search.addEventListener("input", function () {
     filterEmojis(this.value);
@@ -719,6 +725,7 @@ function filterEmojis(query) {
         !q || item.dataset.name.includes(q) || item.dataset.label.includes(q);
       item.style.display = match ? "" : "none";
     });
+  _setFrequentEmojisHidden("emoji", !!q);
 }
 
 function insertEmoji(emoji) {
@@ -752,6 +759,7 @@ function openEmojiPicker(event) {
   picker.style.top = top + "px";
   const search = document.getElementById("emoji-search");
   search.value = "";
+  renderFrequentEmojis("emoji");
   filterEmojis("");
   requestAnimationFrame(function () {
     search.focus();
@@ -774,3 +782,122 @@ document.addEventListener("click", function (e) {
     closeEmojiPicker();
   }
 });
+
+// ── Frequently used ──────────────────────────────────────────────────────────
+// Both pickers open with two rows of the user's most used emoji above the full
+// set, divided off by a thin line. Usage is an account preference
+// (chat-settings.js), so the rows follow the user between machines. It counts
+// emoji inserted from the emoji picker and reactions the user adds, by name: a
+// REACTIONS name, or ":name:" for a custom emoji.
+
+// Must match EMOJI_USAGE_MAX in chat.py.
+const EMOJI_USAGE_MAX = 48;
+const FREQUENT_EMOJI_ROWS = 2;
+
+// Per picker: its grid, how many columns that grid has (styles.css), and how
+// to build an item that does what the picker's own items do.
+const FREQUENT_EMOJI_PICKERS = {
+  reaction: {
+    gridId: "reaction-picker-grid",
+    columns: 5,
+    builtin: _reactionPickerItem,
+    customClass: "reaction-picker-item",
+    pickCustom: pickerReact,
+  },
+  emoji: {
+    gridId: "emoji-picker-grid",
+    columns: 6,
+    builtin: _emojiPickerItem,
+    customClass: "emoji-picker-item",
+    pickCustom: emojiPickerPick,
+  },
+};
+
+const _REACTION_BY_NAME = new Map(REACTIONS.map((r) => [r.name, r]));
+
+// Insert an emoji picked in the emoji picker, by reaction name or ":custom:".
+function emojiPickerPick(name) {
+  insertEmoji(_REACTION_BY_NAME.get(name)?.emoji ?? name);
+  recordEmojiUse(name);
+}
+
+// The stored [name, count] pairs, most used first, ties most recent first.
+function emojiUsage() {
+  const usage = typeof getPref === "function" ? getPref("emojiUsage") : null;
+  return Array.isArray(usage) ? usage : [];
+}
+
+function recordEmojiUse(name) {
+  if (typeof savePrefs !== "function") return;
+  const old = emojiUsage();
+  const count = (old.find(([n]) => n === name)?.[1] ?? 0) + 1;
+  const usage = old.filter(([n]) => n !== name);
+  // Ahead of everything used no more often, so a tie goes to the latest.
+  const at = usage.findIndex(([, c]) => c <= count);
+  usage.splice(at === -1 ? usage.length : at, 0, [name, count]);
+  savePrefs({ emojiUsage: usage.slice(0, EMOJI_USAGE_MAX) }).catch(() => {});
+}
+
+function _frequentEmojiItem(name, picker) {
+  const builtin = _REACTION_BY_NAME.get(name);
+  if (builtin) return picker.builtin(builtin);
+  const custom =
+    typeof customEmojiNameFromKey === "function"
+      ? customEmojiNameFromKey(name)
+      : null;
+  // A custom emoji someone has since deleted simply drops out.
+  const emoji =
+    custom && typeof customEmojis !== "undefined" && customEmojis.get(custom);
+  if (!emoji || typeof _customPickerItem !== "function") return null;
+  return _customPickerItem(emoji, picker.customClass, (n) =>
+    picker.pickCustom(`:${n}:`),
+  );
+}
+
+function _frequentEmojiSection(kind) {
+  const picker = FREQUENT_EMOJI_PICKERS[kind];
+  const id = `${kind}-picker-frequent`;
+  let section = document.getElementById(id);
+  if (section) return section;
+  const grid = document.getElementById(picker.gridId);
+  if (!grid) return null;
+  section = document.createElement("div");
+  section.id = id;
+  section.className = "picker-frequent";
+  section.setAttribute("role", "group");
+  section.setAttribute("aria-label", "Frequently used");
+  section.hidden = true;
+  const row = document.createElement("div");
+  row.className = `picker-frequent-grid ${grid.className}`;
+  const sep = document.createElement("hr");
+  sep.className = "picker-frequent-sep";
+  section.append(row, sep);
+  grid.before(section);
+  return section;
+}
+
+// Fill *kind*'s ("reaction" / "emoji") frequent rows. Done as the picker
+// opens rather than on every pick, so items don't shift under the pointer
+// while several emoji are added in a row.
+function renderFrequentEmojis(kind) {
+  const picker = FREQUENT_EMOJI_PICKERS[kind];
+  const section = _frequentEmojiSection(kind);
+  if (!section) return;
+  const row = section.querySelector(".picker-frequent-grid");
+  const limit = picker.columns * FREQUENT_EMOJI_ROWS;
+  const items = [];
+  for (const [name] of emojiUsage()) {
+    if (items.length >= limit) break;
+    const item = _frequentEmojiItem(name, picker);
+    if (item) items.push(item);
+  }
+  row.replaceChildren(...items);
+  section.dataset.empty = items.length ? "" : "1";
+  section.hidden = !items.length;
+}
+
+// Searching shows only matches from the full set, so the rows step aside.
+function _setFrequentEmojisHidden(kind, searching) {
+  const section = document.getElementById(`${kind}-picker-frequent`);
+  if (section) section.hidden = searching || section.dataset.empty === "1";
+}
