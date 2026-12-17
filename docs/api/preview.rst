@@ -26,6 +26,29 @@ Preview Type Reference
         "url": "https://bitbucket.org/...", # original URL
     }
 
+**Pull-request preview** (returned for Bitbucket pull-request URLs):
+
+.. code-block:: python
+
+    {
+        "type": "pr",
+        "url": "https://bitbucket.org/ws/repo/pull-requests/42",
+        "repo": "ws/repo",              # workspace/repo, or PROJECT/repo on Server
+        "number": 42,
+        "title": "Add pull-request previews",
+        "state": "open",                # open, merged, declined or superseded
+        "draft": False,
+        "author": "Ada Lovelace",
+        "source_branch": "feature/x",
+        "dest_branch": "main",
+        "description": "...",           # truncated to 400 chars
+        "reviewers": 3,
+        "approvals": 2,
+        "changes_requested": 1,
+        "comments": 5,
+        "updated": "2026-12-01T10:00:00Z",  # ISO-8601, or ""
+    }
+
 **OpenGraph preview** (returned for generic web pages):
 
 .. code-block:: python
@@ -64,3 +87,13 @@ Supported Bitbucket URL Formats
     https://{host}/projects/{PROJECT}/repos/{repo}/browse/{path}#{line}
     https://{host}/projects/{PROJECT}/repos/{repo}/browse/{path}#{start}-{end}
     http://{host}/projects/{PROJECT}/repos/{repo}/browse/{path}   (plain HTTP also works)
+
+**Pull requests** (Cloud and Server / Data Center, any tab of the PR):
+
+.. code-block:: text
+
+    https://bitbucket.org/{workspace}/{repo}/pull-requests/{id}[/diff|/commits|...]
+    https://{host}/projects/{PROJECT}/repos/{repo}/pull-requests/{id}[/...]
+    https://{host}/users/{user}/repos/{repo}/pull-requests/{id}[/...]
+
+Sites that need a login get a token from :mod:`minimost.tokens`.

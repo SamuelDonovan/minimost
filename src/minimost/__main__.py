@@ -27,9 +27,15 @@ Usage::
 
     # Generate a password reset URL for a user (admin command)
     minimost reset-password <username> [--expires MINUTES] [--base-url URL]
+
+    # Store a token for a service that needs a login, used e.g. by link
+    # previews (admin command)
+    minimost tokens add jira.example.com:7990
+    minimost tokens list | remove <match> | test <url>
 """
 
 import argparse
+import getpass
 import logging
 import secrets
 import sqlite3
@@ -101,6 +107,8 @@ def main():
     if len(sys.argv) > 1 and sys.argv[1] == "reset-password":
         _cmd_reset_password(sys.argv[2:])
         return
+    if len(sys.argv) > 1 and sys.argv[1] == "tokens":
+        sys.exit(_cmd_tokens(sys.argv[2:]))
 
     parser = argparse.ArgumentParser(
         description="Run the MiniMost server",
@@ -108,8 +116,12 @@ def main():
             "Admin commands (run without starting the server):\n"
             "  minimost reset-password <username> [--expires MINUTES] [--base-url URL]\n"
             "                        Generate a one-time password reset URL for a user\n"
+            "  minimost tokens add|list|remove|test ...\n"
+            "                        Manage tokens for services that need a login\n"
+            "                        (Jira, Confluence, Jenkins, ...)\n"
             "\n"
-            "Run 'minimost reset-password --help' for details."
+            "Run 'minimost reset-password --help' or\n"
+            "'minimost tokens --help' for details."
         ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
@@ -244,6 +256,136 @@ def _cmd_reset_password(argv):
         f" (expires in {args.expires} {minutes_word}):"
     )
     print(url)
+
+
+_TOKENS_EPILOG = """\
+MiniMost sends a token with its requests to URLs on the matched host — and
+port and path, when given. Link previews use them today, so links to sites
+that need a login unfurl properly. MATCH is [scheme://]host[:port][/path], e.g.
+
+  minimost tokens add jira.example.com:7990
+  minimost tokens add https://ci.example.com/jenkins --basic
+  minimost tokens add '*.example.com' --header PRIVATE-TOKEN
+
+The token is prompted for (or read from standard input), never taken as an
+argument, so it stays out of your shell history and the process list.
+
+Kinds of token:
+  (default)       Authorization: Bearer <token>   Jira / Confluence /
+                                                  Bitbucket Data Center PATs
+  --basic         user:token as HTTP Basic auth    Jenkins, Nexus, Atlassian Cloud
+  --header NAME   the token as the value of NAME
+
+The running server picks up changes by itself. Run this as the account the
+server runs as (or as root), with the same MINIMOST_DATA_DIR.
+"""
+
+
+def _read_token(prompt):
+    """Read a token without echoing it, or from stdin when that is piped."""
+    if sys.stdin.isatty():
+        return getpass.getpass(prompt)
+    return sys.stdin.readline().strip()
+
+
+def _cmd_tokens(argv):
+    """Add, list, remove or test the tokens MiniMost sends to services that
+    need a login. See :mod:`minimost.tokens`.
+
+    :param argv: Argument list (everything after ``tokens``).
+    :returns: The process exit status.
+    """
+    from minimost import tokens
+
+    parser = argparse.ArgumentParser(
+        prog="minimost tokens",
+        description="Manage the tokens MiniMost uses for services that need a login",
+        epilog=_TOKENS_EPILOG,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    sub = parser.add_subparsers(dest="action", metavar="ACTION")
+    sub.required = True
+
+    add = sub.add_parser("add", help="add or replace the token for a site")
+    add.add_argument("match", help="[scheme://]host[:port][/path]")
+    kind = add.add_mutually_exclusive_group()
+    kind.add_argument(
+        "--basic",
+        action="store_true",
+        help="the token is user:token, sent as HTTP Basic auth",
+    )
+    kind.add_argument(
+        "--header", metavar="NAME", help="send the token as the value of header NAME"
+    )
+    sub.add_parser("list", help="show the stored tokens (masked)")
+    rm = sub.add_parser("remove", help="delete the token for a site")
+    rm.add_argument("match", help="the match, as shown by 'list'")
+    test = sub.add_parser(
+        "test", help="show which token a URL would use, and fetch its link preview"
+    )
+    test.add_argument("url")
+    args = parser.parse_args(argv)
+
+    try:
+        if args.action == "add":
+            kind_name = "header" if args.header else "basic" if args.basic else "bearer"
+            prompt = "user:token for {0}: " if args.basic else "Token for {0}: "
+            token = _read_token(prompt.format(args.match))
+            norm = tokens.add_rule(args.match, token, kind_name, args.header)
+            print("Saved {0} token for {1}.".format(kind_name, norm))
+            if not norm.startswith("https://"):
+                print(
+                    "Note: it is also sent to plain http:// URLs on that host. "
+                    "Use https://{0} to prevent that.".format(norm.split("://")[-1])
+                )
+        elif args.action == "list":
+            rules = tokens.load_rules()
+            if not rules:
+                print("No tokens.")
+            for rule in rules:
+                kind_label = rule["kind"]
+                if rule["kind"] == "header":
+                    kind_label = "header " + rule["header"]
+                print(
+                    "{0}  {1}  {2}".format(
+                        rule["match"], kind_label, tokens.mask(rule["token"])
+                    )
+                )
+        elif args.action == "remove":
+            if not tokens.remove_rule(args.match):
+                print("No token stored for {0}.".format(args.match), file=sys.stderr)
+                return 1
+            print("Removed the token for {0}.".format(args.match))
+        else:
+            _tokens_test(args.url)
+    except ValueError as exc:
+        print("Error: {0}".format(exc), file=sys.stderr)
+        return 2
+    except OSError as exc:
+        print(
+            "Error: could not access {0}: {1}".format(tokens.tokens_path(), exc),
+            file=sys.stderr,
+        )
+        return 1
+    return 0
+
+
+def _tokens_test(url):
+    from minimost import preview, tokens
+
+    rule = tokens.rule_for(url)
+    if rule:
+        print("Token: {0} ({1})".format(rule["match"], rule["kind"]))
+    else:
+        print("Token: none matches this URL")
+    result = preview.fetch_preview(url)
+    if not result:
+        print("Preview: none (fetch failed, blocked, or nothing to show)")
+        return
+    print("Preview: {0}".format(result.get("type")))
+    for key in ("title", "state", "filepath", "domain", "description"):
+        if result.get(key):
+            print("  {0}: {1}".format(key, str(result[key])[:200]))
 
 
 if __name__ == "__main__":

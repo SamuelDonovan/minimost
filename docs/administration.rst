@@ -249,6 +249,84 @@ Edit the ``"channels"`` list in ``settings.json``, removing the unwanted channel
 name, and restart the server. Existing messages for that channel remain in all
 user databases but will no longer be accessible through the UI.
 
+Tokens
+------
+
+MiniMost can hold tokens for services that need a login — Jira, Confluence,
+Jenkins, Nexus, a private Bitbucket repository — and sends the matching one
+whenever it makes a request to that service.
+
+Today that means **link previews**: they are fetched by the server, so without
+a token a link to such a site unfurls into its sign-in page. Add a token for
+the site and its links preview properly:
+
+.. code-block:: bash
+
+    minimost tokens add jira.example.com:7990
+
+The token is prompted for without echoing (or read from standard input when
+piped), never passed as an argument, so it stays out of shell history and the
+process list. The running server picks up the change by itself — no restart —
+and drops link previews it cached with the old tokens.
+
+**Which URLs get the token.** The match is ``[scheme://]host[:port][/path]``.
+A URL gets the token when its host is that host, and — when given — its port,
+path (whole segments: ``/jenkins`` does not cover ``/jenkins-old``) and scheme
+match too. ``*.example.com`` covers every subdomain. When several tokens match,
+the most specific is used.
+
+It is deliberately *not* "anywhere in the URL": anyone in the chat can post a
+link, so a substring rule would hand the token to
+``https://attacker.example/?jira.example.com:7990``. For the same reason a
+redirect only ever carries the token of the host it lands on.
+
+Without a scheme the token is also sent over plain ``http://``; write
+``https://jira.example.com`` to rule that out.
+
+**Kinds of token:**
+
+.. list-table::
+   :header-rows: 1
+
+   * - Option
+     - Sent as
+     - Typical use
+   * - *(default)*
+     - ``Authorization: Bearer <token>``
+     - Jira, Confluence and Bitbucket Data Center personal access tokens
+   * - ``--basic``
+     - HTTP Basic auth from ``user:token``
+     - Jenkins API tokens, Nexus user tokens, Atlassian Cloud
+       (``email:api_token``)
+   * - ``--header NAME``
+     - ``NAME: <token>``
+     - Services with their own header, e.g. ``PRIVATE-TOKEN`` (GitLab)
+
+**Other commands:**
+
+.. code-block:: bash
+
+    minimost tokens list                 # matches, kinds, masked tokens
+    minimost tokens remove jira.example.com:7990
+    minimost tokens test https://jira.example.com:7990/browse/ABC-1
+
+``test`` shows which token a URL would use and fetches its link preview, which
+is the quickest way to check that a token works.
+
+.. warning::
+
+   A link preview is visible to everyone who can see the message, so anything
+   the token can read, anyone in the chat can see a preview of. Use a dedicated,
+   read-only service account with access to no more than is fine to share.
+
+Tokens are stored in ``tokens.json`` in the data directory, readable by
+the server's account only. Run the command as that account, or as root, with
+the same ``MINIMOST_DATA_DIR`` as the server; run as root, it hands the file to
+the owner of the data directory.
+
+Previews are still subject to the SSRF checks (see :doc:`security`): a site
+that resolves to a private or loopback address is not fetched, token or not.
+
 Database Maintenance
 --------------------
 

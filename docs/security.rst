@@ -191,6 +191,18 @@ outgoing request:
    — the hostname is resolved and every returned IP address is verified to be
    public, preventing DNS rebinding attacks.
 
+**Service tokens**
+
+Administrators can store tokens for services that need a login
+(``minimost tokens``; see :doc:`administration`), which the link-preview
+fetcher sends with its requests. They are stored in
+``tokens.json`` (mode ``0600``) in the data directory. A token is sent
+only to URLs whose parsed host — and port, path and scheme, where the rule
+gives them — match its rule, never on a substring of the URL, so a posted link
+cannot steer a token to another host. It is attached as an *unredirected*
+header, which urllib does not copy onto redirects; each redirect hop is given
+only the token matching its own URL, if any.
+
 **Path traversal (file serving)**
 
 Uploaded images are served with :func:`flask.send_from_directory` using

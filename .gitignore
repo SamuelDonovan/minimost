@@ -241,6 +241,7 @@ sonar-issues.json
 
 # Secrets
 secret.key
+/tokens.json
 cert.pem
 key.pem
 ca.pem

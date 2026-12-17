@@ -48,6 +48,14 @@ def isolated_dbs(tmp_path, monkeypatch):
     monkeypatch.setattr(audit_mod, "AUDIT_LOG", str(tmp_path / "audit.log"))
 
     preview_mod._CACHE.clear()
+    # Never read (or write) the real tokens.json in the data root.
+    import minimost.tokens as tokens_mod
+
+    monkeypatch.setattr(
+        tokens_mod,
+        "tokens_path",
+        lambda: tmp_path / tokens_mod.TOKEN_FILE_NAME,
+    )
     # Clear in-process rate-limit / stream-cap state so one test's requests never
     # count against another's.
     ratelimit_mod.reset_all()

@@ -38,8 +38,15 @@ Preview strategies, tried in order:
 **Caching:**
 
 Results are cached in an in-process FIFO dictionary (:data:`_CACHE`) with a
-maximum of 200 entries.  This is intentionally simple — cache entries are
-never invalidated, and the cache is lost on server restart.
+maximum of 200 entries.  This is intentionally simple — entries are never
+invalidated individually; the whole cache is dropped when the tokens
+change, and it is lost on server restart.
+
+**Authenticated previews:**
+
+Sites that need a login can be given a token with ``minimost tokens add``
+(see :mod:`minimost.tokens`); :func:`_fetch` sends it to matching
+URLs only.
 
 Module-level attributes
 -----------------------
@@ -74,8 +81,12 @@ import urllib.parse
 import urllib.request
 from html.parser import HTMLParser
 
+from . import tokens
+
 _CACHE = {}
 _CACHE_MAX = 200
+# tokens.generation() when _CACHE was last cleared for a token change.
+_CACHE_TOKEN_GENERATION = None
 _TIMEOUT = 5
 _HEADERS = {
     "User-Agent": "Mozilla/5.0 (compatible; MiniMost/1.0)",
@@ -424,7 +435,26 @@ class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
             raise urllib.error.HTTPError(
                 newurl, code, "unsafe redirect target", headers, fp
             )
-        return super().redirect_request(req, fp, code, msg, headers, newurl)
+        new_req = super().redirect_request(req, fp, code, msg, headers, newurl)
+        # The previous hop's token was an unredirected header, so it is not
+        # carried over; give this hop the token for *its* URL, if any. A
+        # redirect to another host — an SSO page, say — gets none.
+        if new_req is not None:
+            _add_token_header(new_req, newurl)
+        return new_req
+
+
+def _add_token_header(req, url):
+    """Attach the configured token for *url* (see
+    :mod:`minimost.tokens`) to *req*, if one matches.
+
+    Added as an *unredirected* header, which urllib never copies onto a
+    redirected request — so a token can only reach the server it was issued
+    for, whatever that server redirects to.
+    """
+    header = tokens.auth_header_for(url)
+    if header:
+        req.add_unredirected_header(*header)
 
 
 # Opener that enforces the redirect allowlist above. Used instead of the bare
@@ -479,6 +509,7 @@ def _fetch(url, max_bytes=65536):
     )
 
     req = urllib.request.Request(safe_url, headers=_HEADERS)
+    _add_token_header(req, safe_url)
     # _OPENER re-checks every redirect hop (see _SafeRedirectHandler) so a
     # public URL can't bounce the request to an internal address.
     with _OPENER.open(req, timeout=_TIMEOUT) as resp:  # nosec B310
@@ -1016,6 +1047,14 @@ def fetch_preview(url):
         ``{}`` if no preview could be generated.
     :rtype: dict
     """
+    # Previews fetched before a token was added (or changed) are typically
+    # "please log in" cards; start over whenever the tokens change.
+    global _CACHE_TOKEN_GENERATION
+    generation = tokens.generation()
+    if generation != _CACHE_TOKEN_GENERATION:
+        _CACHE.clear()
+        _CACHE_TOKEN_GENERATION = generation
+
     if url in _CACHE:
         return _CACHE[url]
 

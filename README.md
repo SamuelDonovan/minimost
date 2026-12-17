@@ -396,6 +396,17 @@ minimost reset-password <username>
 
 This prints a URL valid for 60 minutes (configurable with `--expires`) and sends the user an in-app notification via a system DM. Share the URL with the user through another channel (email, phone, etc.). When they open it, they can set a new password. The link expires after use or when the timer runs out — whichever comes first. Run `minimost reset-password --help` for all options.
 
+**Why does a Jira / Confluence / Jenkins link preview just say "Log in"?**
+
+The server fetches previews without logging in. Give it a token for that site and it sends it with its requests there:
+
+```bash
+minimost tokens add jira.example.com:7990            # Bearer token (Jira, Confluence, Bitbucket DC)
+minimost tokens add https://ci.example.com --basic   # user:token (Jenkins, Nexus)
+```
+
+The token is prompted for, and is only sent to URLs on that host (and port). Everyone who can see a message sees its preview, so use a read-only service account. See `minimost tokens --help` and the administration docs.
+
 **Does it have feature X from Slack/Discord/Mattermost?**
 
 Probably not. Those products have hundreds of engineers and years of development. MiniMost is intentionally minimal — the goal is something that runs anywhere with zero infrastructure overhead.
