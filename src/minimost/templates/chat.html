@@ -856,6 +856,8 @@
         <ul>
             <li>Paste, drag, or use the paperclip to attach any file type</li>
             <li>Images display inline; other files appear as a download link</li>
+            <li>Click an image to view it full screen; <kbd>←</kbd> <kbd>→</kbd> step through the conversation's images, click the picture for actual size, <kbd>Esc</kbd> closes. <kbd>Ctrl</kbd>-click still opens it in a new tab</li>
+            <li>Rest the mouse on an image for a couple of seconds to see a larger preview</li>
             <li>Maximum attachment size: {{ max_upload_mb }} MB per file</li>
             <li>Attachments are periodically deleted to save space; a <em>File deleted</em> label appears in their place</li>
             <li>Pinch or <kbd>Ctrl + Scroll</kbd> to adjust font size</li>
@@ -3470,6 +3472,7 @@ async function revealMessage(msgChannel, msgId, ts) {
 
 </script>
 <script src="{{ url_for('static', filename='chat-modals.js') }}"></script>
+<script src="{{ url_for('static', filename='chat-image-viewer.js') }}"></script>
 <script src="{{ url_for('static', filename='chat-sidebar.js') }}"></script>
 <script src="{{ url_for('static', filename='chat-dm.js') }}"></script>
 <script src="{{ url_for('static', filename='chat-settings.js') }}"></script>
