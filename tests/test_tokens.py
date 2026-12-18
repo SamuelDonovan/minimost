@@ -3,6 +3,7 @@
 import base64
 import io
 import json
+import os
 import stat
 import urllib.request
 from unittest.mock import MagicMock, patch
@@ -127,6 +128,9 @@ def test_add_list_remove_round_trip():
     assert tokens.load_rules() == []
 
 
+@pytest.mark.skipif(
+    os.name == "nt", reason="Windows has no POSIX permission bits to check"
+)
 def test_token_file_is_private():
     tokens.add_rule("jira", "tok")
     mode = stat.S_IMODE(tokens.tokens_path().stat().st_mode)
