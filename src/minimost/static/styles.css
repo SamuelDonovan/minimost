@@ -3087,7 +3087,8 @@ a {
   cursor: not-allowed;
 }
 .notif-perm-hint,
-.notif-setting-hint {
+.notif-setting-hint,
+.settings-hint {
   font-size: 11px;
   color: #888;
   margin-top: 5px;

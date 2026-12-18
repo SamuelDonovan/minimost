@@ -334,7 +334,9 @@ is a single, machine-parseable line carrying the five fields an auditor needs �
 The following security-relevant events are recorded:
 
 - authentication: successful login, failed login (including attempts against a
-  non-existent account and against a locked account), and logout;
+  non-existent account and against a locked account), logout, signing out
+  everywhere (``logout_everywhere``), and a request from a session that was
+  revoked by it (``session_revoked``);
 - account lifecycle: account creation, account removal (soft/hard), and an
   account being locked after consecutive failed logins;
 - credential changes: password change and password reset (success and failure);
@@ -402,6 +404,27 @@ identifier while keeping the user logged in. Logout clears the session
 entirely. (Flask's signed-cookie sessions are themselves resistant to classic
 fixation — an attacker cannot forge a valid cookie without the secret key — so
 this is defence in depth.)
+
+Signing out everywhere
+----------------------
+
+The account modal's **Sign out everywhere** button ends every session the user
+holds, in every browser and on every device, including the current one — for
+example after using a shared computer or losing a phone.
+
+Because sessions are signed cookies, the server cannot delete one it has
+already issued. Instead each account has a *session epoch* (``session_epoch``
+in the ``users`` table of ``auth.db``), and every session records the epoch it
+was issued under. ``POST /logout-everywhere`` increments the epoch; a
+``before_request`` hook then rejects any session carrying an older one, clearing
+it and redirecting to ``/login`` exactly like an idle timeout. A tab's open
+``/events`` stream re-checks the epoch whenever shared state changes, so other
+tabs go to the login page within moments rather than at their next request.
+
+The route is a ``POST`` that requires the CSRF token, so another site cannot sign
+a user out of everything with a link or an image. Sessions issued before this
+feature existed carry no epoch and count as epoch ``0``, so upgrading logs
+nobody out.
 
 Security response headers
 -------------------------

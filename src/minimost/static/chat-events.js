@@ -114,6 +114,13 @@ function connectEvents() {
   _bindEvent(es, "preferences", applyPreferences);
   _bindEvent(es, "incoming_calls", applyIncomingCalls);
 
+  // This session was revoked by "Sign out everywhere" (here or on another
+  // device). Stop reconnecting and show the login page with that notice.
+  _bindEvent(es, "session_ended", () => {
+    closeEvents();
+    globalThis.location.href = "/login?logged_out=everywhere";
+  });
+
   es.onopen = _markConnected;
 
   es.onerror = () => {

@@ -42,6 +42,19 @@ Authentication
 
    :status 302: Redirect to ``/login``.
 
+.. http:post:: /logout-everywhere
+
+   Sign the current user out of every session, on every device and in every
+   browser, including this one. Bumps the account's session epoch so every
+   session issued earlier is rejected on its next request, sets presence to
+   offline, and clears the current session.
+
+   **Requires authentication.**
+
+   :form csrf_token: The session's CSRF token.
+   :status 302: Redirect to ``/login?logged_out=everywhere``.
+   :status 403: Missing or invalid CSRF token.
+
 .. http:get:: /signup
 
    Render the registration page.
@@ -96,7 +109,9 @@ Event Stream
    endpoint returns: ``messages``, ``typing``, ``read_receipts``, ``pins``,
    ``online_users``, ``dms``, ``channel_unreads``, ``private_channels``,
    ``mentions``, ``bookmarks``, ``unread_count``, ``incoming_calls``, and
-   ``screenshares``.
+   ``screenshares``. A ``session_ended`` event (empty JSON object) is sent, and
+   the stream closed, once the session is revoked by
+   :http:post:`/logout-everywhere`; the page then goes to the login page.
 
 Channels
 --------

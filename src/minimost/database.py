@@ -93,7 +93,8 @@ def init_auth_db():
             password_hash TEXT NOT NULL,
             failed_attempts INTEGER NOT NULL DEFAULT 0,
             lockout_until REAL,
-            password_set_ts REAL
+            password_set_ts REAL,
+            session_epoch INTEGER NOT NULL DEFAULT 0
         )
     """)
     db.execute("""
@@ -158,6 +159,17 @@ def init_auth_db():
         pass
     try:
         db.execute("ALTER TABLE users ADD COLUMN lockout_until REAL")
+    except sqlite3.OperationalError:
+        pass
+    # Session-epoch column — added by migration for databases created before
+    # "sign out everywhere" existed. Every session records the epoch it was
+    # issued under; bumping it revokes them all (see auth.logout_everywhere).
+    # Existing sessions carry no epoch and count as 0, matching the default, so
+    # the upgrade logs nobody out.
+    try:
+        db.execute(
+            "ALTER TABLE users ADD COLUMN session_epoch INTEGER NOT NULL DEFAULT 0"
+        )
     except sqlite3.OperationalError:
         pass
     # Password-age column — added by migration for databases created before the

@@ -14,6 +14,9 @@ This module handles everything related to user identity:
 
 * **Logout** (``/logout``) — marks the user as offline and clears the session.
 
+* **Sign out everywhere** (``/logout-everywhere``) — revokes every session the
+  user holds, on any device or browser, including the current one.
+
 * **:func:`login_required`** — a decorator applied to every route that requires
   an authenticated session.
 
@@ -239,15 +242,55 @@ def _start_authenticated_session(username: str) -> None:
     session identifier (``_sid``) is minted. Regenerating the identifier on
     authentication is the session-fixation defence required by ASD STIG
     APSC-DV-002250. The inactivity clock is also seeded here (see
-    :func:`minimost._enforce_idle_timeout`).
+    :func:`minimost._enforce_idle_timeout`), and the account's current session
+    epoch recorded (see :func:`session_epoch`).
 
     :param username: The canonical username that just authenticated.
     """
     session.clear()
     session["user"] = username
     session["_sid"] = secrets.token_hex(32)
+    session["_epoch"] = session_epoch(username)
     session.permanent = True
     session["_last_active"] = time.time()
+
+
+def session_epoch(username: str) -> int:
+    """Return *username*'s current session epoch.
+
+    Sessions are signed cookies, so the server cannot delete one it has issued.
+    Instead every session records the epoch it was issued under
+    (``session["_epoch"]``) and :func:`session_is_current` rejects any whose
+    epoch is no longer the account's; :func:`logout_everywhere` bumps the epoch
+    to revoke them all at once.
+
+    An unknown user reads as ``0``, the same as a session issued before epochs
+    existed, so neither is revoked by this check alone.
+
+    :param username: The canonical username.
+    :returns: The epoch, ``0`` if the account has never signed out everywhere.
+    :rtype: int
+    """
+    # Runs on every authenticated request, so it skips the WAL pragma the other
+    # helpers send: journal mode is persistent, set once by init_auth_db.
+    db = sqlite3.connect(AUTH_DB)
+    try:
+        row = db.execute(
+            "SELECT session_epoch FROM users WHERE username = ?", (username,)
+        ).fetchone()
+    finally:
+        db.close()
+    return row[0] if row else 0
+
+
+def session_is_current(username: str, epoch) -> bool:
+    """Whether a session for *username* issued under *epoch* is still valid.
+
+    :param username: The session's user.
+    :param epoch: The session's ``_epoch`` value (``None`` counts as ``0``).
+    :rtype: bool
+    """
+    return (epoch or 0) == session_epoch(username)
 
 
 def _rotate_session_id() -> None:
@@ -318,6 +361,8 @@ def login():
     When the request carries ``?logged_out=1`` (set by the :func:`logout`
     redirect) the template shows an explicit confirmation that the session was
     terminated — the logoff message required by ASD STIG APSC-DV-000100.
+    ``?logged_out=everywhere`` (from :func:`logout_everywhere`) says that every
+    session was.
 
     :returns: A rendered ``login.html`` template.
     :rtype: flask.Response
@@ -555,6 +600,45 @@ def logout():
     session.clear()
     audit.logout(user)
     return redirect("/login?logged_out=1")
+
+
+@auth_bp.route("/logout-everywhere", methods=["POST"])
+@login_required
+def logout_everywhere():
+    """Sign the current user out of every session, on every device.
+
+    Bumps the account's session epoch, which invalidates every session issued
+    before now — the next request any of them makes is sent to ``/login`` (see
+    :func:`minimost._enforce_session_epoch`), and any open live-update stream
+    ends itself (see :mod:`minimost.events`). The current session is cleared
+    too, and the user is marked offline.
+
+    A POST (with the CSRF token the auth blueprint requires) rather than a GET
+    like :func:`logout`, so another site cannot sign a user out of everything
+    with a link or an image.
+
+    Route: ``POST /logout-everywhere``
+
+    :returns: A redirect response to ``/login?logged_out=everywhere``.
+    :rtype: flask.Response
+    """
+    user = session["user"]
+    db = sqlite3.connect(AUTH_DB)
+    db.execute(_WAL)
+    db.execute(
+        "UPDATE users SET session_epoch = session_epoch + 1 WHERE username = ?",
+        (user,),
+    )
+    db.commit()
+    db.close()
+    presence.update_presence(user, "offline")
+    presence.set_override(user, None)
+    session.clear()
+    audit.logout_everywhere(user)
+    # Wake held-open event streams so the user's other tabs notice now rather
+    # than at their next request.
+    presence.bump_event_signal()
+    return redirect("/login?logged_out=everywhere")
 
 
 def _validate_password(password: str):

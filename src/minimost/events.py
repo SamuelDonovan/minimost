@@ -285,12 +285,16 @@ def _emit_collector_updates(collectors, now, wrote, next_due, last_sent, *args):
                 yield _sse(name, text)
 
 
-def _event_stream(user, channel, channel_ok, after, cap_streams):
+def _event_stream(user, epoch, channel, channel_ok, after, cap_streams):
     """Generate the SSE frames for one held-open :func:`events` connection.
 
     Kept at module scope (rather than nested in the view) so its tick loop does
     not inherit the view's nesting depth. Releases the per-user stream slot in
     its ``finally`` when the stream ends.
+
+    *epoch* is the session epoch of the request that opened the stream. Once
+    the user signs out everywhere it is stale: the stream sends a
+    ``session_ended`` event, so the tab can go to the login page, and ends.
     """
     # Tell the browser how long to wait before reconnecting after a drop.
     yield "retry: 3000\n\n"
@@ -317,6 +321,12 @@ def _event_stream(user, channel, channel_ok, after, cap_streams):
             gen = presence.read_event_signal(signal_conn)
             wrote = last_gen is None or gen != last_gen
             last_gen = gen
+
+            # Signing out everywhere bumps the counter, so re-checking only on
+            # a move catches it at once without a query on every tick.
+            if wrote and not auth.session_is_current(user, epoch):
+                yield _sse("session_ended", "{}")
+                return
 
             # Channel-scoped state: messages (cursor-based) plus typing,
             # receipts and screen shares.
@@ -362,7 +372,8 @@ def events():
     Emits named SSE events — ``messages``, ``typing``, ``read_receipts``,
     ``online_users``, ``dms``, ``channel_unreads``, ``private_channels``,
     ``mentions``, ``unread_count``, ``incoming_calls`` and ``screenshares`` —
-    each carrying the same JSON the matching REST endpoint returns.
+    each carrying the same JSON the matching REST endpoint returns — plus
+    ``session_ended`` when the session is revoked by signing out everywhere.
 
     :returns: A ``text/event-stream`` streaming response.
     :rtype: flask.Response
@@ -400,7 +411,9 @@ def events():
     }
     return Response(
         stream_with_context(
-            _event_stream(user, channel, channel_ok, after, cap_streams)
+            _event_stream(
+                user, session.get("_epoch"), channel, channel_ok, after, cap_streams
+            )
         ),
         mimetype="text/event-stream",
         headers=headers,

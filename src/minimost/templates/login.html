@@ -16,6 +16,11 @@
 
         {% if error %}
         <div class="auth-error">{{ error }}</div>
+        {% elif logged_out == "everywhere" %}
+        <output class="auth-notice">
+            You have been signed out everywhere. Every session on every device was
+            securely terminated.
+        </output>
         {% elif logged_out %}
         <output class="auth-notice">
             You have been logged out. Your session was securely terminated.

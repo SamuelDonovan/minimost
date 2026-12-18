@@ -417,6 +417,16 @@ def logout(user):
     log_event("logout", "success", user=user)
 
 
+def logout_everywhere(user):
+    """Record a user signing out of every session at once."""
+    log_event("logout_everywhere", "success", user=user)
+
+
+def session_revoked(user):
+    """Record a request from a session revoked by signing out everywhere."""
+    log_event("session_revoked", "success", user=user)
+
+
 def account_lockout(user):
     """Record an account being locked after repeated failed logins."""
     log_event(

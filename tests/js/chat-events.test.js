@@ -104,6 +104,21 @@ describe("connectEvents()", () => {
     expect(applyOnlineUsers).toHaveBeenCalledWith({ alice: "active" });
   });
 
+  test("a session_ended event stops the stream and goes to the login page", () => {
+    const realLocation = globalThis.location;
+    delete globalThis.location;
+    globalThis.location = { href: "" };
+    try {
+      connectEvents();
+      const es = lastStream();
+      es.emit("session_ended", "{}");
+      expect(es.closed).toBe(true);
+      expect(globalThis.location.href).toBe("/login?logged_out=everywhere");
+    } finally {
+      globalThis.location = realLocation;
+    }
+  });
+
   test("swallows a malformed frame instead of throwing", () => {
     connectEvents();
     expect(() => lastStream().emit("dms", "not-json")).not.toThrow();

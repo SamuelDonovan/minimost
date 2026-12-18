@@ -359,6 +359,15 @@
                 <button type="button" class="icon-btn" id="change-password-btn" onclick="showChangePassword()">Change Password</button>
             </div>
 
+            <p class="settings-section-title">Sessions</p>
+            <!-- A real form POST, not fetch: the response clears this browser's
+                 session and lands on the login page, like the Sign out link. -->
+            <form class="settings-row" method="post" action="/logout-everywhere">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="icon-btn" id="logout-everywhere-btn">Sign out everywhere</button>
+                <div class="settings-hint">Ends your session in every browser and on every device, including this one.</div>
+            </form>
+
             <div class="settings-danger-zone">
                 <p class="settings-section-title settings-danger-title">Danger Zone</p>
                 <div class="settings-danger-btns">

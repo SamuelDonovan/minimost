@@ -404,6 +404,23 @@ def _enforce_idle_timeout():
         session["_last_active"] = now
 
 
+def _enforce_session_epoch():
+    """Reject a session revoked by "sign out everywhere".
+
+    Runs before every request. A logged-in session whose ``_epoch`` no longer
+    matches the account's (see :func:`minimost.auth.session_epoch`) was issued
+    before the user signed out everywhere: it is cleared, the revocation is
+    audited, and the caller is sent to ``/login`` — the same response as an
+    idle timeout.
+    """
+    user = session.get("user")
+    if not user or auth_mod.session_is_current(user, session.get("_epoch")):
+        return None
+    session.clear()
+    audit.session_revoked(user)
+    return redirect("/login")
+
+
 def _enforce_csrf():
     # Only validate on state-changing methods and only when CSRF is enabled.
     if not current_app.config.get("CSRF_ENABLED", True):
@@ -705,6 +722,7 @@ def create_app():
     _register_template_globals(app, _upload_mb, _avatar_mb, _stun)
 
     app.before_request(_enforce_idle_timeout)
+    app.before_request(_enforce_session_epoch)
     app.before_request(_enforce_csrf)
     app.after_request(_audit_access_denied)
     app.after_request(_security_headers)
