@@ -104,19 +104,64 @@ describe("connectEvents()", () => {
     expect(applyOnlineUsers).toHaveBeenCalledWith({ alice: "active" });
   });
 
-  test("a session_ended event stops the stream and goes to the login page", () => {
-    const realLocation = globalThis.location;
-    delete globalThis.location;
-    globalThis.location = { href: "" };
-    try {
+  describe("session_ended", () => {
+    let realLocation;
+
+    beforeEach(() => {
+      jest.useFakeTimers();
+      realLocation = globalThis.location;
+      delete globalThis.location;
+      globalThis.location = { href: "" };
+      // The shared fetch mock from setup.js keeps calls from earlier tests.
+      global.fetch.mockClear();
+    });
+
+    afterEach(() => {
+      jest.useRealTimers();
+      globalThis.location = realLocation;
+    });
+
+    // Emit session_ended and let the recheck delay and the probe run out.
+    async function endSession() {
       connectEvents();
       const es = lastStream();
       es.emit("session_ended", "{}");
       expect(es.closed).toBe(true);
-      expect(globalThis.location.href).toBe("/login?logged_out=everywhere");
-    } finally {
-      globalThis.location = realLocation;
+      await jest.advanceTimersByTimeAsync(1000);
+      return es;
     }
+
+    test("goes to the login page when this browser is signed out too", async () => {
+      global.fetch.mockResolvedValue({ ok: true, redirected: true });
+      const count = FakeEventSource.instances.length;
+      await endSession();
+      expect(global.fetch).toHaveBeenCalledWith("/unread_count");
+      expect(globalThis.location.href).toBe("/login?logged_out=revoked");
+      expect(FakeEventSource.instances).toHaveLength(count + 1);
+    });
+
+    test("reconnects when this browser is still signed in", async () => {
+      // A password change in another tab here re-issued the cookie.
+      global.fetch.mockResolvedValue({ ok: true, redirected: false });
+      const es = await endSession();
+      expect(globalThis.location.href).toBe("");
+      expect(lastStream()).not.toBe(es);
+      expect(lastStream().closed).toBe(false);
+    });
+
+    test("waits before checking, so a re-issued cookie can land", () => {
+      global.fetch.mockResolvedValue({ ok: true, redirected: false });
+      connectEvents();
+      lastStream().emit("session_ended", "{}");
+      expect(global.fetch).not.toHaveBeenCalled();
+    });
+
+    test("reconnects rather than leaving when the server is unreachable", async () => {
+      global.fetch.mockRejectedValue(new Error("offline"));
+      const es = await endSession();
+      expect(globalThis.location.href).toBe("");
+      expect(lastStream()).not.toBe(es);
+    });
   });
 
   test("swallows a malformed frame instead of throwing", () => {

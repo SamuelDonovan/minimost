@@ -77,6 +77,40 @@ function _bindEvent(es, name, handler) {
   });
 }
 
+// How long to wait before checking whether this browser is still signed in,
+// so the response to a password change made in another tab here has time to
+// land and re-issue the cookie first (see _onSessionEnded).
+const _SESSION_RECHECK_DELAY_MS = 1000;
+
+// The stream ended because the session it was opened with was revoked: the
+// user signed out everywhere, or their password was changed or reset.
+//
+// That is not always the end for this tab. A password change in another tab of
+// this same browser keeps that browser signed in — its response re-issues the
+// shared cookie — while still revoking the session this stream was opened
+// under. So check the current cookie against a passive endpoint (one that does
+// not count as activity for the idle timeout): still signed in means reconnect;
+// sent to the login page means the session really is over.
+async function _onSessionEnded() {
+  closeEvents();
+  await new Promise((resolve) =>
+    setTimeout(resolve, _SESSION_RECHECK_DELAY_MS),
+  );
+  let resp;
+  try {
+    resp = await fetch("/unread_count");
+  } catch {
+    // Unreachable server: reconnecting retries, and shows the offline banner.
+    connectEvents();
+    return;
+  }
+  if (resp.ok && !resp.redirected) {
+    connectEvents();
+    return;
+  }
+  globalThis.location.href = "/login?logged_out=revoked";
+}
+
 function connectEvents() {
   // Ancient browsers without EventSource keep working via the one-shot loads in
   // switchChannel/loadSidebar; they just won't receive live push updates.
@@ -114,12 +148,7 @@ function connectEvents() {
   _bindEvent(es, "preferences", applyPreferences);
   _bindEvent(es, "incoming_calls", applyIncomingCalls);
 
-  // This session was revoked by "Sign out everywhere" (here or on another
-  // device). Stop reconnecting and show the login page with that notice.
-  _bindEvent(es, "session_ended", () => {
-    closeEvents();
-    globalThis.location.href = "/login?logged_out=everywhere";
-  });
+  _bindEvent(es, "session_ended", _onSessionEnded);
 
   es.onopen = _markConnected;
 

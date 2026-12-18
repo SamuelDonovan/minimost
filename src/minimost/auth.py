@@ -293,6 +293,31 @@ def session_is_current(username: str, epoch) -> bool:
     return (epoch or 0) == session_epoch(username)
 
 
+def _bump_session_epoch(db, username: str) -> int:
+    """Revoke every session *username* holds, in *db*'s open transaction.
+
+    Increments the account's session epoch, so every session issued under the
+    old one is rejected on its next request (see :func:`session_is_current`).
+    The caller commits — in the same transaction as the change that warrants
+    it, so a password is never changed without the old sessions ending — and
+    then calls :func:`minimost.presence.bump_event_signal` so open event
+    streams notice at once.
+
+    :param db: An open ``auth.db`` connection.
+    :param username: The canonical username.
+    :returns: The new epoch.
+    :rtype: int
+    """
+    db.execute(
+        "UPDATE users SET session_epoch = session_epoch + 1 WHERE username = ?",
+        (username,),
+    )
+    row = db.execute(
+        "SELECT session_epoch FROM users WHERE username = ?", (username,)
+    ).fetchone()
+    return row[0] if row else 0
+
+
 def _rotate_session_id() -> None:
     """Regenerate the current session's identifier (ASD STIG APSC-DV-002250).
 
@@ -362,7 +387,9 @@ def login():
     redirect) the template shows an explicit confirmation that the session was
     terminated — the logoff message required by ASD STIG APSC-DV-000100.
     ``?logged_out=everywhere`` (from :func:`logout_everywhere`) says that every
-    session was.
+    session was; ``?logged_out=revoked`` (sent by a tab whose session was
+    revoked elsewhere) says it ended by a password change or signing out
+    everywhere.
 
     :returns: A rendered ``login.html`` template.
     :rtype: flask.Response
@@ -625,10 +652,7 @@ def logout_everywhere():
     user = session["user"]
     db = sqlite3.connect(AUTH_DB)
     db.execute(_WAL)
-    db.execute(
-        "UPDATE users SET session_epoch = session_epoch + 1 WHERE username = ?",
-        (user,),
-    )
+    _bump_session_epoch(db, user)
     db.commit()
     db.close()
     presence.update_presence(user, "offline")
@@ -1018,6 +1042,9 @@ def change_password_post():
     hash before the new password is applied; the new password is held to the
     same strength rules as signup and reset (see :func:`_validate_password`).
 
+    On success every *other* session the user holds is signed out (see
+    :func:`_bump_session_epoch`); this one stays signed in.
+
     Unlike the HTML form routes, this endpoint is called via ``fetch`` from the
     chat UI and responds with JSON so the modal can show inline feedback without
     a page reload.  CSRF is still enforced (auth blueprint) so the request must
@@ -1074,10 +1101,14 @@ def change_password_post():
         (new_hash, now, username),
     )
     _record_password(db, username, new_hash, now, policy["history_count"])
+    # Whoever knew the old password may still hold a session: end every other
+    # one, and move this session onto the new epoch so the user stays in.
+    session["_epoch"] = _bump_session_epoch(db, username)
     db.commit()
     db.close()
     # Regenerate the session identifier after a credential change.
     _rotate_session_id()
+    presence.bump_event_signal()
     audit.password_changed(username)
     return {"ok": True}
 
@@ -1112,7 +1143,8 @@ def reset_password_post(token):
     """Process a password reset form submission.
 
     Validates the token is still active, applies password rules, updates the
-    stored hash in ``auth.db``, and marks the token as used.
+    stored hash in ``auth.db``, marks the token as used, and signs out every
+    session the account holds (see :func:`_bump_session_epoch`).
 
     Route: ``POST /reset-password/<token>``
 
@@ -1166,8 +1198,12 @@ def reset_password_post(token):
     )
     _record_password(db, username, new_hash, now, policy["history_count"])
     db.execute("UPDATE password_reset_tokens SET used = 1 WHERE token = ?", (token,))
+    # A reset is a recovery: the account may be in someone else's hands, so end
+    # every session it holds. The user logs in afresh with the new password.
+    _bump_session_epoch(db, username)
     db.commit()
     db.close()
+    presence.bump_event_signal()
     audit.password_reset(username)
     return render_template(
         _RESET_PW_TEMPLATE, token=None, error=None, success=True, username=username

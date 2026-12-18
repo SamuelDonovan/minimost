@@ -111,7 +111,8 @@ Event Stream
    ``mentions``, ``bookmarks``, ``unread_count``, ``incoming_calls``, and
    ``screenshares``. A ``session_ended`` event (empty JSON object) is sent, and
    the stream closed, once the session is revoked by
-   :http:post:`/logout-everywhere`; the page then goes to the login page.
+   :http:post:`/logout-everywhere` or a password change or reset; the page then
+   goes to the login page, unless its browser is still signed in.
 
 Channels
 --------

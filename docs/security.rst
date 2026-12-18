@@ -400,7 +400,8 @@ authentication state changes. On login and signup the existing session is
 cleared before the authenticated session is established, so a session an
 attacker may have fixed in the victim's browser is discarded rather than
 inherited, and a fresh identifier is minted; a password change rotates the
-identifier while keeping the user logged in. Logout clears the session
+identifier while keeping the user logged in (and signs out every other session
+— see *Signing out everywhere*). Logout clears the session
 entirely. (Flask's signed-cookie sessions are themselves resistant to classic
 fixation — an attacker cannot forge a valid cookie without the secret key — so
 this is defence in depth.)
@@ -420,6 +421,23 @@ was issued under. ``POST /logout-everywhere`` increments the epoch; a
 it and redirecting to ``/login`` exactly like an idle timeout. A tab's open
 ``/events`` stream re-checks the epoch whenever shared state changes, so other
 tabs go to the login page within moments rather than at their next request.
+
+The same mechanism signs out other sessions when the password changes, since
+whoever knew the old password may still hold one:
+
+- **Changing the password** (account modal) signs out every *other* session;
+  the session that made the change moves onto the new epoch and stays signed
+  in.
+- **Resetting the password** (``/reset-password/<token>``) signs out *every*
+  session, as a reset is a recovery and the account may be in someone else's
+  hands.
+
+Either way the epoch is bumped in the same transaction as the new password, so
+the password never changes without the old sessions ending.
+
+A tab told its session was revoked first checks whether its browser is still
+signed in, as it is in another tab of the browser where the password was just
+changed, and reconnects if so; otherwise it goes to the login page.
 
 The route is a ``POST`` that requires the CSRF token, so another site cannot sign
 a user out of everything with a link or an image. Sessions issued before this

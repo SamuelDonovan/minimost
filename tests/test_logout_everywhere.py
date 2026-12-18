@@ -1,7 +1,10 @@
-"""Tests for "sign out everywhere": revoking every session an account holds."""
+"""Tests for revoking sessions: "sign out everywhere", and the sign-out of other
+sessions on a password change or reset."""
 
 import os
+import secrets
 import sqlite3
+import time
 
 import minimost.auth as auth_mod
 
@@ -138,3 +141,109 @@ def test_open_event_stream_ends_when_revoked(alice):
 def test_account_modal_offers_sign_out_everywhere(alice):
     body = alice.get("/").get_data(as_text=True)
     assert 'action="/logout-everywhere"' in body
+
+
+# ── Password change and reset ─────────────────────────────────────────────────
+
+
+def _backdate_password(username):
+    # Clear the minimum-age control so the change is allowed straight away.
+    db = sqlite3.connect(auth_mod.AUTH_DB)
+    db.execute(
+        "UPDATE users SET password_set_ts = ? WHERE username = ?",
+        (time.time() - 2 * 86400, username),
+    )
+    db.commit()
+    db.close()
+
+
+def _change_password(client):
+    return client.post(
+        "/change-password",
+        data={
+            "current_password": _PASSWORD,
+            "new_password": "Password2!longer",
+            "confirm_password": "Password2!longer",
+        },
+    )
+
+
+def test_password_change_signs_out_other_sessions_only(app):
+    laptop, phone = app.test_client(), app.test_client()
+    _signup(laptop, "gina")
+    _login(phone, "gina")
+    _backdate_password("gina")
+
+    assert _change_password(laptop).status_code == 200
+    # The session that changed the password stays in...
+    assert laptop.get("/channels").status_code == 200
+    with laptop.session_transaction() as s:
+        assert s["_epoch"] == _epoch("gina") == 1
+    # ...every other one is out.
+    resp = phone.get("/channels")
+    assert resp.status_code == 302
+    assert resp.headers["Location"].endswith("/login")
+
+
+def test_failed_password_change_signs_out_nobody(app):
+    laptop, phone = app.test_client(), app.test_client()
+    _signup(laptop, "hank")
+    _login(phone, "hank")
+    _backdate_password("hank")
+    resp = laptop.post(
+        "/change-password",
+        data={
+            "current_password": "wrong",
+            "new_password": "Password2!longer",
+            "confirm_password": "Password2!longer",
+        },
+    )
+    assert resp.status_code == 400
+    assert _epoch("hank") == 0
+    assert phone.get("/channels").status_code == 200
+
+
+def _insert_reset_token(username):
+    token = secrets.token_urlsafe(32)
+    db = sqlite3.connect(auth_mod.AUTH_DB)
+    db.execute(
+        "INSERT INTO password_reset_tokens (token, username, expires_ts, used)"
+        " VALUES (?, ?, ?, 0)",
+        (token, username, time.time() + 3600),
+    )
+    db.commit()
+    db.close()
+    return token
+
+
+def test_password_reset_signs_out_every_session(app):
+    laptop, phone = app.test_client(), app.test_client()
+    _signup(laptop, "ivy")
+    _login(phone, "ivy")
+    token = _insert_reset_token("ivy")
+
+    resp = app.test_client().post(
+        "/reset-password/" + token,
+        data={"password": "Password2!longer", "confirm_password": "Password2!longer"},
+    )
+    assert resp.status_code == 200
+    assert _epoch("ivy") == 1
+    for client in (laptop, phone):
+        assert client.get("/channels").status_code == 302
+
+
+def test_failed_password_reset_signs_out_nobody(app):
+    laptop = app.test_client()
+    _signup(laptop, "jack")
+    token = _insert_reset_token("jack")
+    app.test_client().post(
+        "/reset-password/" + token,
+        data={"password": "Password2!longer", "confirm_password": "mismatch"},
+    )
+    assert _epoch("jack") == 0
+    assert laptop.get("/channels").status_code == 200
+
+
+def test_login_page_explains_a_revoked_session(client):
+    body = client.get("/login?logged_out=revoked").get_data(as_text=True)
+    assert "your password was changed" in body
