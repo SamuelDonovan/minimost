@@ -958,6 +958,46 @@ select {
   white-space: pre-wrap;
   overflow-wrap: break-word;
 }
+/* Long message clipped by chat-collapse.js. A mask rather than a gradient
+   overlay, so the fade works over any row background (hover, mention, pin). */
+.text.collapsed {
+  max-height: 400px;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    #000 calc(100% - 80px),
+    transparent
+  );
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 80px), transparent);
+}
+.msg-collapse-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 4px 0 2px;
+  padding: 2px 0;
+  background: none;
+  border: none;
+  color: #9cdcfe;
+  font: inherit;
+  font-size: 0.9em;
+  font-weight: 600;
+  cursor: pointer;
+}
+.msg-collapse-toggle:hover {
+  text-decoration: underline;
+}
+.msg-collapse-toggle:focus-visible {
+  outline: 2px solid #007acc;
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+.msg-collapse-chevron {
+  transition: transform 0.15s ease;
+}
+.msg-collapse-toggle[aria-expanded="true"] .msg-collapse-chevron {
+  transform: rotate(180deg);
+}
 .sidebar-item {
   display: flex;
   align-items: center;

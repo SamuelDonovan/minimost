@@ -205,6 +205,28 @@ Each message is rendered as:
       <div class="read-receipt">✓ Read by alice, bob</div>
     </div>
 
+Long Messages (chat-collapse.js)
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+A message whose ``.text`` is taller than 400 px (with 100 px of slack, so a
+message just over the limit is left alone) is clipped to 400 px with a fade
+and gets a **Show more** / **Show less** button directly after the ``.text``
+div. Only the text is clipped; attachments, previews and reactions stay
+visible.
+
+* ``observeMsgCollapse(rows)`` measures the rows just inserted or re-rendered
+  (called from ``applyMessages`` and ``prependMessages``) synchronously, so a
+  row never paints at full height and moves the scroll position. A
+  ``ResizeObserver`` then re-measures when the width changes or the content
+  reflows.
+* ``updateMsgCollapse(textDiv)`` re-measures after an edit starts, is
+  cancelled or is saved. The edit box itself is never clipped.
+* Which messages the reader has expanded is kept by element id, so a
+  re-render caused by a reaction or a remote edit does not close the message
+  again.
+* Collapsing a message adjusts ``#chat``'s ``scrollTop`` so the toggle stays
+  at the same place on screen.
+
 Text Formatting
 ---------------
 

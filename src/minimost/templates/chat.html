@@ -2451,6 +2451,9 @@ function prependMessages(rows) {
     // and needs the current pin list painted onto just those nodes.
     paintPinMarkers(added);
     paintBookmarkMarkers(added);
+    // Collapse long messages before loadOlderMessages measures its scroll
+    // anchor, or the page would shrink under the reader right after.
+    observeMsgCollapse(added);
     // Same reasoning as the previews above: watermarks did not move, so only
     // the page just prepended needs its receipts painted.
     updateReadReceiptUI(added);
@@ -2992,6 +2995,9 @@ function applyMessages(data, requestedChannel = channel) {
             // result that cannot have changed for rows nothing rewrote.
             paintPinMarkers([...newNodes, ...rerendered]);
             paintBookmarkMarkers([...newNodes, ...rerendered]);
+            // Measured now, before the auto-scroll below reads scrollHeight, so
+            // a long message lands already collapsed.
+            observeMsgCollapse([...newNodes, ...rerendered]);
 
             const mentionAlert = mentionMsg && notifyArmed;
 
@@ -3197,6 +3203,8 @@ function startEdit(msgId) {
             <button id="cancel-${msgId}" class="edit-cancel-btn">Cancel</button>
         </div>
     `;
+    // The editor must not be clipped to the collapsed height.
+    updateMsgCollapse(textDiv);
 
     const input = document.getElementById(`edit-input-${msgId}`);
     const saveBtn = document.getElementById(`save-${msgId}`);
@@ -3238,6 +3246,7 @@ function cancelEdit(msgId) {
     delete textDiv.dataset.editing;
     // Only this row's span was replaced.
     updateReadReceiptUI(textDiv);
+    updateMsgCollapse(textDiv);
 }
 
 function saveEdit(msgId) {
@@ -3267,6 +3276,8 @@ function saveEdit(msgId) {
         delete textDiv.dataset.editing;
         // Only this row's span was replaced.
         updateReadReceiptUI(textDiv);
+        // The new text may be shorter or longer than the limit.
+        updateMsgCollapse(textDiv);
     })
     .catch(err => {
         showToast("Could not edit message");
@@ -3491,6 +3502,7 @@ async function revealMessage(msgChannel, msgId, ts) {
 <script src="{{ url_for('static', filename='chat-search.js') }}"></script>
 <script src="{{ url_for('static', filename='chat-mentions.js') }}"></script>
 <script src="{{ url_for('static', filename='chat-pins.js') }}"></script>
+<script src="{{ url_for('static', filename='chat-collapse.js') }}"></script>
 <script src="{{ url_for('static', filename='chat-bookmarks.js') }}"></script>
 <script src="{{ url_for('static', filename='chat-calls.js') }}"></script>
 <script src="{{ url_for('static', filename='chat-events.js') }}"></script>
