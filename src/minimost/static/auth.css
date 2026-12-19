@@ -14,6 +14,85 @@
     sans-serif;
   --font-mono: "Cascadia Code", "Fira Code", Consolas, "Courier New", monospace;
   color-scheme: dark;
+
+  /* Theme tokens: the same names and values as styles.css, limited to the
+     ones these pages use. There is no account here, so theme_script() in
+     _assets.html resolves "system" from the OS. */
+  --bg-base: #1e1e1e;
+  --bg-panel: #252526;
+  --bg-elevated: #2d2d2d;
+  --bg-hover: #333;
+  --bg-hover-strong: #3a3a3a;
+  --fg: #ddd;
+  --fg-soft-2: #bbb;
+  --fg-muted: #aaa;
+  --fg-dim: #888;
+  --fg-dim-3: #777;
+  --fg-faint: #666;
+  --fg-seen: #6cf;
+  --fg-caution: #f0c674;
+  --fg-danger-soft: #f88;
+  --fg-success: #8fd9a8;
+  --fg-version: #6a9955;
+  --link: #9cdcfe;
+  --line: #444;
+  --line-soft: #3a3a3a;
+  --accent: #007acc;
+  --accent-pressed: #005f9e;
+  --on-accent: #fff;
+}
+:root[data-resolved-theme="light"] {
+  color-scheme: light;
+  --bg-base: #fff;
+  --bg-panel: #f3f4f6;
+  --bg-elevated: #f7f8fa;
+  --bg-hover: #e8eaed;
+  --bg-hover-strong: #e1e4e8;
+  --fg: #1f2328;
+  --fg-soft-2: #3d444d;
+  --fg-muted: #4b535c;
+  --fg-dim: #5f6873;
+  --fg-dim-3: #66707b;
+  --fg-faint: #6a737d;
+  --fg-seen: #00699e;
+  --fg-caution: #7d5200;
+  --fg-danger-soft: #b42318;
+  --fg-success: #1a7f37;
+  --fg-version: #1a7f37;
+  --link: #0a5fb4;
+  --line: #d0d7de;
+  --line-soft: #d8dee4;
+  --accent: #007acc;
+  --accent-pressed: #005a96;
+  --on-accent: #fff;
+}
+:root[data-resolved-theme="contrast"] {
+  --bg-base: #000;
+  --bg-panel: #000;
+  --bg-elevated: #000;
+  --bg-hover: #262626;
+  --bg-hover-strong: #333;
+  --fg: #fff;
+  --fg-soft-2: #f0f0f0;
+  --fg-muted: #e6e6e6;
+  --fg-dim: #d6d6d6;
+  --fg-dim-3: #ccc;
+  --fg-faint: #c8c8c8;
+  --fg-seen: #7fdcff;
+  --fg-caution: #ffd27a;
+  --fg-danger-soft: #ff9b9b;
+  --fg-success: #8ff0b0;
+  --fg-version: #8ff0b0;
+  --link: #8fd3ff;
+  --line: #9a9a9a;
+  --line-soft: #8a8a8a;
+  --accent: #7fd4ff;
+  --accent-pressed: #d9f2ff;
+  --on-accent: #000;
+}
+:root[data-resolved-theme="contrast"] :focus-visible {
+  outline: 2px solid var(--accent) !important;
+  outline-offset: 2px;
 }
 
 /* Form controls do not inherit the page font on their own. */
@@ -26,8 +105,8 @@ select {
 
 body {
   font-family: var(--font-ui);
-  background: #1e1e1e;
-  color: #ddd;
+  background: var(--bg-base);
+  color: var(--fg);
   margin: 0;
   min-height: 100vh;
   display: flex;
@@ -39,14 +118,14 @@ body {
 .auth-brand {
   font-size: 1.6em;
   font-weight: 700;
-  color: #ddd;
+  color: var(--fg);
   margin-bottom: 16px;
   letter-spacing: 0.5px;
 }
 
 .auth-card {
-  background: #2d2d2d;
-  border: 1px solid #444;
+  background: var(--bg-elevated);
+  border: 1px solid var(--line);
   border-radius: 8px;
   padding: 28px 32px;
   width: 320px;
@@ -56,7 +135,7 @@ body {
   margin: 0 0 20px 0;
   font-size: 1.1em;
   font-weight: 600;
-  color: #ddd;
+  color: var(--fg);
 }
 
 .auth-field {
@@ -68,24 +147,24 @@ body {
 input {
   width: 100%;
   padding: 8px 10px;
-  background: #1e1e1e;
-  color: #ddd;
-  border: 1px solid #444;
+  background: var(--bg-base);
+  color: var(--fg);
+  border: 1px solid var(--line);
   border-radius: 4px;
   font-size: 14px;
 }
 
 input:focus {
   outline: none;
-  border-color: #007acc;
+  border-color: var(--accent);
 }
 
 button[type="submit"] {
   width: 100%;
   padding: 8px;
   margin-top: 16px;
-  background: #007acc;
-  color: #fff;
+  background: var(--accent);
+  color: var(--on-accent);
   border: none;
   border-radius: 4px;
   font-size: 14px;
@@ -94,12 +173,12 @@ button[type="submit"] {
 }
 
 button[type="submit"]:hover:not(:disabled) {
-  background: #005f9e;
+  background: var(--accent-pressed);
 }
 
 button[type="submit"]:disabled {
-  background: #3a3a3a;
-  color: #aaa;
+  background: var(--bg-hover-strong);
+  color: var(--fg-muted);
   cursor: not-allowed;
 }
 
@@ -109,7 +188,9 @@ button[type="submit"]:disabled {
   border-radius: 4px;
   padding: 8px 10px;
   font-size: 13px;
-  color: #f88; /* NOSONAR — dark-theme app; effective contrast on dark bg exceeds 4.9:1 */
+  color: var(
+    --fg-danger-soft
+  ); /* NOSONAR — themed token, at least 4.5:1 in every theme */
   margin-bottom: 16px;
 }
 
@@ -123,7 +204,9 @@ button[type="submit"]:disabled {
   border-radius: 4px;
   padding: 8px 10px;
   font-size: 13px;
-  color: #8fd9a8; /* NOSONAR — dark-theme app; contrast on dark bg exceeds 4.5:1 */
+  color: var(
+    --fg-success
+  ); /* NOSONAR — themed token, at least 4.5:1 in every theme */
   margin-bottom: 16px;
 }
 
@@ -132,7 +215,9 @@ button[type="submit"]:disabled {
    `:not([hidden])` rule restores the flex layout only when shown. */
 .caps-warning {
   font-size: 12px;
-  color: #f0c674; /* NOSONAR — amber warning; contrast on dark bg exceeds 4.5:1 */
+  color: var(
+    --fg-caution
+  ); /* NOSONAR — themed token, at least 4.5:1 in every theme */
   margin-top: -2px;
 }
 .caps-warning:not([hidden]) {
@@ -162,34 +247,36 @@ button[type="submit"]:disabled {
   transform: translateY(-50%);
   background: none;
   border: none;
-  color: #9cdcfe; /* NOSONAR — link-blue accent; contrast on dark bg exceeds 4.5:1 */
+  color: var(
+    --link
+  ); /* NOSONAR — themed token, at least 4.5:1 in every theme */
   font-size: 12px;
   cursor: pointer;
   padding: 4px 6px;
   border-radius: 4px;
 }
 .pw-reveal:hover {
-  color: #6cf;
-  background: #333;
+  color: var(--fg-seen);
+  background: var(--bg-hover);
 }
 
 /* Hairline separating the primary action (Log in) from the secondary footer
    links below it. */
 .auth-divider {
   height: 1px;
-  background: #3a3a3a;
+  background: var(--bg-hover-strong);
   margin: 22px 0 4px 0;
 }
 
 .auth-footer {
   margin-top: 16px;
   font-size: 13px;
-  color: #888;
+  color: var(--fg-dim);
   text-align: center;
 }
 
 .auth-footer a {
-  color: #9cdcfe;
+  color: var(--link);
   text-decoration: none;
 }
 
@@ -214,7 +301,7 @@ button[type="submit"]:disabled {
 /* Each link wraps as a unit rather than breaking mid-phrase ("What is" /
    "MiniMost?"), so a narrow card stacks them cleanly. */
 .auth-links a {
-  color: #9cdcfe;
+  color: var(--link);
   text-decoration: none;
   white-space: nowrap;
   display: inline-block;
@@ -226,7 +313,7 @@ button[type="submit"]:disabled {
 
 .auth-hint {
   font-size: 12px;
-  color: #777;
+  color: var(--fg-dim-3);
   margin: 10px 0 0 0;
 }
 
@@ -249,20 +336,20 @@ button[type="submit"]:disabled {
 
 #password-message.match,
 #username-message.match {
-  color: #6cf;
+  color: var(--fg-seen);
 }
 
 #password-message.no-match,
 #username-message.no-match {
-  color: #f88;
+  color: var(--fg-danger-soft);
 }
 
 .pw-reqs {
   list-style: none;
   margin: 0;
   padding: 6px 8px;
-  background: #252525;
-  border: 1px solid #3a3a3a;
+  background: var(--bg-panel);
+  border: 1px solid var(--line-soft);
   border-radius: 4px;
   font-size: 12px;
   display: flex;
@@ -271,15 +358,15 @@ button[type="submit"]:disabled {
 }
 
 .pw-reqs li {
-  color: #666;
+  color: var(--fg-faint);
 }
 
 .pw-reqs li.req-met {
-  color: #6cf;
+  color: var(--fg-seen);
 }
 
 .pw-reqs li.req-unmet {
-  color: #f88;
+  color: var(--fg-danger-soft);
 }
 
 .pw-reqs .req-icon {
@@ -294,15 +381,15 @@ button[type="submit"]:disabled {
   right: 18px;
   font-family: var(--font-mono);
   font-size: 12px;
-  color: #6a9955;
+  color: var(--fg-version);
 }
 
 /* "What is MiniMost?" marketing page.  Reuses the dark auth theme but in a
    wider, scrollable card.  The <body> centres its children, so the card needs
    its own vertical margins instead of relying on flex centring. */
 .about-card {
-  background: #2d2d2d;
-  border: 1px solid #444;
+  background: var(--bg-elevated);
+  border: 1px solid var(--line);
   border-radius: 8px;
   padding: 32px 36px;
   width: 560px;
@@ -314,14 +401,14 @@ button[type="submit"]:disabled {
   margin: 0 0 16px 0;
   font-size: 1.5em;
   font-weight: 700;
-  color: #ddd;
+  color: var(--fg);
 }
 
 .about-lead {
   margin: 0 0 24px 0;
   font-size: 15px;
   line-height: 1.55;
-  color: #bbb;
+  color: var(--fg-soft-2);
 }
 
 .about-cta {
@@ -330,8 +417,8 @@ button[type="submit"]:disabled {
   text-decoration: none;
   padding: 11px;
   margin: 8px 0;
-  background: #007acc;
-  color: #fff;
+  background: var(--accent);
+  color: var(--on-accent);
   border-radius: 4px;
   font-size: 15px;
   font-weight: 600;
@@ -339,13 +426,13 @@ button[type="submit"]:disabled {
 }
 
 .about-cta:hover {
-  background: #005f9e;
+  background: var(--accent-pressed);
 }
 
 .about-cta-hint {
   margin: 0 0 8px 0;
   font-size: 13px;
-  color: #888;
+  color: var(--fg-dim);
   text-align: center;
 }
 
@@ -353,7 +440,7 @@ button[type="submit"]:disabled {
   margin: 28px 0 14px 0;
   font-size: 1.1em;
   font-weight: 600;
-  color: #ddd;
+  color: var(--fg);
 }
 
 .about-features {
@@ -381,7 +468,7 @@ button[type="submit"]:disabled {
 
 .about-features strong {
   display: block;
-  color: #ddd;
+  color: var(--fg);
   font-size: 14px;
   margin-bottom: 3px;
 }
@@ -389,7 +476,7 @@ button[type="submit"]:disabled {
 .about-features div {
   font-size: 13px;
   line-height: 1.5;
-  color: #aaa;
+  color: var(--fg-muted);
 }
 
 @media (max-width: 360px) {

@@ -391,8 +391,8 @@ function renderMentionsView() {
     const meta = document.createElement("div");
     meta.className = "mention-list-meta";
     const name = document.createElement("span");
-    name.className = "mention-list-sender";
-    name.style.color = userColor(m.sender);
+    name.className = "mention-list-sender name-color";
+    name.style.setProperty("--name", userColor(m.sender));
     name.textContent = m.sender;
     const chan = document.createElement("span");
     chan.className = "mention-list-chan";

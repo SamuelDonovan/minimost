@@ -1,11 +1,12 @@
 <!DOCTYPE html>
 {% from "_password_fields.html" import password_fields %}
-{% from "_assets.html" import stylesheet %}
-<html lang="en">
+{% from "_assets.html" import stylesheet, theme_script %}
+<html lang="en" data-theme="{{ (preferences or {}).get('theme', 'system') }}">
 <head>
     <meta charset="utf-8">
     <title>MiniMost</title>
     <meta name="description" content="Not skype">
+    {{ theme_script() }}
     {{ stylesheet('styles.css') }}
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
@@ -472,7 +473,7 @@
         </div>
         <label for="private-ch-name">Channel name</label><br>
         <input type="text" id="private-ch-name" placeholder="e.g. minimost-enjoyers" maxlength="80" style="width:90%; margin-bottom:4px">
-        <div id="private-ch-name-error" style="color:var(--danger,#e53e3e); font-size:0.82em; min-height:1.2em; margin-bottom:6px"></div>
+        <div id="private-ch-name-error" style="color:var(--fg-danger); font-size:0.82em; min-height:1.2em; margin-bottom:6px"></div>
         <label for="private-ch-members-input">Members</label>
         <div class="input-suggest-wrap">
             <input id="private-ch-members-input" placeholder="Enter usernames (comma separated)" autocomplete="off">
@@ -493,7 +494,7 @@
             <button class="modal-close-x" onclick="closeRenameChannel()" title="Close" aria-label="Close">&#x2715;</button>
         </div>
         <input type="text" id="rename-ch-input" placeholder="New channel name" aria-label="New channel name" maxlength="80" style="width:90%; margin-bottom:4px">
-        <div id="rename-ch-name-error" style="color:var(--danger,#e53e3e); font-size:0.82em; min-height:1.2em; margin-bottom:6px"></div>
+        <div id="rename-ch-name-error" style="color:var(--fg-danger); font-size:0.82em; min-height:1.2em; margin-bottom:6px"></div>
         <div class="modal-actions">
             <button id="rename-ch-submit-btn">Rename</button>
             <button id="rename-ch-cancel-btn">Cancel</button>
@@ -516,6 +517,17 @@
             <div class="settings-row">
                 <label for="settings-font-size">Font Size <span id="settings-font-size-label"></span></label>
                 <input type="range" id="settings-font-size" min="11" max="22" step="1">
+            </div>
+
+            <div class="settings-row">
+                <label for="settings-theme">Theme</label>
+                <!-- Values must match THEMES in chat.py. -->
+                <select id="settings-theme">
+                    <option value="system">Match system</option>
+                    <option value="dark">Dark</option>
+                    <option value="light">Light</option>
+                    <option value="contrast">High contrast</option>
+                </select>
             </div>
 
             <p class="settings-section-title">Messaging</p>
@@ -696,7 +708,7 @@
         <div id="help-head">
             <button id="help-close" aria-label="Close help">&times;</button>
             <div id="help-head-row">
-                <h2 id="help-title"><span style="color:#FFFFFF">Mini</span><span style="color:#007acc">Most</span></h2>
+                <h2 id="help-title"><span style="color:var(--fg-strong)">Mini</span><span style="color:var(--accent)">Most</span></h2>
                 <input type="search" id="help-filter" placeholder="Filter help…" aria-label="Filter help topics" autocomplete="off">
             </div>
             <!-- Jump list, built from the section headings below by chat-modals.js -->
@@ -891,7 +903,7 @@
             <li>If your browser shows <b>“Not secure”</b>, import MiniMost's certificate authority to fix it — this also lets the installed app hide the address bar.</li>
             <li>
                 <a href="/ca.pem" download="minimost-ca.pem"
-                   style="display:inline-block;margin:4px 0;padding:6px 12px;background:#007acc;color:#fff;border-radius:4px;text-decoration:none;font-size:13px;">⬇ Download certificate</a>
+                   style="display:inline-block;margin:4px 0;padding:6px 12px;background:var(--accent);color:var(--on-accent);border-radius:4px;text-decoration:none;font-size:13px;">⬇ Download certificate</a>
             </li>
             <li><b>Chrome / Edge:</b> open <kbd>chrome://certificate-manager</kbd> → <b>Local certificates</b> → <b>Trusted Certificates</b> → <b>Import</b>, choose the downloaded file, then restart the browser.</li>
             <li><b>Firefox:</b> Settings → Privacy &amp; Security → Certificates → <b>View Certificates…</b> → <b>Authorities</b> → <b>Import…</b>, then tick <em>Trust this CA to identify websites</em>.</li>
@@ -2752,7 +2764,12 @@ function isSystemMessage(m) {
 function _buildMsgHtml(m, time, fullTime, color) {
     const isSystem = isSystemMessage(m);
     const displayName = isSystem ? "MiniMost" : m.sender;
-    let headerHtml = `<span class="user ${isSystem ? "system-msg-name" : ""}" style="color:${isSystem ? "" : color}" data-username="${m.sender}">${displayName}</span>`;
+    // The name's colour rides in --name rather than `color`, so each theme
+    // can adjust it for its own background (see .name-color in styles.css).
+    const nameAttrs = isSystem
+        ? `class="user system-msg-name"`
+        : `class="user name-color" style="--name:${color}"`;
+    let headerHtml = `<span ${nameAttrs} data-username="${m.sender}">${displayName}</span>`;
     headerHtml += `<span class="time" title="${fullTime}">${time}</span>`;
 
     // Sits in the header proper, not in .msg-actions: that container is
@@ -3390,7 +3407,7 @@ function renderQuotedBlock(containerId, msg) {
     } else {
         content = "<em>[attachment]</em>";
     }
-    el.innerHTML = `<span class="quoted-sender" style="color:${color}">${escapeHtml(msg.sender)}</span>: ${content}`;
+    el.innerHTML = `<span class="quoted-sender name-color" style="--name:${color}">${escapeHtml(msg.sender)}</span>: ${content}`;
 }
 
 function loadQuotedMsg(msgId, replyToId) {
@@ -3434,7 +3451,8 @@ function showReplyBanner(msg) {
     const previewEl = document.getElementById("reply-banner-preview");
     const color = userColor(msg.sender);
     senderEl.textContent = msg.sender;
-    senderEl.style.color = color;
+    senderEl.classList.add("name-color");
+    senderEl.style.setProperty("--name", color);
     let preview;
     if (msg.deleted) {
         preview = "[deleted message]";

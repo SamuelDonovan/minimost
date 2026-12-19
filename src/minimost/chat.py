@@ -1057,6 +1057,17 @@ def _pref_notif_sound(value):
     return value
 
 
+# Must match the options of #settings-theme in templates/chat.html. The value
+# is written into <html data-theme>, so only these exact strings are stored.
+THEMES = ("system", "dark", "light", "contrast")
+
+
+def _pref_theme(value):
+    if value not in THEMES:
+        raise ValueError("must be one of: " + ", ".join(THEMES))
+    return value
+
+
 # Must match EMOJI_USAGE_MAX in static/chat-reactions.js.
 EMOJI_USAGE_MAX = 48
 _EMOJI_USAGE_NAME_MAX = 64
@@ -1105,6 +1116,7 @@ PREFERENCE_VALIDATORS = {
     "nativeNotifEnabled": _pref_bool,
     "notifyWhenActive": _pref_bool,
     "emojiUsage": _pref_emoji_usage,
+    "theme": _pref_theme,
 }
 
 

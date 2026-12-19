@@ -206,15 +206,17 @@ describe("sidebarEntry()", () => {
 
 // ── setPresence ────────────────────────────────────────────────────────────────
 describe("setPresence()", () => {
+  // The colour itself is themed CSS keyed on data-presence.
   test.each([
-    ["active", "blue", "rgb(102, 204, 255)"],
-    ["idle", "yellow", "rgb(255, 204, 102)"],
-    ["hidden", "yellow", "rgb(255, 204, 102)"],
-    ["offline", "grey", "rgb(85, 85, 85)"],
-  ])("%s state sets %s color", (state, _name, expected) => {
+    ["active", "active"],
+    ["idle", "away"],
+    ["hidden", "away"],
+    ["offline", "offline"],
+    ["something-unknown", "offline"],
+  ])("%s state is shown as %s", (state, expected) => {
     const el = document.createElement("span");
     setPresence(el, state);
-    expect(el.style.color).toBe(expected);
+    expect(el.dataset.presence).toBe(expected);
   });
 });
 
@@ -658,7 +660,7 @@ describe("setPresence()", () => {
     setPresence(active, "active");
     const offline = dot();
     setPresence(offline, "offline");
-    expect(active.style.color).not.toBe(offline.style.color);
+    expect(active.dataset.presence).not.toBe(offline.dataset.presence);
   });
 });
 

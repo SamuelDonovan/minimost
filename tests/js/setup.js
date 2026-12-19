@@ -348,6 +348,7 @@ const IDS = [
   "settings-bio-count",
   "settings-font-size",
   "settings-font-size-label",
+  "settings-theme",
   "settings-avatar-btn",
   "settings-avatar-file",
   "settings-avatar-remove",
@@ -466,6 +467,7 @@ IDS.forEach((id) => {
       document.body.appendChild(input);
     } else if (
       id === "settings-enter-key" ||
+      id === "settings-theme" ||
       id === "settings-notif-sound" ||
       id === "settings-font-size" ||
       id === "msg-search-channel"

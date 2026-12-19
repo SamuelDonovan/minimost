@@ -757,7 +757,76 @@ describe("settings-name-color input", () => {
       .getElementById("settings-name-color")
       .dispatchEvent(new Event("input"));
     const preview = document.getElementById("settings-color-preview-name");
-    expect(preview.style.color).toBe("rgb(0, 255, 0)");
+    // Carried in --name so each theme can adjust it for its background.
+    expect(preview.style.getPropertyValue("--name")).toBe("#00ff00");
+    expect(preview.classList).toContain("name-color");
+  });
+});
+
+// ── theme ─────────────────────────────────────────────────────────────────────
+describe("theme picker", () => {
+  beforeAll(() => {
+    // The options chat.html ships (values must match THEMES in chat.py).
+    const picker = document.getElementById("settings-theme");
+    for (const v of ["system", "dark", "light", "contrast"]) {
+      picker.appendChild(new Option(v, v));
+    }
+  });
+  beforeEach(() => {
+    global.applyTheme = jest.fn();
+    delete _preferences.theme;
+  });
+  afterEach(() => {
+    delete global.applyTheme;
+    closeSettings();
+  });
+
+  test("openSettings shows the saved theme, defaulting to system", () => {
+    openSettings();
+    expect(document.getElementById("settings-theme").value).toBe("system");
+    closeSettings();
+    _preferences.theme = "light";
+    openSettings();
+    expect(document.getElementById("settings-theme").value).toBe("light");
+  });
+
+  test("choosing a theme previews it immediately", () => {
+    openSettings();
+    const picker = document.getElementById("settings-theme");
+    picker.value = "contrast";
+    picker.dispatchEvent(new Event("change"));
+    expect(applyTheme).toHaveBeenLastCalledWith("contrast");
+  });
+
+  test("Save stores the theme and keeps it", () => {
+    openSettings();
+    document.getElementById("settings-theme").value = "light";
+    document.getElementById("settings-save-btn").click();
+    expect(lastPrefsPost()).toMatchObject({ theme: "light" });
+    expect(applyTheme).toHaveBeenLastCalledWith("light");
+  });
+
+  test("closing without saving reverts the preview, however it closes", () => {
+    _preferences.theme = "dark";
+    openSettings();
+    const picker = document.getElementById("settings-theme");
+    picker.value = "light";
+    picker.dispatchEvent(new Event("change"));
+    // Escape and the backdrop go straight through closeModal().
+    closeModal(document.getElementById("settings-modal"));
+    expect(applyTheme).toHaveBeenLastCalledWith("dark");
+  });
+
+  test("a theme changed on another device applies here", () => {
+    applyPreferences({ theme: "contrast" });
+    expect(applyTheme).toHaveBeenLastCalledWith("contrast");
+  });
+
+  test("…but does not clobber a preview in an open Settings dialog", () => {
+    openSettings();
+    applyTheme.mockClear();
+    applyPreferences({ theme: "contrast" });
+    expect(applyTheme).not.toHaveBeenCalled();
   });
 });
 

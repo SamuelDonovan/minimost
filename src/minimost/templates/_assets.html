@@ -62,3 +62,46 @@
       onload="window.__cssOK(this)" onerror="window.__cssRetry(this)">
 {%- endif -%}
 {%- endmacro %}
+
+{#
+  theme_script() — resolve the colour theme before the first paint.
+
+  <html data-theme> holds the choice: "system" (the default, and the only one
+  pages without an account can have), "dark", "light" or "contrast". The
+  stylesheets key on data-resolved-theme instead, which this sets, so CSS
+  never needs media queries of its own: "system" becomes "contrast" when the
+  OS asks for more contrast, else "light" or "dark" from the OS colour scheme,
+  and it is re-resolved live when either OS setting changes.
+
+  Emitted inline in <head>, ahead of the stylesheet, so the page never paints
+  in the wrong theme first. ``window.applyTheme(choice)`` lets Settings switch
+  without a reload.
+#}
+{% macro theme_script() -%}
+<script>
+(function () {
+  var root = document.documentElement;
+  var queries = ["(prefers-contrast: more)", "(prefers-color-scheme: light)"];
+  function matches(q) { return !!(window.matchMedia && window.matchMedia(q).matches); }
+  function resolve() {
+    var choice = root.dataset.theme || "system";
+    if (choice === "system") {
+      if (matches(queries[0])) choice = "contrast";
+      else choice = matches(queries[1]) ? "light" : "dark";
+    }
+    root.dataset.resolvedTheme = choice;
+  }
+  window.applyTheme = function (choice) {
+    root.dataset.theme = choice || "system";
+    resolve();
+  };
+  resolve();
+  if (window.matchMedia) {
+    queries.forEach(function (q) {
+      var mq = window.matchMedia(q);
+      if (mq.addEventListener) mq.addEventListener("change", resolve);
+    });
+  }
+}());
+</script>
+{%- endmacro %}

@@ -78,6 +78,11 @@ function closeModal(el) {
   if (!el) return;
   el.style.display = "none";
   el.removeAttribute("aria-modal");
+  // For dialogs that must undo a live preview however they are closed
+  // (Escape and the backdrop come through here, not through their own
+  // Cancel handlers). May fire for an already-closed dialog; listeners
+  // should be idempotent.
+  el.dispatchEvent(new Event("modalclose"));
 
   const idx = openModalStack.findIndex((entry) => entry.el === el);
   if (idx === -1) return;

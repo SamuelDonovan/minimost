@@ -1103,6 +1103,7 @@ owns them:
   is already right, and the SSE ``preferences`` event (``applyPreferences``)
   brings other tabs and devices in step. A frame that arrives while a local
   save is pending or in flight is ignored, as it may predate that save.
+* ``theme`` is covered under Themes below.
 * **Migration.** These used to live in ``localStorage`` under the same names
   (``chatFontSize``, ``enterToSend``, ``notifMuted``, ``notifSound``,
   ``nativeNotifEnabled``, ``notifyWhenActive``). On load,
@@ -1110,3 +1111,53 @@ owns them:
   have yet; the account wins for keys it already has. The local copies are
   removed only once the server has confirmed the save, so a failed upload is
   simply retried on the next load.
+
+Themes
+------
+
+The app has four themes, chosen under **Settings → Appearance → Theme**:
+**Match system** (the default), **Dark**, **Light** and **High contrast**.
+The choice is the ``theme`` preference, so it follows the account between
+machines like any other.
+
+**Resolving it.** ``chat.html`` renders the saved choice onto
+``<html data-theme>``. ``theme_script()`` (``_assets.html``) runs inline in
+``<head>``, before the stylesheet, and sets ``data-resolved-theme`` to
+``dark``, ``light`` or ``contrast``. For ``system`` it uses the OS: more
+contrast wins, otherwise the colour scheme decides. It re-resolves live when
+either OS setting changes. Because this happens before the first paint, there
+is no flash of the wrong theme. The auth pages (login, signup, password
+reset, about, error) have no account, so they are always ``system``.
+
+**Tokens.** Every themed colour in ``styles.css`` and ``auth.css`` reads a
+CSS variable: ``--bg-*`` surfaces, ``--fg-*`` text, ``--line-*`` borders,
+plus ``--accent``/``--on-accent``, ``--link``, the status colours and the
+``--syn-*`` syntax colours. The dark values sit on ``:root`` and are the
+default. ``:root[data-resolved-theme="light"]`` and ``…="contrast"`` override
+them. Translucent overlays use ``rgba(var(--tint), a)``, where ``--tint`` is
+white in the dark themes and black in light. ``--on-accent`` is the text
+colour on an accent background: black in high contrast, where the accent is
+bright.
+
+When adding a colour, use an existing token or add one to all three blocks.
+Colours that read the same on any background, like white text on a red or
+blue button or the PR status colours, can stay literal.
+
+**Always dark.** The call panel, incoming-call card, share banners, share
+viewer and image viewer are video surfaces and stay dark in every theme. The
+token block lists them next to ``:root``, which re-declares the dark values
+on those elements.
+
+**Usernames.** A username's colour is set inline as ``--name`` on a
+``.name-color`` element, not as ``color``. Dark uses it as is. Light caps its
+OKLCH lightness at 0.5 and high contrast raises it to at least 0.85, using
+relative colour syntax, so every hue stays readable, custom picks included.
+Avatar initials sit on the user's colour rather than the page, so they stay
+white.
+
+**Settings.** Picking a theme previews it at once through
+``window.applyTheme()``. Closing the dialog any way other than Save puts the
+saved theme back. ``closeModal()`` fires a ``modalclose`` event that Settings
+listens for, so Escape and backdrop clicks are covered as well as Cancel. A
+theme change arriving from another device over SSE applies at once, unless
+Settings is open with a preview showing.

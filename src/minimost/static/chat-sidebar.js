@@ -388,21 +388,14 @@ function presenceStatusText(status, forSeconds) {
     : `${label} ${formatPresenceDuration(forSeconds)}`;
 }
 
+// The dot's colour comes from styles.css ([data-presence]), so it follows the
+// theme; idle and hidden both read as "away".
 function setPresence(presenceEl, state) {
-  switch (state) {
-    case "active":
-      presenceEl.textContent = " ●";
-      presenceEl.style.color = "#6cf";
-      break;
-    case "idle":
-    case "hidden":
-      presenceEl.textContent = " ●";
-      presenceEl.style.color = "#fc6";
-      break;
-    default: // offline
-      presenceEl.textContent = " ●";
-      presenceEl.style.color = "#555";
-  }
+  presenceEl.textContent = " ●";
+  if (state === "active") presenceEl.dataset.presence = "active";
+  else if (state === "idle" || state === "hidden")
+    presenceEl.dataset.presence = "away";
+  else presenceEl.dataset.presence = "offline";
 }
 
 function refreshPresence() {

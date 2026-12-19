@@ -694,6 +694,9 @@ event, to the user's own streams only.
    :>json boolean nativeNotifEnabled: Show OS notifications. The browser
        must still grant notification permission on each machine.
    :>json boolean notifyWhenActive: Alert even while MiniMost has focus.
+   :>json string theme: Colour theme: ``system`` (follow the OS), ``dark``,
+       ``light`` or ``contrast`` (high contrast). The page renders it on
+       ``<html data-theme>``, so it applies before the first paint.
 
 .. http:post:: /preferences
 

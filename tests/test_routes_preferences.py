@@ -166,3 +166,34 @@ def test_emoji_usage_round_trips_in_order(alice):
 )
 def test_emoji_usage_rejects_bad_values(alice, usage):
     assert _post(alice, {"emojiUsage": usage}).status_code == 400
+
+
+# ── theme ─────────────────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize("theme", ["system", "dark", "light", "contrast"])
+def test_theme_round_trips(alice, theme):
+    assert _post(alice, {"theme": theme}).get_json() == {"theme": theme}
+
+
+@pytest.mark.parametrize("theme", ["", "Light", "solarized", 1, True, '" onload="x'])
+def test_theme_rejects_unknown_values(alice, theme):
+    assert _post(alice, {"theme": theme}).status_code == 400
+
+
+def test_index_renders_theme_on_html_element(alice):
+    html = alice.get("/").get_data(as_text=True)
+    # No choice saved: follow the OS.
+    assert '<html lang="en" data-theme="system">' in html
+    _post(alice, {"theme": "light"})
+    html = alice.get("/").get_data(as_text=True)
+    assert '<html lang="en" data-theme="light">' in html
+    # Resolved before the stylesheet, so the first paint is already right.
+    assert html.index("window.applyTheme") < html.index("styles.css")
+
+
+def test_auth_pages_follow_the_os(client):
+    for path in ("/login", "/signup"):
+        html = client.get(path).get_data(as_text=True)
+        assert '<html lang="en" data-theme="system">' in html
+        assert "window.applyTheme" in html

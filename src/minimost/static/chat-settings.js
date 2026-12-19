@@ -98,14 +98,31 @@ function applyPreferences(prefs) {
   // A local change not yet saved (or still saving) is newer than this frame.
   if (_prefSavesInFlight > 0 || _fontSaveTimer !== null) return;
   const oldFont = getPref("chatFontSize");
+  const oldTheme = getPref("theme");
   _preferences = { ...prefs };
   _syncPreferenceState();
+  // Leave an open Settings dialog's live preview alone; it reverts to the
+  // saved theme (this one) when the dialog closes.
+  if (getPref("theme") !== oldTheme && !_settingsOpen()) _applySavedTheme();
   const font = getPref("chatFontSize");
   if (font !== oldFont && typeof applyChatFontSize === "function") {
     applyChatFontSize(
       font ?? (typeof CHAT_FONT_DEFAULT === "number" ? CHAT_FONT_DEFAULT : 14),
     );
   }
+}
+
+// The colour theme lives on <html data-theme>; theme_script() in
+// _assets.html resolves "system" from the OS and defines applyTheme().
+function _applySavedTheme() {
+  globalThis.applyTheme?.(getPref("theme") || "system");
+}
+
+function _settingsOpen() {
+  const modal = document.getElementById("settings-modal");
+  return (
+    !!modal && modal.style.display !== "none" && modal.style.display !== ""
+  );
 }
 
 // Save the chat font size, coalescing the burst of calls a pinch or a
@@ -348,7 +365,8 @@ function _buildColorSwatches(currentColor) {
 function _updateColorPreview(color) {
   const preview = document.getElementById("settings-color-preview-name");
   preview.textContent = CURRENT_USER;
-  preview.style.color = color;
+  preview.classList.add("name-color");
+  preview.style.setProperty("--name", color);
 }
 
 function openSettings() {
@@ -381,6 +399,9 @@ function openSettings() {
 
   document.getElementById("settings-notify-active").checked = notifyWhenActive;
   _updateNotifyActiveIcon();
+
+  document.getElementById("settings-theme").value =
+    getPref("theme") || "system";
 
   openModal(settingsModal, { display: "flex", label: "Settings" });
 }
@@ -447,6 +468,11 @@ document
   .getElementById("settings-notify-active")
   .addEventListener("change", _updateNotifyActiveIcon);
 
+// Choosing a theme previews it at once; Cancel puts the saved one back.
+document.getElementById("settings-theme").addEventListener("change", (e) => {
+  globalThis.applyTheme?.(e.target.value);
+});
+
 document.getElementById("settings-font-size").addEventListener("input", (e) => {
   document.getElementById("settings-font-size-label").textContent =
     `(${e.target.value}px)`;
@@ -484,6 +510,11 @@ function closeSettings() {
   closeModal(settingsModal);
 }
 
+// However the dialog closes, drop the theme preview: after Save the saved
+// theme is the one just chosen; after Cancel, Escape or a backdrop click it is
+// the one from before.
+settingsModal.addEventListener("modalclose", _applySavedTheme);
+
 document
   .getElementById("settings-cancel-btn")
   .addEventListener("click", closeSettings);
@@ -509,6 +540,8 @@ document.getElementById("settings-save-btn").addEventListener("click", () => {
   // Alert even while MiniMost has focus
   notifyWhenActive = document.getElementById("settings-notify-active").checked;
 
+  const theme = document.getElementById("settings-theme").value;
+
   // Saved to the account, so the same choices apply on every machine.
   clearTimeout(_fontSaveTimer);
   _fontSaveTimer = null;
@@ -519,6 +552,7 @@ document.getElementById("settings-save-btn").addEventListener("click", () => {
     notifSound,
     nativeNotifEnabled,
     notifyWhenActive,
+    theme,
   }).catch(() => {});
 
   closeSettings();
@@ -586,7 +620,8 @@ document
 
     const applied = color || defaultUserColor(CURRENT_USER);
     document.querySelectorAll(".user").forEach((el) => {
-      if (el.textContent === CURRENT_USER) el.style.color = applied;
+      if (el.textContent === CURRENT_USER)
+        el.style.setProperty("--name", applied);
     });
 
     document.getElementById("account-modal").style.display = "none";
@@ -730,7 +765,7 @@ document
       });
       if (resp.ok) {
         statusEl.textContent = "Password changed.";
-        statusEl.style.color = "#6cf";
+        statusEl.style.color = "var(--fg-seen)";
         statusEl.style.display = "block";
         document.getElementById("change-password-form").reset();
         document.getElementById("password").dispatchEvent(new Event("input"));
@@ -890,8 +925,8 @@ async function renderMembersList() {
     info.className = "users-list-info";
 
     const name = document.createElement("span");
-    name.className = "users-list-name";
-    name.style.color = color;
+    name.className = "users-list-name name-color";
+    name.style.setProperty("--name", color);
     name.textContent = u + (u === CURRENT_USER ? " (you)" : "");
     info.appendChild(name);
     _usersModalRows.push({ username: u, nameEl: name, row });
