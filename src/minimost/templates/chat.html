@@ -2022,11 +2022,47 @@ document.addEventListener("pointerup", e => {
 // top of what's loaded. loadOlderMessages() guards against overlapping runs.
 document.getElementById("chat").addEventListener("scroll", () => {
     const chat = document.getElementById("chat");
+    // Re-decided on every scroll, so it always reflects where the reader last
+    // put the view — not where later content growth has since left it.
+    chatFollowsBottom = isNearBottom(chat);
     if (chat.scrollTop < historyPrefetchPx(chat)) {
         loadOlderMessages();
     }
     scheduleJumpLatestUpdate();
 }, { passive: true });
+
+// ── Following the newest message ──────────────────────────────────────────────
+// Whether the reader is parked at the bottom and wants new content to stay in
+// view. Measuring that afresh when a message arrives is not enough: content also
+// grows *after* the auto-scroll — an image decodes, a link preview card
+// resolves, a read receipt wraps — and each of those leaves a reader who was at
+// the bottom a little further from it, until one more push takes them past the
+// isNearBottom() threshold and auto-scroll quietly stops for good. So the
+// intent is recorded when the reader scrolls (scroll events only fire for
+// scrollTop changes, never for growth underneath), and growth while it holds
+// is followed back down.
+let chatFollowsBottom = true;
+let _lastChatScrollHeight = 0;
+
+// For scrolls that deliberately move off the bottom (parking on the unread
+// divider, jumping to a message, expanding a long message to read it): a smooth
+// scroll's first few events still read as near the bottom, and following
+// growth in that window would snap the view straight back.
+function stopFollowingBottom() {
+    chatFollowsBottom = false;
+}
+
+// Run from the frame scheduled by the chat observers below. Only actual growth
+// re-pins: a style flash or class toggle fires the same observers without
+// moving anything, and re-pinning then would cancel an in-flight smooth scroll.
+function _followBottomIfGrown(chat) {
+    const height = chat.scrollHeight;
+    const grew = height > _lastChatScrollHeight;
+    _lastChatScrollHeight = height;
+    if (!grew || !chatFollowsBottom) return;
+    if (globalThis.pendingJumpMsgId || _jumpingToLatest) return;
+    chat.scrollTop = height;
+}
 
 // ── Jump to latest ────────────────────────────────────────────────────────────
 // Reading back through history used to be a one-way trip: new messages append
@@ -2138,6 +2174,8 @@ function scheduleJumpLatestUpdate() {
     if (_jumpLatestFrame) return;
     _jumpLatestFrame = requestAnimationFrame(() => {
         _jumpLatestFrame = 0;
+        const chat = document.getElementById("chat");
+        if (chat) _followBottomIfGrown(chat);
         updateJumpLatest();
     });
 }
@@ -2283,6 +2321,7 @@ function switchChannel(c) {
     restoreDraft(c);
 
     forceScrollToBottom = true;
+    chatFollowsBottom = true;
 
     // Read the watermark before mark_read advances it past everything, then
     // mark read. Ordered, not fired in parallel, or the two race.
@@ -2296,6 +2335,10 @@ function switchChannel(c) {
             unreadBoundaryTs = data?.last_read_ts ?? null;
             renderUnreadDivider();
             scrollToUnreadDivider();
+            // This runs outside any render pass, so there is no pass-level
+            // scroll for the flag to hold off. Left set, it would swallow the
+            // next incoming message's auto-scroll instead.
+            suppressBottomScroll = false;
         })
         .catch(() => {})
         .finally(() => fetch(`/mark_read/${c}`, { method: "POST" }));
@@ -2550,7 +2593,10 @@ function renderUnreadDivider() {
 // they haven't seen. Only done once per channel open.
 let unreadScrollPending = false;
 // Set for the remainder of a render pass in which we parked on the divider, so
-// the pass's own scroll-to-bottom doesn't immediately undo it.
+// the pass's own scroll-to-bottom doesn't immediately undo it. applyMessages
+// clears it once that pass has made its scroll decision; it used to stay set
+// until the next channel switch, which turned auto-scroll off for the whole
+// visit to any channel that had been opened with unread messages.
 let suppressBottomScroll = false;
 
 function scrollToUnreadDivider() {
@@ -2560,6 +2606,7 @@ function scrollToUnreadDivider() {
     unreadScrollPending = false;
     forceScrollToBottom = false;
     suppressBottomScroll = true;
+    stopFollowingBottom();
     divider.scrollIntoView({ block: "center" });
 }
 
@@ -2870,8 +2917,12 @@ function applyMessages(data, requestedChannel = channel) {
             }
 
             const chat = document.getElementById("chat");
+            // chatFollowsBottom carries the reader's intent across content that
+            // grew since they last scrolled (a preview card, a decoded image),
+            // which can leave them past the near-bottom threshold without their
+            // having moved at all.
             const shouldAutoScroll =
-                forceScrollToBottom || isNearBottom(chat);
+                forceScrollToBottom || chatFollowsBottom || isNearBottom(chat);
 
             let appended = false;
             let playNewMsgSound = false;
@@ -3055,8 +3106,10 @@ function applyMessages(data, requestedChannel = channel) {
             // here on is genuinely new and worth announcing.
             armChatLog();
 
+            const parkedOnDivider = suppressBottomScroll;
+            suppressBottomScroll = false;
             if ((forceScrollToBottom || appended) && shouldAutoScroll
-                && !globalThis.pendingJumpMsgId && !suppressBottomScroll) {
+                && !globalThis.pendingJumpMsgId && !parkedOnDivider) {
                 requestAnimationFrame(() => {
                     chat.scrollTop = chat.scrollHeight;
                     updateJumpLatest();
@@ -3402,6 +3455,7 @@ function cancelReply() {
 function scrollToMsg(msgId) {
     const el = document.getElementById(`msg-${msgId}`);
     if (!el) return;
+    stopFollowingBottom();
     el.scrollIntoView({ behavior: "smooth", block: "center" });
     el.style.transition = "background 0.2s";
     el.style.background = "#2a3a4a";

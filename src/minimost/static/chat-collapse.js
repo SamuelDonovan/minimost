@@ -106,8 +106,15 @@ function toggleMsgCollapse(textDiv) {
   const toggle = _collapseToggleFor(textDiv);
   if (!toggle) return;
   const before = toggle.getBoundingClientRect().top;
-  if (_expandedMsgTexts.has(textDiv.id)) _expandedMsgTexts.delete(textDiv.id);
-  else _expandedMsgTexts.add(textDiv.id);
+  if (_expandedMsgTexts.has(textDiv.id)) {
+    _expandedMsgTexts.delete(textDiv.id);
+  } else {
+    _expandedMsgTexts.add(textDiv.id);
+    // Expanding the newest message grows the list while the reader is at the
+    // bottom; following that growth would skip them past everything they
+    // just asked to read.
+    if (typeof stopFollowingBottom === "function") stopFollowingBottom();
+  }
   _paintCollapseToggle(textDiv, toggle);
   const scroller = textDiv.closest("#chat");
   const shift = toggle.getBoundingClientRect().top - before;

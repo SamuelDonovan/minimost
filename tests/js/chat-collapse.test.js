@@ -180,3 +180,19 @@ describe("updateMsgCollapse", () => {
     expect(text.classList.contains("collapsed")).toBe(false);
   });
 });
+
+describe("following the bottom", () => {
+  afterEach(() => {
+    delete global.stopFollowingBottom;
+  });
+
+  test("expanding stops following the bottom; collapsing does not", () => {
+    global.stopFollowingBottom = jest.fn();
+    const m = addMessage(13, 2000);
+    observeMsgCollapse([m]);
+    toggleOf(m).click(); // expand
+    expect(global.stopFollowingBottom).toHaveBeenCalledTimes(1);
+    toggleOf(m).click(); // collapse
+    expect(global.stopFollowingBottom).toHaveBeenCalledTimes(1);
+  });
+});
