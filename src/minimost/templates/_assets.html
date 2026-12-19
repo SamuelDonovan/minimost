@@ -66,9 +66,10 @@
 {#
   theme_script() — resolve the colour theme before the first paint.
 
-  <html data-theme> holds the choice: "system" (the default, and the only one
-  pages without an account can have), "dark", "light" or "contrast". The
-  stylesheets key on data-resolved-theme instead, which this sets, so CSS
+  The html element's data-theme attribute holds the choice: "system" (the
+  default, and the only one pages without an account can have), "dark",
+  "light" or "contrast". The stylesheets key on data-resolved-theme instead,
+  which this sets, so CSS
   never needs media queries of its own: "system" becomes "contrast" when the
   OS asks for more contrast, else "light" or "dark" from the OS colour scheme,
   and it is re-resolved live when either OS setting changes.
