@@ -105,13 +105,21 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # build.yml (re)creates the "dev" prerelease on every main push; this
-          # may race it, so create the release if it is not there yet, then
-          # clobber in the RPMs.
+          # build.yml updates the "dev" prerelease in place on every main push
+          # and may run concurrently, so create it only if missing (tolerating
+          # a concurrent create), then clobber in the RPMs.
           gh release view dev >/dev/null 2>&1 || \
-            gh release create dev --prerelease --title "Latest Dev Build" \
-              --notes "Built from ${GITHUB_SHA}"
+            gh release create dev --prerelease --target "$GITHUB_SHA" \
+              --title "Latest Dev Build" --notes "Built from ${GITHUB_SHA}" || \
+            gh release view dev >/dev/null
           gh release upload dev dist-rpm/*.rpm --clobber
+          # Snapshot RPM names change every build; drop the previous ones.
+          keep=$(cd dist-rpm && ls *.rpm)
+          gh release view dev --json assets \
+            -q '.assets[].name | select(endswith(".rpm"))' |
+            { grep -vxF "$keep" || true; } | while read -r a; do
+              gh release delete-asset dev "$a" --yes
+            done
 
       - name: Attach RPM + SRPM to the tagged release
         if: github.ref_type == 'tag'

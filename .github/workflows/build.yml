@@ -28,8 +28,24 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release delete dev --yes --cleanup-tag 2>/dev/null || true
-          gh release create dev dist/*.whl docs.zip \
-            --title "Latest Dev Build" \
-            --notes "Built from [${{ github.sha }}](https://github.com/${{ github.repository }}/commit/${{ github.sha }})" \
-            --prerelease
+          # rpm.yml attaches its RPMs to this same release from a parallel run,
+          # so never delete and recreate it (rpm.yml can recreate it in the gap,
+          # making our create fail). Create it only if missing, tolerating a
+          # concurrent create, then update it in place.
+          gh release view dev >/dev/null 2>&1 || \
+            gh release create dev --prerelease --target "$GITHUB_SHA" \
+              --title "Latest Dev Build" --notes "" || \
+            gh release view dev >/dev/null
+          # Point the rolling tag at this commit.
+          gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/dev" \
+            -f sha="$GITHUB_SHA" -F force=true >/dev/null
+          gh release edit dev --prerelease --title "Latest Dev Build" \
+            --notes "Built from [$GITHUB_SHA]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/commit/$GITHUB_SHA)"
+          gh release upload dev dist/*.whl docs.zip --clobber
+          # Drop wheels from earlier versions (same-named ones were clobbered).
+          keep=$(cd dist && ls *.whl)
+          gh release view dev --json assets \
+            -q '.assets[].name | select(endswith(".whl"))' |
+            { grep -vxF "$keep" || true; } | while read -r a; do
+              gh release delete-asset dev "$a" --yes
+            done
