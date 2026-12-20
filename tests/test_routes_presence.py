@@ -24,6 +24,33 @@ def test_typing_authenticated_stores_record(alice):
     assert row is not None
 
 
+def _typing_rows(user, channel):
+    db = sqlite3.connect(presence_mod.PRESENCE_DB)
+    rows = db.execute(
+        "SELECT channel FROM typing WHERE user = ? AND channel = ?", (user, channel)
+    ).fetchall()
+    db.close()
+    return rows
+
+
+def test_sending_a_message_clears_the_typing_row(alice):
+    alice.post("/typing/general")
+    alice.post("/typing/software")
+    assert alice.post("/send/general", data={"text": "done"}).status_code == 200
+    # The message has arrived, so "alice is typing" must not linger under it —
+    # but only in the channel she sent to.
+    assert _typing_rows("alice", "general") == []
+    assert _typing_rows("alice", "software") == [("software",)]
+
+
+def test_clear_typing_swallows_database_errors(monkeypatch):
+    def broken(*_a, **_k):
+        raise sqlite3.OperationalError("locked")
+
+    monkeypatch.setattr(presence_mod.sqlite3, "connect", broken)
+    presence_mod.clear_typing("alice", "general")  # must not raise
+
+
 # ── GET /typing/<channel> ─────────────────────────────────────────────────────
 
 

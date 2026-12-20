@@ -1962,6 +1962,7 @@ def send(channel):
         db.commit()
     finally:
         db.close()
+    presence.clear_typing(sender, channel)
 
     return "ok"
 

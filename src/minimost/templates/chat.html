@@ -3206,6 +3206,10 @@ function send() {
         body: form
     }).then(r =>  {
         if (r.ok) {
+            // The server cleared our typing row with the send; let the next
+            // keystroke announce typing again straight away rather than
+            // waiting out the throttle window.
+            lastTypingSend = 0;
             msgBox.value = "";
             pendingFiles = [];
             preview.innerHTML = "";

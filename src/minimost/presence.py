@@ -390,6 +390,24 @@ def typing_start(channel):
     return "", 204
 
 
+def clear_typing(user: str, channel: str) -> None:
+    """Forget that *user* is typing in *channel*.
+
+    Called when they send a message: the message they were typing has arrived,
+    so leaving the row to age out would keep "X is typing…" on everyone's
+    screen for up to five seconds underneath the very message it announced.
+    Best-effort, like the indicator itself.
+    """
+    try:
+        db = sqlite3.connect(PRESENCE_DB)
+        db.execute(_WAL)
+        db.execute("DELETE FROM typing WHERE user = ? AND channel = ?", (user, channel))
+        db.commit()
+        db.close()
+    except sqlite3.Error:
+        pass
+
+
 @presence_bp.route("/typing/<channel>", methods=["GET"])
 def typing_get(channel):
     """Return the list of users currently typing in a channel.
