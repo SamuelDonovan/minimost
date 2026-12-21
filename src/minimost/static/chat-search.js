@@ -527,7 +527,7 @@ function formatText(text) {
     const langLabel = lang
       ? `<span class="msg-code-lang">${escapeHtml(lang)}</span>`
       : `<span></span>`;
-    const copyBtn = `<button class="code-copy-btn" onclick="copyCodeBlock(this)" title="Copy code">Copy</button>`;
+    const copyBtn = `<button class="code-copy-btn" onclick="copyCodeBlock(this)" title="Copy code" aria-label="Copy code">${_COPY_ICON}<span class="code-copy-label">Copy</span></button>`;
     return `<div class="msg-code-block"><div class="msg-code-header">${langLabel}${copyBtn}</div><pre class="msg-code-pre"><code>${highlighted}</code></pre></div>`;
   });
 
@@ -539,17 +539,28 @@ function formatText(text) {
   return safe;
 }
 
+const _COPY_ICON =
+  '<svg class="code-copy-icon" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="13" height="13" fill="currentColor" viewBox="0 0 16 16"><path fill-rule="evenodd" d="M4 2a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zm2-1a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V2a1 1 0 0 0-1-1zM2 5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1v-1h1v1a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h1v1z"/></svg>';
+const _COPIED_ICON =
+  '<svg class="code-copy-icon" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="13" height="13" fill="currentColor" viewBox="0 0 16 16"><path d="M13.854 3.646a.5.5 0 0 1 0 .708l-7 7a.5.5 0 0 1-.708 0l-3.5-3.5a.5.5 0 1 1 .708-.708L6.5 10.293l6.646-6.647a.5.5 0 0 1 .708 0"/></svg>';
+
+// Copy a code block's text, then show "Copied" with a tick for two seconds.
 function copyCodeBlock(btn) {
   const code = btn.closest(".msg-code-block").querySelector("code");
-  navigator.clipboard
+  const show = (icon, label, copied) => {
+    btn.innerHTML = `${icon}<span class="code-copy-label">${label}</span>`;
+    btn.classList.toggle("copied", copied);
+  };
+  return navigator.clipboard
     .writeText(code.textContent)
     .then(() => {
-      btn.textContent = "Copied!";
-      setTimeout(() => {
-        btn.textContent = "Copy";
-      }, 2000);
+      show(_COPIED_ICON, "Copied", true);
+      clearTimeout(btn._copyTimer);
+      btn._copyTimer = setTimeout(() => show(_COPY_ICON, "Copy", false), 2000);
     })
-    .catch(() => {});
+    .catch(() => {
+      if (typeof showToast === "function") showToast("Couldn't copy the code.");
+    });
 }
 
 function wrapSelection(el, wrapper) {

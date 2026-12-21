@@ -138,7 +138,7 @@ Because the CA is self-generated, browsers do not trust it until you import
 warning and an installed PWA cannot hide the address bar.
 
 The easiest way to obtain the file is the in-app download link: open the
-**Help** menu (``?``) and, under **Trusting This Site**, click **Download
+**Help** menu (``?``) and, under **Trusting this site**, click **Download
 certificate**.  This downloads ``ca.pem`` from the server's ``/ca.pem``
 endpoint.  (Only the public CA certificate is served there; the signing key is
 never exposed.)

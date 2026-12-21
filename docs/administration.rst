@@ -171,7 +171,7 @@ alice --base-url https://<server>:6767``.
 Account Deletion
 ~~~~~~~~~~~~~~~~
 
-Users can delete their own account from **Settings → Danger Zone**. Two modes
+Users can delete their own account from **Account → Danger zone**. Two modes
 are available, both requiring the user to enter their current password before
 anything is changed.
 

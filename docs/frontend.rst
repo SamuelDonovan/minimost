@@ -314,7 +314,7 @@ custom items at the end of both the reaction and composer emoji pickers.
   so a message of only custom emoji is shown large.
 * **As reactions** the key is ``:name:``, which never collides with a built-in
   reaction name. ``reactionGlyphHtml()`` draws the image on the chip.
-* **Managing** happens in the Custom Emoji dialog, opened from "+ Add custom
+* **Managing** happens in the Custom emoji dialog, opened from "+ Add custom
   emoji" under either picker. Still images are scaled to 128 px in a canvas
   before upload; GIF and WebP are sent as-is to keep animation. Only the
   uploader sees a Delete button.
@@ -1158,9 +1158,8 @@ relative colour syntax, so every hue stays readable, custom picks included.
 Avatar initials sit on the user's colour rather than the page, so they stay
 white.
 
-**Settings.** Picking a theme previews it at once through
-``window.applyTheme()``. Closing the dialog any way other than Save puts the
-saved theme back. ``closeModal()`` fires a ``modalclose`` event that Settings
-listens for, so Escape and backdrop clicks are covered as well as Cancel. A
-theme change arriving from another device over SSE applies at once, unless
-Settings is open with a preview showing.
+**Settings.** Every control in the Settings dialog applies and saves the
+moment it changes (``saveSettingsNow()`` in ``chat-settings.js``); there is no
+Save or Cancel, just Done. Picking a theme applies it at once through
+``window.applyTheme()`` and saves it. A theme change arriving from another
+device over SSE applies at once, unless Settings is open.

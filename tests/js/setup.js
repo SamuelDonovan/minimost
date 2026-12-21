@@ -345,7 +345,6 @@ const IDS = [
   "account-main-view",
   "settings-enter-to-send",
   "native-notif-hint",
-  "settings-cancel-btn",
   "settings-color-reset",
   "settings-bio-count",
   "settings-font-size",

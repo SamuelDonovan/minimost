@@ -478,6 +478,7 @@ document
       }
     }
     _updateNativeNotifIcon();
+    saveSettingsNow();
   });
 
 function _updateNotifyActiveIcon() {
@@ -490,16 +491,31 @@ document
   .getElementById("settings-notify-active")
   .addEventListener("change", _updateNotifyActiveIcon);
 
-// Choosing a theme previews it at once; Cancel puts the saved one back.
+// Settings take effect, and are saved, the moment they change: there is no
+// Save button to forget, and the theme or font size you see is the one you get.
 document.getElementById("settings-theme").addEventListener("change", (e) => {
   globalThis.applyTheme?.(e.target.value);
+  saveSettingsNow();
 });
 
 document.getElementById("settings-font-size").addEventListener("input", (e) => {
   document.getElementById("settings-font-size-label").textContent =
     `(${e.target.value}px)`;
-  applyChatFontSize(Number(e.target.value));
+  const size = Number(e.target.value);
+  applyChatFontSize(size);
+  saveChatFontSizeSoon(size);
 });
+
+for (const id of [
+  "settings-enter-key",
+  "settings-notif-sounds",
+  "settings-notif-sound",
+  "settings-notify-active",
+]) {
+  document
+    .getElementById(id)
+    .addEventListener("change", () => saveSettingsNow());
+}
 
 document
   .getElementById("settings-name-color")
@@ -532,16 +548,12 @@ function closeSettings() {
   closeModal(settingsModal);
 }
 
-// However the dialog closes, drop the theme preview: after Save the saved
-// theme is the one just chosen; after Cancel, Escape or a backdrop click it is
-// the one from before.
+// Belt and braces: whatever closes the dialog, show the theme that is saved.
 settingsModal.addEventListener("modalclose", _applySavedTheme);
 
-document
-  .getElementById("settings-cancel-btn")
-  .addEventListener("click", closeSettings);
-
-document.getElementById("settings-save-btn").addEventListener("click", () => {
+// Read every control in the Settings dialog, apply it, and save it to the
+// account (so the same choices apply on every machine). Runs on each change.
+function saveSettingsNow() {
   // Font size
   const fontSize = Number(document.getElementById("settings-font-size").value);
   applyChatFontSize(fontSize);
@@ -576,7 +588,9 @@ document.getElementById("settings-save-btn").addEventListener("click", () => {
     notifyWhenActive,
     theme,
   }).catch(() => {});
+}
 
+document.getElementById("settings-save-btn").addEventListener("click", () => {
   closeSettings();
 });
 
@@ -655,21 +669,21 @@ let _deleteType = null;
 
 const _deleteInfo = {
   soft: {
-    title: "Soft Delete Account",
+    title: "Soft delete account",
     warning: `<p>Your login credentials will be permanently removed and your messages will be
             re-attributed to <strong>Deleted User</strong>. You will no longer be able to log in
             or recover your account.</p>
             <p>Message content and chat history will remain visible to other users.</p>
             <p>Your username will be retired and cannot be registered again.</p>`,
-    btnLabel: "Soft Delete My Account",
+    btnLabel: "Soft delete my account",
   },
   hard: {
-    title: "Hard Delete Account",
+    title: "Hard delete account",
     warning: `<p>Your account <strong>and every message you have ever sent</strong> will be
             permanently and irreversibly deleted from all channels and conversations.</p>
             <p>Your username will be retired and cannot be registered again.</p>
             <p>This action cannot be undone under any circumstances.</p>`,
-    btnLabel: "Permanently Delete Everything",
+    btnLabel: "Permanently delete everything",
   },
 };
 

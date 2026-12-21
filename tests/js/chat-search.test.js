@@ -837,7 +837,7 @@ describe("text formatters", () => {
 
 // ── copyCodeBlock ─────────────────────────────────────────────────────────────
 describe("copyCodeBlock()", () => {
-  test("writes code text to clipboard and shows Copied!", async () => {
+  test("writes code text to clipboard and shows Copied", async () => {
     global.navigator.clipboard = { writeText: jest.fn().mockResolvedValue() };
     document.body.innerHTML += `
             <div class="msg-code-block">
@@ -851,7 +851,8 @@ describe("copyCodeBlock()", () => {
     expect(global.navigator.clipboard.writeText).toHaveBeenCalledWith(
       'print("hello")',
     );
-    expect(btn.textContent).toBe("Copied!");
+    expect(btn.textContent).toBe("Copied");
+    expect(btn.classList.contains("copied")).toBe(true);
   });
 });
 

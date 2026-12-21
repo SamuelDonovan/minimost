@@ -162,7 +162,7 @@ Connection Is Not Private" in Safari. There are two ways past it:
   browsers ask again later, and an installed app cannot hide its address bar.
 - **Trust MiniMost's CA** — recommended for regular use. Download it from
   ``https://<server>:<port>/ca.pem``, or press ``?`` in MiniMost and click
-  **Download certificate** under **Trusting This Site**, then import it as
+  **Download certificate** under **Trusting this site**, then import it as
   described in :ref:`Trusting the Certificate`. This is done once per device:
   the server certificate renews itself, signed by the same CA, so there is
   nothing to re-import.

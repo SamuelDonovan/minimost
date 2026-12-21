@@ -255,7 +255,7 @@ MiniMost always serves HTTPS, because browsers only allow the microphone, camera
 You have two ways past it:
 
 - **Continue anyway.** In Chrome or Edge, click **Advanced** → **Proceed to … (unsafe)**. In Firefox, click **Advanced…** → **Accept the Risk and Continue**. In Safari, click **Show Details** → **visit this website**. Quick for trying MiniMost out, but the address bar keeps saying "Not secure", some browsers ask again later, and an installed app can't hide its address bar.
-- **Trust MiniMost's CA (recommended for regular use).** Download it from `https://<server-ip>:<port>/ca.pem`, or in MiniMost press `?` and click **Download certificate** under **Trusting This Site**. Then import it:
+- **Trust MiniMost's CA (recommended for regular use).** Download it from `https://<server-ip>:<port>/ca.pem`, or in MiniMost press `?` and click **Download certificate** under **Trusting this site**. Then import it:
   - **Chrome / Edge:** open `chrome://certificate-manager` → **Local certificates** → **Trusted Certificates** → **Import**, choose the file, and restart the browser.
   - **Firefox:** **Settings** → **Privacy & Security** → **Certificates** → **View Certificates…** → **Authorities** → **Import…**, then tick **Trust this CA to identify websites**.
   - **Other devices and system-wide:** see [Trusting the certificate](https://minimost.readthedocs.io/en/latest/deployment.html#trusting-the-certificate) in the docs.

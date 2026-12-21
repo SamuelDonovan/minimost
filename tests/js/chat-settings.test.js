@@ -244,11 +244,11 @@ describe("openSettings()", () => {
   });
 });
 
-// ── closeSettings / cancel button ─────────────────────────────────────────────
-describe("settings-cancel-btn", () => {
+// ── Done button ────────────────────────────────────────────────────────────────
+describe("settings Done button", () => {
   test("hides modal on click", () => {
     document.getElementById("settings-modal").style.display = "flex";
-    document.getElementById("settings-cancel-btn").click();
+    document.getElementById("settings-save-btn").click();
     expect(document.getElementById("settings-modal").style.display).toBe(
       "none",
     );
@@ -270,7 +270,7 @@ describe("showDeleteConfirm() / cancelDeleteConfirm()", () => {
   test('showDeleteConfirm sets title for "hard"', () => {
     showDeleteConfirm("hard");
     expect(document.getElementById("settings-delete-title").textContent).toBe(
-      "Hard Delete Account",
+      "Hard delete account",
     );
   });
 
@@ -538,20 +538,33 @@ describe("updateMembersCount()", () => {
 });
 
 // ── settings-save-btn ─────────────────────────────────────────────────────────
-describe("settings-save-btn", () => {
-  test("saves prefs to the account and closes the modal", () => {
+describe("settings save as they change", () => {
+  test("changing a control saves every setting to the account", () => {
     document.getElementById("settings-font-size").value = "17";
-    document.getElementById("settings-modal").style.display = "flex";
-    document.getElementById("settings-save-btn").click();
-    expect(lastPrefsPost()).toMatchObject({ chatFontSize: 17 });
+    const enter = document.getElementById("settings-enter-key");
+    enter.innerHTML =
+      '<option value="send"></option><option value="newline"></option>';
+    enter.value = "newline";
+    enter.dispatchEvent(new Event("change"));
+    expect(lastPrefsPost()).toMatchObject({
+      chatFontSize: 17,
+      enterToSend: false,
+    });
     expect(getPref("chatFontSize")).toBe(17);
+  });
+
+  test("Done closes without posting anything", () => {
+    document.getElementById("settings-modal").style.display = "flex";
+    global.fetch.mockClear();
+    document.getElementById("settings-save-btn").click();
+    expect(global.fetch).not.toHaveBeenCalled();
     expect(document.getElementById("settings-modal").style.display).toBe(
       "none",
     );
   });
 
   test("does not POST to /settings (profile save moved to the account modal)", () => {
-    document.getElementById("settings-save-btn").click();
+    saveSettingsNow();
     const calls = global.fetch.mock.calls.map((c) => c[0]);
     expect(calls.some((u) => u === "/settings")).toBe(false);
   });
@@ -653,18 +666,11 @@ describe("notification sound picker", () => {
     expect(audioUrls()).toEqual(["/static/notifications/pop.mp3"]);
   });
 
-  test("save persists the choice", () => {
+  test("picking a sound saves it", () => {
     picker().value = "chime";
-    document.getElementById("settings-save-btn").click();
+    picker().dispatchEvent(new Event("change"));
     expect(notifSound).toBe("chime");
     expect(lastPrefsPost()).toMatchObject({ notifSound: "chime" });
-  });
-
-  test("cancel leaves the saved choice alone", () => {
-    picker().value = "chime";
-    document.getElementById("settings-cancel-btn").click();
-    expect(notifSound).toBe("marimba");
-    expect(lastPrefsPost()).toBeNull();
   });
 
   test("an id the picker no longer offers falls back to the first option", () => {
@@ -711,15 +717,15 @@ describe("settings-notify-active change", () => {
     );
   });
 
-  test("save persists the toggle to the account", () => {
+  test("toggling saves it to the account", () => {
     const cb = document.getElementById("settings-notify-active");
     cb.checked = true;
-    document.getElementById("settings-save-btn").click();
+    cb.dispatchEvent(new Event("change"));
     expect(lastPrefsPost()).toMatchObject({ notifyWhenActive: true });
     expect(notifyWhenActive).toBe(true);
 
     cb.checked = false;
-    document.getElementById("settings-save-btn").click();
+    cb.dispatchEvent(new Event("change"));
     expect(lastPrefsPost()).toMatchObject({ notifyWhenActive: false });
     expect(notifyWhenActive).toBe(false);
   });
@@ -798,23 +804,16 @@ describe("theme picker", () => {
     expect(applyTheme).toHaveBeenLastCalledWith("contrast");
   });
 
-  test("Save stores the theme and keeps it", () => {
-    openSettings();
-    document.getElementById("settings-theme").value = "light";
-    document.getElementById("settings-save-btn").click();
-    expect(lastPrefsPost()).toMatchObject({ theme: "light" });
-    expect(applyTheme).toHaveBeenLastCalledWith("light");
-  });
-
-  test("closing without saving reverts the preview, however it closes", () => {
+  test("choosing a theme saves it, and it stays after closing", () => {
     _preferences.theme = "dark";
     openSettings();
     const picker = document.getElementById("settings-theme");
     picker.value = "light";
     picker.dispatchEvent(new Event("change"));
+    expect(lastPrefsPost()).toMatchObject({ theme: "light" });
     // Escape and the backdrop go straight through closeModal().
     closeModal(document.getElementById("settings-modal"));
-    expect(applyTheme).toHaveBeenLastCalledWith("dark");
+    expect(applyTheme).toHaveBeenLastCalledWith("light");
   });
 
   test("a theme changed on another device applies here", () => {

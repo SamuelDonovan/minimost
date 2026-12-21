@@ -34,14 +34,16 @@
 <button id="sidebar-backdrop" aria-label="Close sidebar" onclick="closeSidebar()"></button>
 <nav id="sidebar" aria-label="Channels and direct messages">
     <div id="sidebar-static">
-        <button id="new-dm-btn" class="icon-btn" title="Start new direct message">
+        <div id="sidebar-brand" aria-hidden="true">
+            <img src="{{ url_for('static', filename='minimost-icon-32.svg') }}" alt="" width="22" height="22">
+            <span><span class="brand-mini">Mini</span><span class="brand-most">Most</span></span>
+        </div>
+        <button id="new-dm-btn" class="icon-btn" title="New message" aria-label="New message">
             <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
-  <path d="M0 1a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H3.5L0 16V1z"/>
-  <path d="M2 2h10v8H2V2z"/>
+                <path d="M15.502 1.94a.5.5 0 0 1 0 .706L14.459 3.69l-2-2L13.502.646a.5.5 0 0 1 .707 0l1.293 1.293zm-1.75 2.456-2-2L4.939 9.21a.5.5 0 0 0-.121.196l-.805 2.414a.25.25 0 0 0 .316.316l2.414-.805a.5.5 0 0 0 .196-.12l6.813-6.814z"/>
+                <path fill-rule="evenodd" d="M1 13.5A1.5 1.5 0 0 0 2.5 15h11a1.5 1.5 0 0 0 1.5-1.5v-6a.5.5 0 0 0-1 0v6a.5.5 0 0 1-.5.5h-11a.5.5 0 0 1-.5-.5v-11a.5.5 0 0 1 .5-.5H9a.5.5 0 0 0 0-1H2.5A1.5 1.5 0 0 0 1 2.5z"/>
             </svg>
-            <span class="icon-text">New DM</span>
         </button>
-        <hr>
     </div>
 
     <div id="sidebar-dynamic"></div>
@@ -300,7 +302,7 @@
                     <span class="icon-text">Emoji</span>
                 </button>
 
-                <button onclick="fileInput.click()" id="attach-btn" class="icon-btn" title="Attach Image">
+                <button onclick="fileInput.click()" id="attach-btn" class="icon-btn" title="Attach a file">
                     <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 24 24"><path d="M18.08,12.42,11.9,18.61a4.25,4.25,0,0,1-6-6l8-8a2.57,2.57,0,0,1,3.54,0,2.52,2.52,0,0,1,0,3.54l-6.9,6.89A.75.75,0,1,1,9.42,14l5.13-5.12a1,1,0,0,0-1.42-1.42L8,12.6a2.74,2.74,0,0,0,0,3.89,2.82,2.82,0,0,0,3.89,0l6.89-6.9a4.5,4.5,0,0,0-6.36-6.36l-8,8A6.25,6.25,0,0,0,13.31,20l6.19-6.18a1,1,0,1,0-1.42-1.42Z"/></svg>
                     <span class="icon-text">Attach</span>
                 </button>
@@ -389,7 +391,7 @@
 
             <p class="settings-section-title">Appearance</p>
             <div class="settings-row">
-                <label for="settings-name-color">Name Color</label>
+                <label for="settings-name-color">Name color</label>
                 <div class="settings-color-preview">
                     <span id="settings-color-preview-name"></span>
                 </div>
@@ -407,7 +409,7 @@
 
             <p class="settings-section-title">Password</p>
             <div class="settings-row">
-                <button type="button" class="icon-btn" id="change-password-btn" onclick="showChangePassword()">Change Password</button>
+                <button type="button" class="icon-btn" id="change-password-btn" onclick="showChangePassword()">Change password</button>
             </div>
 
             <p class="settings-section-title">Sessions</p>
@@ -420,13 +422,13 @@
             </form>
 
             <div class="settings-danger-zone">
-                <p class="settings-section-title settings-danger-title">Danger Zone</p>
+                <p class="settings-section-title settings-danger-title">Danger zone</p>
                 <div class="settings-danger-btns">
                     <button class="settings-danger-btn" onclick="showDeleteConfirm('soft')">
-                        Soft Delete Account
+                        Soft delete account
                     </button>
                     <button class="settings-danger-btn settings-danger-btn-hard" onclick="showDeleteConfirm('hard')">
-                        Hard Delete Account
+                        Hard delete account
                     </button>
                 </div>
             </div>
@@ -452,7 +454,7 @@
                 <div id="settings-delete-error" class="settings-delete-error" style="display:none"></div>
             </div>
             <div class="modal-actions" style="margin-top:16px">
-                <button type="button" id="settings-delete-confirm-btn" class="settings-danger-btn settings-danger-btn-confirm" onclick="confirmDelete()">Delete My Account</button>
+                <button type="button" id="settings-delete-confirm-btn" class="settings-danger-btn settings-danger-btn-confirm" onclick="confirmDelete()">Delete my account</button>
                 <button type="button" onclick="cancelDeleteConfirm()">Cancel</button>
             </div>
             </form>
@@ -524,7 +526,7 @@
 <div id="create-private-ch-modal" class="modal">
     <dialog open class="modal-content" aria-modal="true" aria-labelledby="create-private-ch-title">
         <div class="modal-header">
-            <h3 id="create-private-ch-title">New Private Channel</h3>
+            <h3 id="create-private-ch-title">New private channel</h3>
             <button class="modal-close-x" onclick="closeCreatePrivateChannel()" title="Close" aria-label="Close">&#x2715;</button>
         </div>
         <label for="private-ch-name">Channel name</label><br>
@@ -546,7 +548,7 @@
 <div id="rename-private-ch-modal" class="modal">
     <dialog open class="modal-content" aria-modal="true" aria-labelledby="rename-private-ch-title">
         <div class="modal-header">
-            <h3 id="rename-private-ch-title">Rename Channel</h3>
+            <h3 id="rename-private-ch-title">Rename channel</h3>
             <button class="modal-close-x" onclick="closeRenameChannel()" title="Close" aria-label="Close">&#x2715;</button>
         </div>
         <input type="text" id="rename-ch-input" placeholder="New channel name" aria-label="New channel name" maxlength="80" style="width:90%; margin-bottom:4px">
@@ -609,7 +611,7 @@
             <p class="settings-section-title">Appearance</p>
 
             <div class="settings-row">
-                <label for="settings-font-size">Font Size <span id="settings-font-size-label"></span></label>
+                <label for="settings-font-size">Font size <span id="settings-font-size-label"></span></label>
                 <input type="range" id="settings-font-size" min="11" max="22" step="1">
             </div>
 
@@ -702,8 +704,8 @@
             </div>
 
             <div class="modal-actions">
-                <button id="settings-save-btn">Save</button>
-                <button id="settings-cancel-btn">Cancel</button>
+                <span class="settings-autosave-note">Changes save automatically</span>
+                <button id="settings-save-btn">Done</button>
             </div>
         </div>
 
@@ -725,7 +727,7 @@
         <!-- Shown only for private channels the user belongs to -->
         <div id="users-modal-add" style="display:none">
             <hr>
-            <h4 style="margin:8px 0">Add Member</h4>
+            <h4 style="margin:8px 0">Add member</h4>
             <div id="add-member-row">
                 <div class="input-suggest-wrap">
                     <input type="text" id="add-member-input" placeholder="Username" aria-label="Username" autocomplete="off">
@@ -770,7 +772,7 @@
 <div id="custom-emoji-modal" class="modal">
     <dialog open class="modal-content" style="max-width:420px" aria-modal="true" aria-labelledby="custom-emoji-title">
         <div class="modal-header">
-            <h3 id="custom-emoji-title">Custom Emoji</h3>
+            <h3 id="custom-emoji-title">Custom emoji</h3>
             <button class="modal-close-x" onclick="closeCustomEmojiModal()" title="Close" aria-label="Close">&#x2715;</button>
         </div>
         <p class="custom-emoji-hint">Custom emoji are shared with everyone. Use them in messages as <code>:name:</code> or as reactions.</p>
@@ -870,7 +872,7 @@
         </section>
 
         <section class="help-sect">
-        <h3 class="help-section">Visual Mode</h3>
+        <h3 class="help-section">Visual mode</h3>
         <ul>
             <li><kbd>v</kbd> – Enter visual mode (highlights most recent message)</li>
             <li><kbd>j</kbd> / <kbd>↓</kbd> – Move selection to next message</li>
@@ -888,7 +890,7 @@
         </section>
 
         <section class="help-sect">
-        <h3 class="help-section">Text Formatting</h3>
+        <h3 class="help-section">Text formatting</h3>
         <ul>
             <li><kbd>Ctrl B</kbd> – Bold · <kbd>Ctrl I</kbd> – Italic</li>
             <li><kbd>Ctrl U</kbd> – Underline · <kbd>Ctrl S</kbd> – Strikethrough</li>
@@ -975,7 +977,7 @@
         </section>
 
         <section class="help-sect">
-        <h3 class="help-section">Media &amp; Display</h3>
+        <h3 class="help-section">Media &amp; display</h3>
         <ul>
             <li>Paste, drag, or use the paperclip to attach any file type</li>
             <li>Images display inline; other files appear as a download link</li>
@@ -988,7 +990,7 @@
         </section>
 
         <section class="help-sect">
-        <h3 class="help-section">Account &amp; Settings</h3>
+        <h3 class="help-section">Account &amp; settings</h3>
         <ul>
             <li>Click your avatar in the header to open your Account — set your status, edit your profile, or sign out</li>
             <li>Choose a display name colour from the palette</li>
@@ -1000,7 +1002,7 @@
         </section>
 
         <section class="help-sect">
-        <h3 class="help-section">Trusting This Site</h3>
+        <h3 class="help-section">Trusting this site</h3>
         <ul>
             <li>If your browser shows <b>“Not secure”</b>, import MiniMost's certificate authority to fix it — this also lets the installed app hide the address bar.</li>
             <li>
@@ -1014,7 +1016,7 @@
         </section>
 
         <section class="help-sect">
-        <h3 class="help-section">Status Indicators</h3>
+        <h3 class="help-section">Status indicators</h3>
         <ul>
             <li><span class="help-presence active"></span> <b>Active</b> – Currently using the app</li>
             <li><span class="help-presence idle"></span> <b>Idle</b> – Away or no recent activity</li>

@@ -421,6 +421,39 @@ select {
   grid-column: 1;
   grid-row: 1;
 }
+/* Read left to right: the channel's name first, its own controls (rename,
+   notifications) beside it, then members, pins and bookmarks after a divider.
+   Done with `order` so the markup, and everything that finds these by id,
+   stays as it is. */
+#topbar-channel > #hamburger-btn {
+  order: 0;
+}
+#topbar-channel > .chan-hash,
+#topbar-channel > #chan {
+  order: 1;
+}
+#topbar-channel > #private-ch-rename-btn {
+  order: 2;
+}
+#topbar-channel > #topbar-notify {
+  order: 3;
+}
+#topbar-channel > #members-btn {
+  order: 4;
+  margin-left: 6px;
+  padding-left: 10px;
+  border-left: 1px solid var(--line-soft);
+  border-radius: 0;
+}
+#topbar-channel > #topbar-pins {
+  order: 5;
+}
+#topbar-channel > #topbar-bookmarks {
+  order: 6;
+}
+#topbar-channel > #vim-mode-indicator {
+  order: 7;
+}
 .chan-hash {
   color: var(--fg-dim);
   margin-right: 1px;
@@ -435,9 +468,46 @@ select {
   flex-direction: column;
   border-right: 1px solid var(--line);
 }
-#sidebar-static {
+/* Header: the app's name, with a compose button for a new message. */
+#sidebar #sidebar-static {
   flex-shrink: 0;
-  padding: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 44px;
+  box-sizing: border-box;
+  padding: 0 10px 0 14px;
+  border-bottom: 1px solid var(--line-faint);
+}
+#sidebar #sidebar-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  cursor: default;
+  font-weight: 700;
+  font-size: 16px;
+  letter-spacing: 0.01em;
+}
+#sidebar-brand .brand-mini {
+  color: var(--fg-strong);
+}
+#sidebar-brand .brand-most {
+  color: var(--accent);
+}
+#sidebar #new-dm-btn {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  justify-content: center;
+  border-radius: 6px;
+  color: var(--fg-soft);
+}
+#sidebar #new-dm-btn:hover,
+#sidebar #new-dm-btn:focus-visible {
+  background: var(--bg-hover);
+  color: var(--fg-strong);
 }
 /* Section dividers: a single hairline. The browser default is a 2px inset
    groove, which read as heavier than anything else in the sidebar. */
@@ -481,8 +551,29 @@ select {
 #sidebar .avatar-wrap .avatar-initials {
   padding: 0;
 }
+/* Channel and DM rows: rounded, with a quiet hover and a selected row tinted
+   with the accent rather than filled with it. */
+#sidebar-dynamic .sidebar-item {
+  border-radius: 6px;
+  margin: 1px 0;
+  padding: 5px 8px;
+  color: var(--fg-soft);
+  transition: background-color 0.12s ease;
+}
+#sidebar-dynamic .sidebar-item:hover {
+  background: var(--bg-hover);
+  color: var(--fg-strong);
+}
 #sidebar div.active,
-#sidebar-dynamic div.active {
+#sidebar-dynamic div.active,
+#sidebar-dynamic .sidebar-item.active:hover {
+  background: color-mix(in srgb, var(--accent) 24%, transparent);
+  color: var(--fg-strong);
+  font-weight: 600;
+}
+/* High contrast keeps the solid fill: a tint is exactly what it avoids. */
+:root[data-resolved-theme="contrast"] #sidebar div.active,
+:root[data-resolved-theme="contrast"] #sidebar-dynamic div.active {
   background: var(--accent);
   color: var(--on-accent);
 }
@@ -2789,14 +2880,21 @@ a {
   user-select: none;
 }
 .code-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   background: none;
-  border: none;
-  color: var(--fg-faint);
+  border: 1px solid transparent;
+  color: var(--fg-muted);
   cursor: pointer;
-  font-size: 0.78em;
-  padding: 2px 6px;
-  border-radius: 3px;
+  font: inherit;
+  font-size: 12px;
+  padding: 2px 8px;
+  border-radius: 5px;
   line-height: 1.4;
+}
+.code-copy-btn.copied {
+  color: var(--fg-success);
 }
 .code-copy-btn:hover {
   color: var(--fg-strong);
@@ -3297,6 +3395,12 @@ a {
     min-width: 34px;
     padding: 0 3px;
   }
+  /* The name stretches to fill the bar, which already sets these apart. */
+  #topbar-channel > #members-btn {
+    margin-left: 0;
+    padding-left: 3px;
+    border-left: 0;
+  }
   /* Settings and Help move into the drawer's footer (#sidebar-footer). */
   #help-btn,
   #settings-btn {
@@ -3502,7 +3606,7 @@ a {
   max-height: 85vh;
   overflow-y: auto;
 }
-/* Save/Cancel sit in the middle of this dialog — the Password and Danger Zone
+/* Save/Cancel sit in the middle of this dialog — the Password and Danger zone
    sections follow them — so on a short window they scrolled out of sight while
    you were still editing the fields above, and the sections below them read as
    though Save covered those too. Pinning the row to the bottom of the scroll
@@ -3762,13 +3866,18 @@ a {
   background: var(--accent-hover);
   border-color: var(--accent-hover);
 }
-#settings-cancel-btn,
+/* Settings save as they change; the note sits on the left of the Done button. */
+.settings-autosave-note {
+  margin-right: auto;
+  align-self: center;
+  font-size: 12px;
+  color: var(--fg-muted);
+}
 #status-cancel-btn {
   background: transparent;
   color: var(--fg-soft);
   border: 1px solid var(--line-strong);
 }
-#settings-cancel-btn:hover,
 #status-cancel-btn:hover {
   background: var(--bg-elevated);
   border-color: var(--line-heavy);
