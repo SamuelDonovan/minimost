@@ -155,6 +155,24 @@
                     <path d="M12.146.146a.5.5 0 0 1 .708 0l3 3a.5.5 0 0 1 0 .708l-10 10a.5.5 0 0 1-.168.11l-5 2a.5.5 0 0 1-.65-.65l2-5a.5.5 0 0 1 .11-.168l10-10zM11.207 2.5 13.5 4.793 14.793 3.5 12.5 1.207 11.207 2.5zm1.586 3L10.5 3.207 4 9.707V10h.5a.5.5 0 0 1 .5.5v.5h.5a.5.5 0 0 1 .5.5v.5h.293l6.5-6.5zm-9.761 5.175-.106.106-1.528 3.821 3.821-1.528.106-.106A.5.5 0 0 1 5 12.5V12h-.5a.5.5 0 0 1-.5-.5V11h-.5a.5.5 0 0 1-.468-.325z"/>
                 </svg>
             </button>
+            <!-- Per-channel notification level and mute (chat-notify.js). The
+                 bell's glyph shows the current setting at a glance. -->
+            <div id="topbar-notify">
+                <button id="notify-btn" class="icon-btn" title="Notification settings for this channel" aria-label="Notification settings for this channel" aria-haspopup="menu" aria-expanded="false" onclick="toggleNotifyMenu()">
+                    <svg class="notify-icon notify-icon-all" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16"><path d="M8 16a2 2 0 0 0 2-2H6a2 2 0 0 0 2 2zM8 1.918l-.797.161A4.002 4.002 0 0 0 4 6c0 .628-.134 2.197-.459 3.742-.16.767-.376 1.566-.663 2.258h10.244c-.287-.692-.502-1.49-.663-2.258C12.134 8.197 12 6.628 12 6a4.002 4.002 0 0 0-3.203-3.92L8 1.917zM14.22 12c.223.447.481.801.78 1H1c.299-.199.557-.553.78-1C2.68 10.2 3 6.88 3 6c0-2.42 1.72-4.44 4.005-4.901a1 1 0 1 1 1.99 0A5.002 5.002 0 0 1 13 6c0 .88.32 4.2 1.22 6z"/></svg>
+                    <svg class="notify-icon notify-icon-mentions" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16"><path d="M13.106 7.222c0-2.967-2.249-5.032-5.482-5.032-3.35 0-5.646 2.318-5.646 5.702 0 3.493 2.235 5.708 5.762 5.708.862 0 1.689-.123 2.304-.335v-.862c-.43.199-1.354.328-2.29.328-2.926 0-4.813-1.88-4.813-4.798 0-2.844 1.921-4.881 4.594-4.881 2.735 0 4.608 1.688 4.608 4.156 0 1.682-.554 2.769-1.416 2.769-.492 0-.772-.28-.772-.76V5.206H8.923v.834h-.11c-.266-.595-.881-.964-1.6-.964-1.4 0-2.378 1.162-2.378 2.823 0 1.737.957 2.906 2.379 2.906.8 0 1.415-.39 1.709-1.087h.11c.081.67.703 1.148 1.503 1.148 1.572 0 2.57-1.415 2.57-3.643zm-7.177.704c0-1.197.54-1.907 1.456-1.907.93 0 1.524.738 1.524 1.907S8.308 9.84 7.371 9.84c-.895 0-1.442-.725-1.442-1.914z"/></svg>
+                    <svg class="notify-icon notify-icon-off" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16"><path d="M5.164 14H15c-1.5-1-2-5.902-2-7 0-.264-.02-.523-.06-.776L5.164 14zm6.288-10.617A4.988 4.988 0 0 0 8.995 2.1a1 1 0 1 0-1.99 0A5.002 5.002 0 0 0 3 7c0 .898-.335 4.342-1.278 6.113l9.73-9.73zM10 15a2 2 0 1 1-4 0h4zm-9.375.625a.53.53 0 0 0 .75.75l14.75-14.75a.53.53 0 0 0-.75-.75L.625 15.625z"/></svg>
+                </button>
+                <div id="notify-menu" class="notify-menu" role="menu" aria-label="Notifications for this channel">
+                    <div class="notify-menu-title">Notify me about</div>
+                    <button type="button" role="menuitemradio" class="notify-option" data-level="all" aria-checked="false">All new messages</button>
+                    <button type="button" role="menuitemradio" class="notify-option" data-level="mentions" aria-checked="false">Mentions only</button>
+                    <button type="button" role="menuitemradio" class="notify-option" data-level="none" aria-checked="false">Nothing</button>
+                    <div class="notify-menu-sep" role="separator"></div>
+                    <button type="button" role="menuitemcheckbox" id="notify-mute-btn" class="notify-option" aria-checked="false">Mute channel</button>
+                    <div class="notify-menu-hint">A muted channel never alerts, is dimmed in the sidebar and leaves your unread total — except for mentions of you.</div>
+                </div>
+            </div>
             <span id="vim-mode-indicator">-- visual --</span>
         </div>
     </div>
@@ -913,6 +931,8 @@
             <li>Click <b>+</b> next to Channels to create a private invite-only channel</li>
             <li>Private channel members can add or remove people and rename the channel</li>
             <li>The people icon in the header lists who is in the channel and how to reach them</li>
+            <li>The bell beside a channel's name sets what it notifies you about: all new messages, mentions only, or nothing</li>
+            <li>The same menu <b>mutes</b> a channel: no alerts, dimmed in the sidebar and left out of your unread total — mentions of you still count</li>
             <li>Set a <b>status</b> such as "In a meeting" from Account (your avatar, top right); choose when it clears itself, and others see its emoji beside your name</li>
         </ul>
         </section>
@@ -2354,6 +2374,7 @@ function switchChannel(c) {
 
     // Leaving a channel ends any "mark unread" hold on it (chat-notify.js).
     releaseMarkReadHold();
+    closeNotifyMenu();
 
     // The "Mentions" pseudo-channel is a read-only aggregated list, not a real
     // channel — it has its own render path and must skip mark_read/polling.
@@ -2380,6 +2401,8 @@ function switchChannel(c) {
     document.getElementById("input").style.display = "";
     const _membersBtn = document.getElementById("members-btn");
     if (_membersBtn) _membersBtn.style.display = "";
+    const _notifyWrap = document.getElementById("topbar-notify");
+    if (_notifyWrap) _notifyWrap.style.display = "";
 
     channel = c;
     lastTs = 0;
@@ -2457,6 +2480,7 @@ function switchChannel(c) {
         .finally(() => fetch(`/mark_read/${c}`, { method: "POST" }));
 
     _cleanupStandaloneShare();
+    updateNotifyButton();
     updateCallButton();
     refreshActiveChannelCall();
     updateMembersCount();
@@ -3184,17 +3208,21 @@ function applyMessages(data, requestedChannel = channel) {
             // a long message lands already collapsed.
             observeMsgCollapse([...newNodes, ...rerendered]);
 
-            const mentionAlert = mentionMsg && notifyArmed;
+            // The channel's own notification level (see channelNotifyLevel):
+            // "mentions" lets only a mention through, "none" (or muted) nothing.
+            const notifyLevel = channelNotifyLevel(channel);
+            const mentionAlert = mentionMsg && notifyArmed && notifyLevel !== "none";
 
             // Play the alert sound when the page is inactive and gets any new
             // message, or — even when focused — when the user is mentioned.
             // Messages in other channels are handled by maybeNotifyUnread;
             // playNotifSound is debounced so the two paths can't double-play.
-            const backgroundAlert = playNewMsgSound && !pageActive();
+            const alertsOnAll = notifyLevel === "all";
+            const backgroundAlert = playNewMsgSound && !pageActive() && alertsOnAll;
             // "Notify while active" alerts on focused messages too, but only
             // once the channel's baseline load is done — otherwise opening a
             // channel with unread history would announce all of it.
-            const activeAlert = playNewMsgSound && notifyWhenActive && notifyArmed;
+            const activeAlert = playNewMsgSound && notifyWhenActive && notifyArmed && alertsOnAll;
             if (backgroundAlert || activeAlert || mentionAlert) {
                 playNotifSound();
             }

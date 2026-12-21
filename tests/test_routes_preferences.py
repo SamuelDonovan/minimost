@@ -197,3 +197,45 @@ def test_auth_pages_follow_the_os(client):
         html = client.get(path).get_data(as_text=True)
         assert '<html lang="en" data-theme="system">' in html
         assert "window.applyTheme" in html
+
+
+# ── Per-channel notification settings ────────────────────────────────────────
+
+
+def test_channel_notify_levels_are_saved(alice):
+    resp = _post(
+        alice,
+        {"channelNotify": {"general": "mentions", "dm:alice:bob": "none"}},
+    )
+    assert resp.status_code == 200
+    assert resp.get_json()["channelNotify"] == {
+        "general": "mentions",
+        "dm:alice:bob": "none",
+    }
+
+
+def test_channel_notify_drops_the_default_level(alice):
+    resp = _post(alice, {"channelNotify": {"general": "all", "software": "none"}})
+    assert resp.get_json()["channelNotify"] == {"software": "none"}
+
+
+def test_muted_channels_are_saved_without_duplicates(alice):
+    resp = _post(alice, {"mutedChannels": ["general", "private:3", "general"]})
+    assert resp.status_code == 200
+    assert resp.get_json()["mutedChannels"] == ["general", "private:3"]
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"channelNotify": {"general": "loud"}},
+        {"channelNotify": ["general"]},
+        {"channelNotify": {"": "none"}},
+        {"channelNotify": {"x" * 301: "none"}},
+        {"mutedChannels": "general"},
+        {"mutedChannels": [3]},
+        {"mutedChannels": ["c{0}".format(i) for i in range(501)]},
+    ],
+)
+def test_channel_settings_are_validated(alice, body):
+    assert _post(alice, body).status_code == 400

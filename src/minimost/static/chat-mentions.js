@@ -296,6 +296,10 @@ function applyMentions(items) {
   mentionItems = items;
   renderMentionsSidebar();
   if (channel === MENTIONS_CHANNEL) renderMentionsView();
+  // Muted and mentions-only channels count (and alert on) their mentions, so
+  // the totals depend on this list as well as on the unread counts.
+  if (typeof refreshUnreadIndicators === "function") refreshUnreadIndicators();
+  if (typeof maybeNotifyUnread === "function") maybeNotifyUnread();
 }
 
 // Insert/update the single "Mentions" sidebar entry at the top of the dynamic
@@ -370,6 +374,8 @@ function openMentionsChannel() {
   if (chanHash) chanHash.style.visibility = "hidden";
   const renameBtn = document.getElementById("private-ch-rename-btn");
   if (renameBtn) renameBtn.style.display = "none";
+  const notifyWrap = document.getElementById("topbar-notify");
+  if (notifyWrap) notifyWrap.style.display = "none";
   const membersBtn = document.getElementById("members-btn");
   if (membersBtn) membersBtn.style.display = "none";
   document.getElementById("call-btn").style.display = "none";

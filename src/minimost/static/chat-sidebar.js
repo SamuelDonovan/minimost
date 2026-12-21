@@ -137,6 +137,7 @@ function applyChannelUnreads(counts) {
   refreshUnreadIndicators();
 
   for (const [ch, count] of Object.entries(counts)) {
+    unreadByChannel[ch] = count;
     const el = document.querySelector(`[data-channel="${ch}"]`);
     if (el) updateChannelUnreadBadge(el, ch, count);
   }
@@ -160,9 +161,14 @@ function applyPrivateChannels(channels) {
   const seen = new Set();
   let insertAfter = header;
 
+  // Rebuilt from scratch: a channel the user has left must stop counting.
+  for (const ch of Object.keys(unreadByChannel)) {
+    if (ch.startsWith("private:")) delete unreadByChannel[ch];
+  }
   channels.forEach((pc) => {
     privateChannelMap[pc.channel] = pc.name;
     privateChannelMembers[pc.channel] = pc.members || [];
+    unreadByChannel[pc.channel] = pc.unread;
     const el = sidebarEntry(pc.name, pc.channel, pc.unread);
     bindPCTooltip(el);
     seen.add(pc.channel);
@@ -210,7 +216,11 @@ function applyDMs(dms) {
 
   let insertAfter = dmHeader;
 
+  for (const ch of Object.keys(unreadByChannel)) {
+    if (ch.startsWith("dm:")) delete unreadByChannel[ch];
+  }
   dms.forEach((dm) => {
+    unreadByChannel[dm.channel] = dm.unread;
     const label = "@ " + dm.users.join(", ");
     const el = sidebarEntry(label, dm.channel, dm.unread);
 
@@ -490,12 +500,77 @@ let lastNotifiedTotal = 0;
 globalThis.lastMentionNotifAt = 0;
 const notifReadyAt = Date.now() + 6000;
 
-function grandTotalUnread() {
+// ── Per-channel notification settings ───────────────────────────────────────
+// Each channel alerts at one of three levels: "all" (the default), "mentions"
+// (only an @-mention of you, or @everyone, alerts) or "none". Muting a channel
+// silences it as "none" does and also dims it in the sidebar and drops its
+// unread messages from the total in the tab title and app badge — though an
+// unread @-mention there still counts, so nobody can quietly lose one. Both
+// live in the account preferences (channelNotify, mutedChannels).
+
+// The newest unread count seen for every channel, filled from the three
+// unread feeds (public, private, DMs) so the totals can leave some out.
+const unreadByChannel = {};
+
+function _channelPref(key) {
+  return typeof getPref === "function" ? getPref(key) : undefined;
+}
+
+function isChannelMuted(ch) {
+  const muted = _channelPref("mutedChannels");
+  return Array.isArray(muted) && muted.includes(ch);
+}
+
+function channelNotifyLevel(ch) {
+  if (isChannelMuted(ch)) return "none";
+  return _channelPref("channelNotify")?.[ch] || "all";
+}
+
+// Unread @-mentions of the user, counted per channel.
+function _mentionCountsByChannel() {
+  const counts = {};
+  const items = typeof mentionItems === "undefined" ? [] : mentionItems;
+  for (const m of items) counts[m.channel] = (counts[m.channel] || 0) + 1;
+  return counts;
+}
+
+// How far the plain sum of unread counts must move for one purpose:
+//   "badge" — what the title, app badge and favicon show: muted channels
+//             count only their unread mentions.
+//   "alert" — what may ring: channels below "all" count only their mentions,
+//             and those set to "none" (or muted) count nothing.
+function unreadAdjustment(kind) {
+  const mentions = _mentionCountsByChannel();
+  let adjust = 0;
+  for (const [ch, unread] of Object.entries(unreadByChannel)) {
+    if (!unread) continue;
+    const mentioned = Math.min(mentions[ch] || 0, unread);
+    if (kind === "badge") {
+      if (isChannelMuted(ch)) adjust += mentioned - unread;
+    } else {
+      const level = channelNotifyLevel(ch);
+      if (level === "mentions") adjust += mentioned - unread;
+      else if (level === "none") adjust -= unread;
+    }
+  }
+  return adjust;
+}
+
+function rawTotalUnread() {
   return channelUnreadCount + privateChannelUnreadCount + lastUnreadCount;
 }
 
+function grandTotalUnread() {
+  return Math.max(0, rawTotalUnread() + unreadAdjustment("badge"));
+}
+
+// The unread total that is allowed to raise an alert; see unreadAdjustment.
+function alertTotalUnread() {
+  return Math.max(0, rawTotalUnread() + unreadAdjustment("alert"));
+}
+
 function maybeNotifyUnread() {
-  const total = grandTotalUnread();
+  const total = alertTotalUnread();
   if (
     Date.now() >= notifReadyAt &&
     total > lastNotifiedTotal &&
@@ -509,7 +584,7 @@ function maybeNotifyUnread() {
       Date.now() - globalThis.lastMentionNotifAt > 2000 &&
       !justRenderedInActiveChannel()
     )
-      sendDesktopNotification(total);
+      sendDesktopNotification(grandTotalUnread());
   }
   lastNotifiedTotal = total;
 }
@@ -696,6 +771,8 @@ function applyUnreadCount(data) {
 
 const LOCK_ICON_PATH =
   "M8 1a2 2 0 0 1 2 2v4H6V3a2 2 0 0 1 2-2zm3 6V3a3 3 0 0 0-6 0v4a2 2 0 0 0-2 2v5a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2z";
+const BELL_SLASH_ICON_PATH =
+  "M5.164 14H15c-1.5-1-2-5.902-2-7 0-.264-.02-.523-.06-.776L5.164 14zm6.288-10.617A4.988 4.988 0 0 0 8.995 2.1a1 1 0 1 0-1.99 0A5.002 5.002 0 0 0 3 7c0 .898-.335 4.342-1.278 6.113l9.73-9.73zM10 15a2 2 0 1 1-4 0h4zm-9.375.625a.53.53 0 0 0 .75.75l14.75-14.75a.53.53 0 0 0-.75-.75L.625 15.625z";
 
 // A small inline icon for a sidebar label. Decorative, so the label text (and
 // the row's aria-label) carries the meaning; *title* is a hover hint.
@@ -717,6 +794,30 @@ function sidebarIcon(path, title) {
     svg.appendChild(t);
   }
   return svg;
+}
+
+// Dim a muted channel's row and mark it with a crossed-out bell.
+function paintChannelMuted(row, ch) {
+  const muted = isChannelMuted(ch);
+  row.classList.toggle("muted", muted);
+  row.querySelector(".sidebar-muted-icon")?.remove();
+  if (muted) {
+    const icon = sidebarIcon(BELL_SLASH_ICON_PATH, "Muted");
+    icon.classList.add("sidebar-muted-icon");
+    row.querySelector(".sidebar-item-open")?.appendChild(icon);
+  }
+}
+
+// Repaint every row's muted state and the unread totals after the user's
+// channel notification settings change (here or in another tab).
+function refreshChannelMuteState() {
+  document
+    .querySelectorAll("#sidebar-dynamic .sidebar-item[data-channel]")
+    .forEach((row) => paintChannelMuted(row, row.dataset.channel));
+  refreshUnreadIndicators();
+  // Re-baseline, so un-muting a channel full of unread messages does not
+  // read as a burst of new ones and ring.
+  lastNotifiedTotal = alertTotalUnread();
 }
 
 // Build (or refresh) one sidebar row.
@@ -813,6 +914,8 @@ function sidebarEntry(label, channelName, unread = 0) {
     // text is what the row's accessible name is built from.
     open.insertBefore(sidebarIcon(LOCK_ICON_PATH), labelSpan);
   }
+
+  paintChannelMuted(d, channelName);
 
   if (unread > 0) {
     const badge = document.createElement("span");

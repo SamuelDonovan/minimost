@@ -198,6 +198,7 @@ describe("mentions channel", () => {
       "chan",
       "typing-indicator",
       "private-ch-rename-btn",
+      "topbar-notify",
       "members-btn",
       "call-btn",
       "topbar-share-btn",

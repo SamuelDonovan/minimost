@@ -101,6 +101,9 @@ function applyPreferences(prefs) {
   const oldTheme = getPref("theme");
   _preferences = { ...prefs };
   _syncPreferenceState();
+  // Per-channel notification settings may have changed on another device.
+  if (typeof refreshChannelMuteState === "function") refreshChannelMuteState();
+  if (typeof updateNotifyButton === "function") updateNotifyButton();
   // Leave an open Settings dialog's live preview alone; it reverts to the
   // saved theme (this one) when the dialog closes.
   if (getPref("theme") !== oldTheme && !_settingsOpen()) _applySavedTheme();

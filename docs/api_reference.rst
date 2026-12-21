@@ -711,6 +711,13 @@ event, to the user's own streams only.
    :>json string theme: Colour theme: ``system`` (follow the OS), ``dark``,
        ``light`` or ``contrast`` (high contrast). The page renders it on
        ``<html data-theme>``, so it applies before the first paint.
+   :>json object channelNotify: Per-channel notification level, keyed by
+       channel identifier: ``mentions`` (only alert for @-mentions) or
+       ``none`` (never alert). A channel left out uses ``all``; saving
+       ``all`` removes the entry.
+   :>json array mutedChannels: Channel identifiers the user has muted. A
+       muted channel never alerts, is dimmed in the sidebar and counts towards
+       the unread total only for mentions of the user.
 
 .. http:post:: /preferences
 

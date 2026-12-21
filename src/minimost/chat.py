@@ -1106,6 +1106,53 @@ def _pref_emoji_usage(value):
     return clean
 
 
+# Per-channel notification choices. A channel missing from channelNotify uses
+# the default, "all" (every new message alerts). "mentions" alerts only when
+# the user is @-mentioned; "none" never alerts. mutedChannels goes further:
+# besides staying silent, a muted channel is dimmed in the sidebar and left out
+# of the unread total in the tab title and app badge. Keys are channel ids as
+# the client uses them ("general", "private:3", "dm:alice:bob"); they are not
+# checked against the user's memberships, since a stale entry for a channel
+# they have left is inert.
+CHANNEL_NOTIFY_LEVELS = ("all", "mentions", "none")
+_CHANNEL_PREF_MAX = 500
+_CHANNEL_ID_MAX = 300
+
+
+def _valid_channel_key(key):
+    return isinstance(key, str) and 0 < len(key) <= _CHANNEL_ID_MAX
+
+
+def _pref_channel_notify(value):
+    if not isinstance(value, dict) or len(value) > _CHANNEL_PREF_MAX:
+        raise ValueError(
+            "must be an object of at most {0} channels".format(_CHANNEL_PREF_MAX)
+        )
+    clean = {}
+    for key, level in value.items():
+        if not _valid_channel_key(key):
+            raise ValueError("has an invalid channel")
+        if level not in CHANNEL_NOTIFY_LEVELS:
+            raise ValueError(
+                "levels must be one of: " + ", ".join(CHANNEL_NOTIFY_LEVELS)
+            )
+        # "all" is the default; storing it would only grow the object.
+        if level != "all":
+            clean[key] = level
+    return clean
+
+
+def _pref_muted_channels(value):
+    if not isinstance(value, list) or len(value) > _CHANNEL_PREF_MAX:
+        raise ValueError(
+            "must be a list of at most {0} channels".format(_CHANNEL_PREF_MAX)
+        )
+    if not all(_valid_channel_key(key) for key in value):
+        raise ValueError("has an invalid channel")
+    # De-duplicate, keeping order.
+    return list(dict.fromkeys(value))
+
+
 # Every preference the server will store, mapped to a function that returns
 # the normalised value or raises ValueError.
 PREFERENCE_VALIDATORS = {
@@ -1117,6 +1164,8 @@ PREFERENCE_VALIDATORS = {
     "notifyWhenActive": _pref_bool,
     "emojiUsage": _pref_emoji_usage,
     "theme": _pref_theme,
+    "channelNotify": _pref_channel_notify,
+    "mutedChannels": _pref_muted_channels,
 }
 
 

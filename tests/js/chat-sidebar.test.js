@@ -792,6 +792,80 @@ describe("presenceStatusText()", () => {
   });
 });
 
+// ── Per-channel notification levels and muting ────────────────────────────────
+describe("channel notification levels", () => {
+  let prefs;
+  beforeEach(() => {
+    prefs = {};
+    global.getPref = (k) => prefs[k];
+    global.mentionItems = [];
+    for (const k of Object.keys(unreadByChannel)) delete unreadByChannel[k];
+    global.channelUnreadCount = 0;
+    global.privateChannelUnreadCount = 0;
+    global.lastUnreadCount = 0;
+  });
+  afterAll(() => {
+    delete global.getPref;
+  });
+
+  function unread(counts) {
+    Object.assign(unreadByChannel, counts);
+    global.channelUnreadCount = Object.values(counts).reduce(
+      (a, b) => a + b,
+      0,
+    );
+  }
+
+  test("everything notifies by default", () => {
+    expect(isChannelMuted("general")).toBe(false);
+    expect(channelNotifyLevel("general")).toBe("all");
+  });
+  test("a saved level applies to that channel only", () => {
+    prefs.channelNotify = { software: "mentions" };
+    expect(channelNotifyLevel("software")).toBe("mentions");
+    expect(channelNotifyLevel("general")).toBe("all");
+  });
+  test("muting overrides the level", () => {
+    prefs.channelNotify = { general: "all" };
+    prefs.mutedChannels = ["general"];
+    expect(isChannelMuted("general")).toBe(true);
+    expect(channelNotifyLevel("general")).toBe("none");
+  });
+  test("totals are untouched when nothing is configured", () => {
+    unread({ general: 3, software: 2 });
+    expect(rawTotalUnread()).toBe(5);
+    expect(grandTotalUnread()).toBe(5);
+    expect(alertTotalUnread()).toBe(5);
+  });
+  test("a muted channel leaves the badge except for its mentions", () => {
+    unread({ general: 4, software: 2 });
+    prefs.mutedChannels = ["general"];
+    global.mentionItems = [{ channel: "general" }];
+    expect(grandTotalUnread()).toBe(3);
+    expect(alertTotalUnread()).toBe(2);
+  });
+  test("mentions-only channels still badge but only alert for mentions", () => {
+    unread({ general: 4, software: 2 });
+    prefs.channelNotify = { general: "mentions" };
+    global.mentionItems = [{ channel: "general" }, { channel: "general" }];
+    expect(grandTotalUnread()).toBe(6);
+    expect(alertTotalUnread()).toBe(4);
+  });
+  test("a channel set to nothing never alerts", () => {
+    unread({ general: 4 });
+    prefs.channelNotify = { general: "none" };
+    global.mentionItems = [{ channel: "general" }];
+    expect(grandTotalUnread()).toBe(4);
+    expect(alertTotalUnread()).toBe(0);
+  });
+  test("mentions beyond the unread count are not double-counted", () => {
+    unread({ general: 1 });
+    prefs.mutedChannels = ["general"];
+    global.mentionItems = [{ channel: "general" }, { channel: "general" }];
+    expect(grandTotalUnread()).toBe(1);
+  });
+});
+
 describe("private channel rows", () => {
   test("show a lock beside the name, not inside the label text", () => {
     const el = sidebarEntry("design", "private:7");
