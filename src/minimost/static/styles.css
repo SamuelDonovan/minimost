@@ -2691,7 +2691,8 @@ a {
 }
 #emoji-picker {
   position: fixed;
-  z-index: 1000;
+  /* Above dialogs (z-index 1000), since the status editor opens it too. */
+  z-index: 1001;
   background: var(--bg-panel);
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -5646,10 +5647,37 @@ a {
   display: flex;
   gap: 8px;
 }
+/* The emoji field and its ▾ dropdown button read as one control. */
+#status-emoji-field {
+  display: flex;
+  align-items: stretch;
+  flex-shrink: 0;
+}
 #status-emoji-input {
-  width: 3.2em;
+  width: 2.6em;
   text-align: center;
   font-size: 18px;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+#status-emoji-btn {
+  padding: 0 7px;
+  border: 1px solid var(--line);
+  border-left: 0;
+  border-radius: 0 6px 6px 0;
+  background: var(--bg-raised);
+  color: var(--fg-dim);
+}
+#status-emoji-btn:hover,
+#status-emoji-btn[aria-expanded="true"] {
+  background: var(--bg-hover);
+  color: var(--fg);
+}
+/* Filling a plain-text field (the status emoji): custom emoji are images and
+   cannot go in one, so they and the "add custom" link are left out. */
+#emoji-picker.for-field .custom-emoji-item,
+#emoji-picker.for-field .picker-add-custom-emoji {
+  display: none;
 }
 #status-text-input {
   flex: 1;

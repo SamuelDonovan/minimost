@@ -529,3 +529,74 @@ describe("picker grid", () => {
     });
   });
 });
+
+// ── Emoji picker as a dropdown for one field (the status emoji) ──────────────
+describe("openEmojiPicker() with a target field", () => {
+  let field, fieldBtn, composerBtn;
+  beforeAll(() => {
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      `<div id="emoji-picker" style="display:none;">
+         <input type="text" id="emoji-search">
+         <div id="emoji-picker-grid"></div>
+       </div>
+       <input id="field-under-test">
+       <button id="field-btn-under-test"></button>
+       <button id="composer-btn-under-test"></button>`,
+    );
+    field = document.getElementById("field-under-test");
+    fieldBtn = document.getElementById("field-btn-under-test");
+    composerBtn = document.getElementById("composer-btn-under-test");
+  });
+  afterEach(() => closeEmojiPicker());
+
+  const open = (btn, target) =>
+    openEmojiPicker({ stopPropagation: jest.fn(), currentTarget: btn }, target);
+  const picker = () => document.getElementById("emoji-picker");
+
+  test("opens in field mode and marks its button expanded", () => {
+    open(fieldBtn, field);
+    expect(picker().style.display).toBe("block");
+    expect(picker().classList.contains("for-field")).toBe(true);
+    expect(fieldBtn.getAttribute("aria-expanded")).toBe("true");
+  });
+
+  test("a pick replaces the field's value and closes the picker", () => {
+    const box = document.getElementById("msg");
+    box.value = "draft";
+    field.value = "🙂";
+    const onInput = jest.fn();
+    field.addEventListener("input", onInput);
+    open(fieldBtn, field);
+    insertEmoji("🚀");
+    expect(field.value).toBe("🚀");
+    expect(onInput).toHaveBeenCalled();
+    expect(picker().style.display).toBe("none");
+    expect(picker().classList.contains("for-field")).toBe(false);
+    expect(fieldBtn.getAttribute("aria-expanded")).toBe("false");
+    // The message box is left alone.
+    expect(box.value).toBe("draft");
+  });
+
+  test("the message box picker is unaffected afterwards", () => {
+    open(fieldBtn, field);
+    closeEmojiPicker();
+    const box = document.getElementById("msg");
+    box.value = "";
+    open(composerBtn);
+    expect(picker().classList.contains("for-field")).toBe(false);
+    insertEmoji("👍");
+    expect(box.value).toBe("👍");
+    expect(picker().style.display).toBe("block");
+  });
+
+  test("its own button toggles it closed; another opener reopens it", () => {
+    open(fieldBtn, field);
+    open(fieldBtn, field);
+    expect(picker().style.display).toBe("none");
+    open(composerBtn);
+    open(fieldBtn, field);
+    expect(picker().style.display).toBe("block");
+    expect(picker().classList.contains("for-field")).toBe(true);
+  });
+});

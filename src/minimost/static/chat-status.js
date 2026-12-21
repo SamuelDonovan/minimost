@@ -252,7 +252,14 @@ function openStatusEditor() {
 }
 
 function closeStatusEditor() {
+  if (typeof closeEmojiPicker === "function") closeEmojiPicker();
   closeModal(statusModal);
+}
+
+// The ▾ beside the emoji field: the app's emoji picker as a dropdown that
+// fills the field (see openEmojiPicker in chat-reactions.js).
+function openStatusEmojiPicker(event) {
+  openEmojiPicker(event, document.getElementById("status-emoji-input"));
 }
 
 async function _postStatus(body) {
@@ -342,6 +349,7 @@ globalThis.applyUserStatuses = applyUserStatuses;
 globalThis.statusBadgeHtml = statusBadgeHtml;
 globalThis.paintStatusBadge = _paintBadge;
 globalThis.openStatusEditor = openStatusEditor;
+globalThis.openStatusEmojiPicker = openStatusEmojiPicker;
 globalThis.closeStatusEditor = closeStatusEditor;
 globalThis.saveMyStatus = saveMyStatus;
 globalThis.clearMyStatus = clearMyStatus;

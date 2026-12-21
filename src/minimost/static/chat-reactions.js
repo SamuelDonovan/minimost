@@ -691,6 +691,13 @@ document.addEventListener("click", function (e) {
 // Reuses the REACTIONS emoji set. Unlike the reaction picker, clicking an item
 // inserts the character at the caret in the message box and leaves the picker
 // open so several emoji can be added in a row.
+//
+// The same picker doubles as a dropdown for a single-emoji field (the status
+// editor's): opened with a *target* input, a pick replaces that field's value
+// and closes the picker, and custom emoji are left out — they are images, and
+// such a field holds plain text.
+let _emojiPickerTarget = null;
+let _emojiPickerOpener = null;
 
 (function buildEmojiPicker() {
   const grid = document.getElementById("emoji-picker-grid");
@@ -705,16 +712,27 @@ document.addEventListener("click", function (e) {
   });
   search.addEventListener("keydown", function (e) {
     if (e.key === "Escape") {
+      const target = _emojiPickerTarget;
       closeEmojiPicker();
+      // In a dialog, Escape backs out of the dropdown only, not the dialog.
+      if (target) {
+        e.stopPropagation();
+        target.focus();
+      }
     } else if (e.key === "Enter") {
       e.preventDefault();
       const first = Array.from(
         grid.querySelectorAll(".emoji-picker-item"),
-      ).find((el) => el.style.display !== "none");
+      ).find((el) => el.style.display !== "none" && !_hiddenForField(el));
       if (first) first.click();
     }
   });
 })();
+
+// Custom emoji are hidden (by styles.css) while the picker fills a field.
+function _hiddenForField(item) {
+  return !!_emojiPickerTarget && item.classList.contains("custom-emoji-item");
+}
 
 function filterEmojis(query) {
   const q = query.toLowerCase().trim();
@@ -729,6 +747,14 @@ function filterEmojis(query) {
 }
 
 function insertEmoji(emoji) {
+  const target = _emojiPickerTarget;
+  if (target) {
+    target.value = emoji;
+    closeEmojiPicker();
+    target.focus();
+    target.dispatchEvent(new Event("input"));
+    return;
+  }
   const box = document.getElementById("msg");
   if (!box) return;
   const start = box.selectionStart ?? box.value.length;
@@ -740,21 +766,37 @@ function insertEmoji(emoji) {
   box.dispatchEvent(new Event("input"));
 }
 
-function openEmojiPicker(event) {
+// *target*: an input to fill with the one emoji picked, instead of inserting
+// into the message box.
+function openEmojiPicker(event, target = null) {
   event.stopPropagation();
   const picker = document.getElementById("emoji-picker");
+  const opener = event.currentTarget;
   if (picker.style.display === "block") {
+    const sameOpener = opener === _emojiPickerOpener;
     closeEmojiPicker();
-    return;
+    if (sameOpener) return;
   }
+  _emojiPickerTarget = target;
+  _emojiPickerOpener = opener;
+  picker.classList.toggle("for-field", !!target);
+  opener.setAttribute?.("aria-expanded", "true");
   picker.style.display = "block";
-  const rect = event.currentTarget.getBoundingClientRect();
+  const rect = opener.getBoundingClientRect();
   const pw = picker.offsetWidth;
   const ph = picker.offsetHeight;
   let left = Math.max(8, Math.min(rect.left, window.innerWidth - pw - 8));
-  // The message box sits at the bottom, so open above the button.
-  let top = rect.top - ph - 6;
-  if (top < 8) top = rect.bottom + 6;
+  // The message box sits at the bottom, so open above its button; a field
+  // elsewhere drops down beneath its own, like any dropdown.
+  let top;
+  if (target) {
+    top = rect.bottom + 6;
+    if (top + ph > window.innerHeight - 8) top = rect.top - ph - 6;
+  } else {
+    top = rect.top - ph - 6;
+    if (top < 8) top = rect.bottom + 6;
+  }
+  top = Math.max(8, top);
   picker.style.left = left + "px";
   picker.style.top = top + "px";
   const search = document.getElementById("emoji-search");
@@ -768,12 +810,18 @@ function openEmojiPicker(event) {
 
 function closeEmojiPicker() {
   const picker = document.getElementById("emoji-picker");
-  if (picker) picker.style.display = "none";
+  if (picker) {
+    picker.style.display = "none";
+    picker.classList.remove("for-field");
+  }
+  _emojiPickerOpener?.setAttribute?.("aria-expanded", "false");
+  _emojiPickerTarget = null;
+  _emojiPickerOpener = null;
 }
 
 document.addEventListener("click", function (e) {
   const picker = document.getElementById("emoji-picker");
-  const btn = document.getElementById("emoji-btn");
+  const btn = _emojiPickerOpener || document.getElementById("emoji-btn");
   if (
     picker?.style.display === "block" &&
     !picker.contains(e.target) &&

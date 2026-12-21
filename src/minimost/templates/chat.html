@@ -535,7 +535,12 @@
             <button class="modal-close-x" onclick="closeStatusEditor()" title="Close" aria-label="Close">&#x2715;</button>
         </div>
         <div id="status-input-row">
-            <input type="text" id="status-emoji-input" aria-label="Status emoji" placeholder="💬" maxlength="32" autocomplete="off">
+            <div id="status-emoji-field">
+                <input type="text" id="status-emoji-input" aria-label="Status emoji" placeholder="💬" maxlength="32" autocomplete="off">
+                <button type="button" id="status-emoji-btn" class="icon-btn" onclick="openStatusEmojiPicker(event)" title="Choose an emoji" aria-label="Choose an emoji" aria-haspopup="true" aria-expanded="false">
+                    <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="10" height="10" fill="currentColor" viewBox="0 0 16 16"><path d="M7.247 11.14 2.451 5.658C1.885 5.013 2.345 4 3.204 4h9.592a1 1 0 0 1 .753 1.659l-4.796 5.48a1 1 0 0 1-1.506 0z"/></svg>
+                </button>
+            </div>
             <input type="text" id="status-text-input" aria-label="Status text" placeholder="What's your status?" maxlength="100" autocomplete="off">
         </div>
         <div id="status-text-count" class="status-count">0/100</div>
