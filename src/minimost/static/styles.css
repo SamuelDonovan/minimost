@@ -5457,12 +5457,10 @@ a {
   }
 }
 
-/* ── Sidebar: private-channel lock, muted channels ─────────────────────────── */
+/* ── Sidebar: muted channels ───────────────────────────────────────────────── */
 .sidebar-icon {
   flex-shrink: 0;
   color: var(--fg-dim);
-  /* The row button's own 6px gap is too airy for a glyph this small. */
-  margin-right: -2px;
 }
 .sidebar-item.muted .sidebar-item-open {
   opacity: 0.5;
@@ -5472,7 +5470,6 @@ a {
 }
 .sidebar-muted-icon {
   margin-left: auto;
-  margin-right: 0;
 }
 
 /* ── Channel notification menu (chat-notify.js) ─────────────────────────────── */

@@ -2432,19 +2432,16 @@ function switchChannel(c) {
         const others = parts.filter(u => u !== CURRENT_USER);
         channelDisplayName = (others.length ? others : parts).join(", ");
     }
-    // Every kind of conversation is named in the same place in the top bar,
-    // marked by what it is: # public, a lock for private, @ for a DM. Private
-    // channels used to show a blank top bar and their name in a separate strip
-    // underneath.
+    // Every kind of conversation is named in the same place in the top bar:
+    // "#" before a public channel, "@" before a DM, and a private channel's
+    // name on its own. Private channels used to show a blank top bar and their
+    // name in a separate strip underneath.
     document.getElementById("chan").innerText = channelDisplayName;
     const chanHash = document.querySelector(".chan-hash");
     if (chanHash) {
         chanHash.style.visibility = "visible";
-        if (isPrivate) {
-            chanHash.innerHTML = `<svg aria-label="Private channel" role="img" xmlns="http://www.w3.org/2000/svg" width="12" height="12" fill="currentColor" viewBox="0 0 16 16"><path d="${LOCK_ICON_PATH}"/></svg>`;
-        } else {
-            chanHash.textContent = isDM ? "@" : "#";
-        }
+        if (isPrivate) chanHash.textContent = "";
+        else chanHash.textContent = isDM ? "@" : "#";
     }
     const renameBtn = document.getElementById("private-ch-rename-btn");
     if (renameBtn) renameBtn.style.display = isPrivate ? "" : "none";

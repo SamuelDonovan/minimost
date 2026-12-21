@@ -769,8 +769,6 @@ function applyUnreadCount(data) {
   maybeNotifyUnread();
 }
 
-const LOCK_ICON_PATH =
-  "M8 1a2 2 0 0 1 2 2v4H6V3a2 2 0 0 1 2-2zm3 6V3a3 3 0 0 0-6 0v4a2 2 0 0 0-2 2v5a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2z";
 const BELL_SLASH_ICON_PATH =
   "M5.164 14H15c-1.5-1-2-5.902-2-7 0-.264-.02-.523-.06-.776L5.164 14zm6.288-10.617A4.988 4.988 0 0 0 8.995 2.1a1 1 0 1 0-1.99 0A5.002 5.002 0 0 0 3 7c0 .898-.335 4.342-1.278 6.113l9.73-9.73zM10 15a2 2 0 1 1-4 0h4zm-9.375.625a.53.53 0 0 0 .75.75l14.75-14.75a.53.53 0 0 0-.75-.75L.625 15.625z";
 
@@ -846,8 +844,8 @@ function sidebarEntry(label, channelName, unread = 0) {
   open.className = "sidebar-item-open";
   // The badge lives outside the button, so name the unread count here or it is
   // never announced with the channel it belongs to.
-  // Private and muted are said aloud too: the lock and the dimming are only
-  // seen.
+  // Say a private channel is private: nothing on screen marks it, beyond the
+  // sidebar section it is listed in.
   const spoken = channelName.startsWith("private:")
     ? `${label}, private channel`
     : label;
@@ -909,10 +907,6 @@ function sidebarEntry(label, channelName, unread = 0) {
 
   if (channelName.startsWith("private:")) {
     d.classList.add("sidebar-private");
-    // A lock, so a private channel never reads as one of the public ones
-    // listed just above it. Beside the label rather than in it: the label's
-    // text is what the row's accessible name is built from.
-    open.insertBefore(sidebarIcon(LOCK_ICON_PATH), labelSpan);
   }
 
   paintChannelMuted(d, channelName);
