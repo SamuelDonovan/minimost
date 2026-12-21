@@ -28,6 +28,30 @@ fetch("/users")
   .then((users) => users.forEach(registerKnownUser))
   .catch(() => {});
 
+// SSE handler: the full account list (everyone but me). A sign-up reaches
+// open tabs this way, so the newcomer's @mentions render as pills and the
+// member count in a public channel's header goes up without a reload.
+let _knownUserCount = null;
+function applyUsers(users) {
+  if (!Array.isArray(users)) return;
+  users.forEach(registerKnownUser);
+  // A public channel's members are every account, so a new or deleted account
+  // changes its count; private channels and DMs have their own lists.
+  const count = users.length;
+  if (count !== _knownUserCount) {
+    _knownUserCount = count;
+    const isPublic =
+      channel &&
+      channel !== MENTIONS_CHANNEL &&
+      !channel.startsWith("dm:") &&
+      !channel.startsWith("private:");
+    if (isPublic && typeof updateMembersCount === "function")
+      updateMembersCount();
+    // The cached member list behind the @ dropdown is now stale too.
+    mentionMembersChannel = null;
+  }
+}
+
 // Wrap @username tokens (for known users only) in styled pills. Operates on
 // already-escaped+linkified HTML; the leading-character capture group keeps us
 // from matching inside emails (foo@bar) and URLs (.../@handle). The reserved

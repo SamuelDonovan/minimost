@@ -206,6 +206,9 @@ _GLOBAL_COLLECTORS = (
     # other open tabs and machines.
     ("preferences", 1.0, False, chat.get_preferences),
     ("incoming_calls", 1.0, True, calls.incoming_calls),
+    # The account list, so a new sign-up reaches open tabs at once: member
+    # counts, @mention pills and the DM picker all read from it.
+    ("users", 2.0, False, chat.users),
 )
 
 # Collectors scoped to the stream's current channel.  ``active_screenshares``

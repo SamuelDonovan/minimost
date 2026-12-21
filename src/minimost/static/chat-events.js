@@ -147,6 +147,7 @@ function connectEvents() {
   _bindEvent(es, "custom_emojis", applyCustomEmojis);
   _bindEvent(es, "preferences", applyPreferences);
   _bindEvent(es, "incoming_calls", applyIncomingCalls);
+  _bindEvent(es, "users", applyUsers);
 
   _bindEvent(es, "session_ended", _onSessionEnded);
 
