@@ -862,6 +862,7 @@ function closeAllModalsAndFocusChat() {
   // also backs out of the delete/change-password confirmation sub-views.
   closeSettings();
   if (typeof closeAccount === "function") closeAccount();
+  if (typeof closeStatusEditor === "function") closeStatusEditor();
 
   // Reset DM input state
   if (dmUsersInput) {
@@ -1768,7 +1769,12 @@ async function attachPreview(msgEl) {
   }
 }
 
-// Pinch-to-zoom adjusts message font size rather than scaling the page.
+// Pinching adjusts the message font size rather than scaling the page. The
+// browser's own zoom is switched off (touch-action in styles.css, and the
+// gesture events iOS Safari zooms with are cancelled below), because zooming
+// the page pushes the top bar and composer off screen and leaves the layout
+// panning about. A pinch anywhere resizes the text between CHAT_FONT_MIN and
+// CHAT_FONT_MAX; past either end it simply stops.
 const CHAT_FONT_MIN = 11;
 const CHAT_FONT_MAX = 22;
 const CHAT_FONT_DEFAULT = 14;
@@ -1816,10 +1822,16 @@ function applyChatFontSize(size) {
 
   const chatEl = document.getElementById("chat");
 
-  chatEl.addEventListener(
+  // A pinch over the full-screen image viewer belongs to the picture, not the
+  // chat text behind it: there it does nothing at all.
+  function inImageViewer(e) {
+    return !!e.target?.closest?.("#image-viewer");
+  }
+
+  document.addEventListener(
     "touchstart",
     (e) => {
-      if (e.touches.length === 2) {
+      if (e.touches.length === 2 && !inImageViewer(e)) {
         startDist = pinchDist(e.touches);
         startSize = currentFontSize();
       }
@@ -1827,31 +1839,41 @@ function applyChatFontSize(size) {
     { passive: true },
   );
 
-  chatEl.addEventListener(
+  document.addEventListener(
     "touchmove",
     (e) => {
-      if (e.touches.length !== 2 || startDist === null) return;
+      if (e.touches.length < 2) return;
+      // Two fingers never scroll or zoom the page, wherever they land.
       e.preventDefault();
+      if (startDist === null) return;
       const scale = pinchDist(e.touches) / startDist;
-      fontSize = Math.min(
+      const next = Math.min(
         CHAT_FONT_MAX,
         Math.max(CHAT_FONT_MIN, startSize * scale),
       );
+      if (next === fontSize) return;
+      fontSize = next;
       applyChatFontSize(fontSize);
     },
     { passive: false },
   );
 
-  chatEl.addEventListener(
-    "touchend",
-    (e) => {
-      if (e.touches.length < 2) {
-        startDist = null;
-        saveFontSize(fontSize);
-      }
-    },
-    { passive: true },
-  );
+  function endPinch(e) {
+    if (e.touches.length >= 2 || startDist === null) return;
+    startDist = null;
+    saveFontSize(fontSize);
+  }
+  document.addEventListener("touchend", endPinch, { passive: true });
+  document.addEventListener("touchcancel", endPinch, { passive: true });
+
+  // iOS Safari zooms through its own gesture events and ignores both the
+  // viewport's user-scalable and touch-action for them; cancelling them is
+  // the only way to keep it from scaling the page.
+  for (const type of ["gesturestart", "gesturechange", "gestureend"]) {
+    document.addEventListener(type, (e) => e.preventDefault(), {
+      passive: false,
+    });
+  }
 
   chatEl.addEventListener(
     "wheel",
