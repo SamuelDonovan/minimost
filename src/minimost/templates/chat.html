@@ -722,7 +722,7 @@
             <li><kbd>Enter</kbd> – Send message</li>
             <li><kbd>Shift + Enter</kbd> – New line</li>
             <li><kbd>↑</kbd> – Edit your last message (with the box empty)</li>
-            <li>While editing: <kbd>Ctrl Enter</kbd> saves, <kbd>Esc</kbd> cancels</li>
+            <li>While editing, the Enter key works as it does when sending (<kbd>Enter</kbd> saves unless you changed that in Settings); <kbd>Esc</kbd> cancels</li>
             <li>Hover a message to reply, edit, delete, or react with emoji</li>
             <li>Deleting asks twice: the first click on the bin turns it into <b>Delete?</b>, the second deletes. <kbd>Shift</kbd>-click deletes straight away</li>
             <li>On a touch screen, tap a message to show its actions</li>
@@ -1306,13 +1306,22 @@ function editLastOwnMessage() {
     return true;
 }
 
+// Whether a keydown in a message box (the composer or an inline edit) means
+// "submit". One rule for both, following the Enter-key setting: Enter submits
+// and Shift+Enter breaks the line, or the reverse with Ctrl+Enter submitting.
+// The edit box used to save on Ctrl+Enter only, so the Enter that sends a
+// message added a stray line to an edit instead of saving it. A keystroke that
+// is finishing an IME composition never submits.
+function isSubmitKey(e) {
+    if (e.key !== "Enter" || e.isComposing) return false;
+    const enterToSend = getPref("enterToSend") !== false;
+    return enterToSend ? !e.shiftKey : e.ctrlKey;
+}
+
 msgBox.addEventListener("keydown", e => {
-    if (e.key === "Enter") {
-        const enterToSend = getPref("enterToSend") !== false;
-        if (enterToSend ? !e.shiftKey : e.ctrlKey) {
-            e.preventDefault();
-            send();
-        }
+    if (isSubmitKey(e)) {
+        e.preventDefault();
+        send();
     }
 
     // Up-arrow on an empty composer edits your last message — the affordance
@@ -3294,7 +3303,7 @@ function startEdit(msgId) {
 
     // Keyboard shortcuts
     input.addEventListener("keydown", e => {
-        if (e.ctrlKey && e.key === "Enter") {
+        if (isSubmitKey(e)) {
             e.preventDefault();
             saveEdit(msgId);
         }

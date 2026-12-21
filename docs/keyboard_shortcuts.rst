@@ -134,7 +134,9 @@ one message is highlighted and the following keys act on it directly.
        can be deleted; on anyone else's the key does nothing but explain why.
    * - ``c``
      - Edit the highlighted message inline. Only your own messages can be
-       edited; on anyone else's the key does nothing but explain why.
+       edited; on anyone else's the key does nothing but explain why. The edit
+       box saves with the same key as the composer (Enter, or Ctrl+Enter if
+       you turned "Enter to send" off) and ``Esc`` cancels it.
    * - ``o``
      - Reply to the highlighted message.
    * - ``y``
