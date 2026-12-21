@@ -939,6 +939,11 @@ select {
   overflow-wrap: break-word;
 }
 .msg-actions {
+  /* Above the message body: a code block is positioned (its read receipt is
+     pinned to its corner), and without this its header would sit on top of a
+     toolbar floating over it and swallow the clicks. */
+  position: relative;
+  z-index: 3;
   display: inline-flex;
   align-items: center;
   gap: 0;
@@ -5404,4 +5409,31 @@ a {
   #image-hover-preview {
     animation: none;
   }
+}
+
+/* ── Message markdown: quotes and lists ─────────────────────────────────────── */
+.msg-quote {
+  margin: 2px 0;
+  padding: 0 0 0 10px;
+  border-left: 3px solid var(--line-strong);
+  color: var(--fg-soft);
+}
+.msg-list {
+  margin: 2px 0;
+  padding-left: 24px;
+}
+.msg-list li {
+  margin: 1px 0;
+}
+
+/* A read receipt for a message that ends in a code block sits in the block's
+   bottom-right corner, rather than on a line of its own beneath it. */
+.msg-code-block {
+  position: relative;
+}
+.code-block-receipt {
+  position: absolute;
+  right: 8px;
+  bottom: 4px;
+  line-height: 1;
 }

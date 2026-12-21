@@ -361,6 +361,108 @@ function isEmojiOnly(text) {
   return t.replace(_EMOJI_SEQ, "").length === 0;
 }
 
+// Inline formatting of already-escaped text: code spans, emphasis, links and
+// @mention pills, in that order.
+function _formatInline(safe) {
+  // Inline code
+  safe = safe.replace(
+    /`([^`\n]+)`/g,
+    '<code class="msg-inline-code">$1</code>',
+  );
+
+  // Text formatting
+  safe = safe.replace(/\*\*(.+?)\*\*/gs, "<strong>$1</strong>");
+  safe = safe.replace(/__(.+?)__/gs, "<u>$1</u>");
+  safe = safe.replace(/~~(.+?)~~/gs, "<s>$1</s>");
+  safe = safe.replace(/\*(.+?)\*/gs, "<em>$1</em>");
+
+  // Links
+  safe = _linkifyEscaped(safe);
+
+  // @mention pills (after links so URLs containing @ are left untouched)
+  if (typeof applyMentionPills === "function") {
+    safe = applyMentionPills(safe);
+  }
+  return safe;
+}
+
+// Line-level markdown, matched against escaped text (so ">" is "&gt;"):
+//   > quoted line          (a ">" alone is an empty quoted line)
+//   - item  * item  • item
+//   1. item  1) item       (up to three digits, so "2024. was busy" stays text)
+const _QUOTE_LINE = /^&gt;(?: (.*))?$/;
+const _BULLET_LINE = /^[ \t]*[-*•] +(\S.*)$/;
+const _NUMBER_LINE = /^[ \t]*(\d{1,3})[.)] +(\S.*)$/;
+
+function _lineKind(line) {
+  if (_QUOTE_LINE.test(line)) return "quote";
+  if (_BULLET_LINE.test(line)) return "ul";
+  if (_NUMBER_LINE.test(line)) return "ol";
+  return "text";
+}
+
+function _blockHtml(kind, lines) {
+  if (kind === "quote") {
+    const body = lines.map((l) => _QUOTE_LINE.exec(l)[1] || "").join("\n");
+    return `<blockquote class="msg-quote">${_formatInline(body)}</blockquote>`;
+  }
+  if (kind === "ul") {
+    const items = lines.map(
+      (l) => `<li>${_formatInline(_BULLET_LINE.exec(l)[1])}</li>`,
+    );
+    return `<ul class="msg-list">${items.join("")}</ul>`;
+  }
+  const first = Number(_NUMBER_LINE.exec(lines[0])[1]);
+  const start = first === 1 ? "" : ` start="${first}"`;
+  const items = lines.map(
+    (l) => `<li>${_formatInline(_NUMBER_LINE.exec(l)[2])}</li>`,
+  );
+  return `<ol class="msg-list"${start}>${items.join("")}</ol>`;
+}
+
+// Group consecutive lines of the same kind into quotes and lists, formatting
+// each block's text on its own so emphasis cannot straddle two list items.
+// A block element already breaks the line, so the newline either side of one
+// is dropped — with pre-wrap text it would show as an extra blank line.
+function _formatBlocks(safe) {
+  const lines = safe.split("\n");
+  let html = "";
+  let i = 0;
+  while (i < lines.length) {
+    const kind = _lineKind(lines[i]);
+    let j = i + 1;
+    while (j < lines.length && _lineKind(lines[j]) === kind) j++;
+    const run = lines.slice(i, j);
+    html +=
+      kind === "text" ? _formatInline(run.join("\n")) : _blockHtml(kind, run);
+    i = j;
+  }
+  return html;
+}
+
+// Put a message's read receipt (✓) at the end of what it says. Plain text
+// takes it inline; a message ending in a list or quote takes it inside the
+// last line of that block, and one ending in a code block in the block's
+// bottom corner — appended after a block it used to fall onto a line of its
+// own underneath.
+function withReadReceipt(html, receipt) {
+  if (!receipt) return html;
+  const lastLi = html.lastIndexOf("</li>");
+  if (/<\/li><\/[uo]l>$/.test(html)) {
+    return html.slice(0, lastLi) + receipt + html.slice(lastLi);
+  }
+  if (html.endsWith("</blockquote>")) {
+    return html.slice(0, -"</blockquote>".length) + receipt + "</blockquote>";
+  }
+  if (html.endsWith("</code></pre></div>")) {
+    return (
+      html.slice(0, -"</div>".length) +
+      `<span class="code-block-receipt">${receipt}</span></div>`
+    );
+  }
+  return html + receipt;
+}
+
 function formatText(text) {
   // Normalise line endings up front. Textarea/clipboard content can carry CRLF
   // (or lone CR); leaving the \r in place defeats the \n-only fence regex and
@@ -394,25 +496,9 @@ function formatText(text) {
   div.textContent = s;
   let safe = div.innerHTML.replaceAll('"', "&quot;").replaceAll("'", "&#39;");
 
-  // 3. Inline code
-  safe = safe.replace(
-    /`([^`\n]+)`/g,
-    '<code class="msg-inline-code">$1</code>',
-  );
-
-  // 4. Text formatting
-  safe = safe.replace(/\*\*(.+?)\*\*/gs, "<strong>$1</strong>");
-  safe = safe.replace(/__(.+?)__/gs, "<u>$1</u>");
-  safe = safe.replace(/~~(.+?)~~/gs, "<s>$1</s>");
-  safe = safe.replace(/\*(.+?)\*/gs, "<em>$1</em>");
-
-  // 5. Links
-  safe = _linkifyEscaped(safe);
-
-  // 5b. @mention pills (after links so URLs containing @ are left untouched)
-  if (typeof applyMentionPills === "function") {
-    safe = applyMentionPills(safe);
-  }
+  // 3–5. Block structure (quotes, lists), then the inline formatting inside
+  // each block.
+  safe = _formatBlocks(safe);
 
   // 6. Restore code blocks with syntax highlighting
   safe = safe.replace(/\uE002(\d+)\uE003/g, (_, i) => {

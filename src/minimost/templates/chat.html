@@ -798,6 +798,7 @@
             <li><kbd>Ctrl U</kbd> – Underline · <kbd>Ctrl S</kbd> – Strikethrough</li>
             <li>The same marks work by hand: <kbd>**bold**</kbd>, <kbd>*italic*</kbd>, <kbd>__underline__</kbd>, <kbd>~~strikethrough~~</kbd></li>
             <li>Wrap a snippet in <kbd>`backticks`</kbd> for inline code</li>
+            <li>Start a line with <kbd>&gt; </kbd> to quote it, <kbd>- </kbd> for a bullet list, or <kbd>1. </kbd> for a numbered one</li>
             <li>Three backticks on their own line open and close a code block; add a language (<kbd>```python</kbd>) for syntax highlighting</li>
             <li>The <b>&lt;/&gt;</b> button in the composer inserts a code block and picks the language for you</li>
             <li>Every code block gets a <b>Copy</b> button in its top corner</li>
@@ -2835,10 +2836,9 @@ function _buildMsgHtml(m, time, fullTime, color) {
         bodyHtml += `<div class="quoted-msg" id="quoted-${m.id}" onclick="scrollToMsg(${m.reply_to_id})"><em>Loading…</em></div>`;
     }
 
-    // Read receipt trails the message text inline (so it reads as "text ✓"). It
-    // lives *inside* the .text div: after plain text it stays on the same line,
-    // while after a code block (a block-level <pre>) it naturally drops to the
-    // next line, left-aligned, instead of overlapping the code-block header.
+    // Read receipt trails the message text (so it reads as "text ✓"). It lives
+    // *inside* the .text div; withReadReceipt() tucks it into a trailing list,
+    // quote or code block rather than letting it fall onto a line of its own.
     const receiptHtml = m.sender === CURRENT_USER
         ? `<span class="read-receipt" data-ts="${m.ts}"></span>`
         : "";
@@ -2846,7 +2846,7 @@ function _buildMsgHtml(m, time, fullTime, color) {
     let receiptPlaced = false;
     if (m.content?.trim()) {
         const emojiOnly = isEmojiOnly(m.content) ? " emoji-only" : "";
-        bodyHtml += `<div class="text${emojiOnly}" id="msg-text-${m.id}" data-raw="${escapeHtml(m.content)}">${formatText(m.content)}${receiptHtml}</div>`;
+        bodyHtml += `<div class="text${emojiOnly}" id="msg-text-${m.id}" data-raw="${escapeHtml(m.content)}">${withReadReceipt(formatText(m.content), receiptHtml)}</div>`;
         receiptPlaced = true;
     }
 
@@ -3343,7 +3343,7 @@ function startEdit(msgId) {
 function cancelEdit(msgId) {
     const textDiv = document.getElementById(`msg-text-${msgId}`);
     const originalText = textDiv.dataset.raw || "";
-    textDiv.innerHTML = formatText(originalText) + _readReceiptSpan(msgId);
+    textDiv.innerHTML = withReadReceipt(formatText(originalText), _readReceiptSpan(msgId));
     delete textDiv.dataset.editing;
     // Only this row's span was replaced.
     updateReadReceiptUI(textDiv);
@@ -3373,7 +3373,7 @@ function saveEdit(msgId) {
     .then(() => {
         const textDiv = document.getElementById(`msg-text-${msgId}`);
         textDiv.dataset.raw = newText;
-        textDiv.innerHTML = formatText(newText) + _readReceiptSpan(msgId);
+        textDiv.innerHTML = withReadReceipt(formatText(newText), _readReceiptSpan(msgId));
         delete textDiv.dataset.editing;
         // Only this row's span was replaced.
         updateReadReceiptUI(textDiv);

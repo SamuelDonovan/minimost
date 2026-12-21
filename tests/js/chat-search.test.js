@@ -1285,3 +1285,79 @@ describe("_prUpdatedText()", () => {
     );
   });
 });
+
+// ── Quotes and lists ──────────────────────────────────────────────────────────
+describe("formatText() block quotes and lists", () => {
+  test("consecutive > lines become one quote, formatted inside", () => {
+    expect(formatText("> **one**\n> two")).toBe(
+      '<blockquote class="msg-quote"><strong>one</strong>\ntwo</blockquote>',
+    );
+  });
+  test("a bare > keeps a blank line inside the quote", () => {
+    expect(formatText("> a\n>\n> b")).toBe(
+      '<blockquote class="msg-quote">a\n\nb</blockquote>',
+    );
+  });
+  test("a > in the middle of a line is not a quote", () => {
+    expect(formatText("1 > 0")).not.toContain("blockquote");
+  });
+  test("- and * bullets make an unordered list", () => {
+    expect(formatText("- apples\n* pears")).toBe(
+      '<ul class="msg-list"><li>apples</li><li>pears</li></ul>',
+    );
+  });
+  test("numbered lines make an ordered list that keeps its first number", () => {
+    expect(formatText("1. one\n2. two")).toBe(
+      '<ol class="msg-list"><li>one</li><li>two</li></ol>',
+    );
+    expect(formatText("3) three")).toBe(
+      '<ol class="msg-list" start="3"><li>three</li></ol>',
+    );
+  });
+  test("a year at the start of a line is not a list", () => {
+    expect(formatText("2026. What a year")).not.toContain("<ol");
+  });
+  test("text around a list stays text, without the line breaks either side", () => {
+    expect(formatText("To do:\n- a\nthanks")).toBe(
+      'To do:<ul class="msg-list"><li>a</li></ul>thanks',
+    );
+  });
+  test("emphasis cannot straddle two list items", () => {
+    expect(formatText("- *a\n- b*")).not.toContain("<em>");
+  });
+  test("list markers inside a code block are left alone", () => {
+    const html = formatText("```\n- not a list\n```");
+    expect(html).not.toContain("msg-list");
+    expect(html).toContain("- not a list");
+  });
+});
+
+// ── Read receipts at the end of a block ───────────────────────────────────────
+describe("withReadReceipt()", () => {
+  const tick = '<span class="read-receipt">✓</span>';
+  test("returns the html untouched without a receipt", () => {
+    expect(withReadReceipt("hi", "")).toBe("hi");
+  });
+  test("follows plain text", () => {
+    expect(withReadReceipt("hi", tick)).toBe(`hi${tick}`);
+  });
+  test("goes inside the last list item", () => {
+    expect(withReadReceipt(formatText("- a\n- b"), tick)).toBe(
+      `<ul class="msg-list"><li>a</li><li>b${tick}</li></ul>`,
+    );
+  });
+  test("goes inside a trailing quote", () => {
+    expect(withReadReceipt(formatText("> q"), tick)).toBe(
+      `<blockquote class="msg-quote">q${tick}</blockquote>`,
+    );
+  });
+  test("sits in the corner of a trailing code block", () => {
+    const html = withReadReceipt(formatText("```\nx\n```"), tick);
+    expect(html).toMatch(
+      /<\/pre><span class="code-block-receipt"><span class="read-receipt">✓<\/span><\/span><\/div>$/,
+    );
+  });
+  test("a list followed by text puts it after the text", () => {
+    expect(withReadReceipt(formatText("- a\nok"), tick)).toMatch(/ok<span/);
+  });
+});
