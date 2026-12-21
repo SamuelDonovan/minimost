@@ -196,3 +196,25 @@ def test_save_uploaded_files_valid_extension():
 def test_save_uploaded_files_no_hasattr_filename():
     result = chat_mod._save_uploaded_files([object()])
     assert result == []
+
+
+def test_save_uploaded_files_keeps_an_images_original_name():
+    from unittest.mock import MagicMock
+
+    f = MagicMock()
+    f.filename = "team photo.png"
+    f.save = MagicMock()
+    (name,) = chat_mod._save_uploaded_files([f])
+    # "<uuid32>_<sanitised name>", the same shape as any other attachment.
+    assert name[32] == "_"
+    assert name[33:] == "team_photo.png"
+
+
+def test_save_uploaded_files_names_an_unnameable_image():
+    from unittest.mock import MagicMock
+
+    f = MagicMock()
+    f.filename = "фото.png"
+    f.save = MagicMock()
+    (name,) = chat_mod._save_uploaded_files([f])
+    assert name[33:] == "image.png"

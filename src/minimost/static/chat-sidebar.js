@@ -179,9 +179,9 @@ function applyPrivateChannels(channels) {
 
   if (channel.startsWith("private:") && privateChannelMap[channel]) {
     const updatedName = privateChannelMap[channel];
-    document.getElementById("chan").innerText = "";
-    const nbt = document.getElementById("private-ch-name-bar-text");
-    if (nbt) nbt.textContent = updatedName;
+    document.getElementById("chan").innerText = updatedName;
+    // Someone may have joined or left: keep the header's member count true.
+    if (typeof updateMembersCount === "function") updateMembersCount();
   }
 
   maybeNotifyUnread();
@@ -689,6 +689,31 @@ function applyUnreadCount(data) {
   maybeNotifyUnread();
 }
 
+const LOCK_ICON_PATH =
+  "M8 1a2 2 0 0 1 2 2v4H6V3a2 2 0 0 1 2-2zm3 6V3a3 3 0 0 0-6 0v4a2 2 0 0 0-2 2v5a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2z";
+
+// A small inline icon for a sidebar label. Decorative, so the label text (and
+// the row's aria-label) carries the meaning; *title* is a hover hint.
+function sidebarIcon(path, title) {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("class", "sidebar-icon");
+  svg.setAttribute("width", "11");
+  svg.setAttribute("height", "11");
+  svg.setAttribute("viewBox", "0 0 16 16");
+  svg.setAttribute("fill", "currentColor");
+  svg.setAttribute("aria-hidden", "true");
+  const p = document.createElementNS(ns, "path");
+  p.setAttribute("d", path);
+  svg.appendChild(p);
+  if (title) {
+    const t = document.createElementNS(ns, "title");
+    t.textContent = title;
+    svg.appendChild(t);
+  }
+  return svg;
+}
+
 // Build (or refresh) one sidebar row.
 //
 // The row's opening action is a real <button> rather than a click handler on the
@@ -715,9 +740,14 @@ function sidebarEntry(label, channelName, unread = 0) {
   open.className = "sidebar-item-open";
   // The badge lives outside the button, so name the unread count here or it is
   // never announced with the channel it belongs to.
+  // Private and muted are said aloud too: the lock and the dimming are only
+  // seen.
+  const spoken = channelName.startsWith("private:")
+    ? `${label}, private channel`
+    : label;
   open.setAttribute(
     "aria-label",
-    unread > 0 ? `${label}, ${unread} unread` : label,
+    unread > 0 ? `${spoken}, ${unread} unread` : spoken,
   );
   open.onclick = () => switchChannel(channelName);
 
@@ -759,6 +789,10 @@ function sidebarEntry(label, channelName, unread = 0) {
 
   if (channelName.startsWith("private:")) {
     d.classList.add("sidebar-private");
+    // A lock, so a private channel never reads as one of the public ones
+    // listed just above it. Beside the label rather than in it: the label's
+    // text is what the row's accessible name is built from.
+    open.insertBefore(sidebarIcon(LOCK_ICON_PATH), labelSpan);
   }
 
   if (unread > 0) {

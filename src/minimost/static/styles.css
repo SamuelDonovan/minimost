@@ -424,6 +424,13 @@ select {
   flex-shrink: 0;
   padding: 10px;
 }
+/* Section dividers: a single hairline. The browser default is a 2px inset
+   groove, which read as heavier than anything else in the sidebar. */
+#sidebar hr {
+  border: 0;
+  border-top: 1px solid var(--line-faint);
+  margin: 8px 0;
+}
 #sidebar-dynamic {
   flex: 1;
   background: var(--bg-panel);
@@ -3040,9 +3047,37 @@ a {
     padding: 4px 8px;
   }
 
+  /* On a phone the search box rests as just its magnifier and opens out when
+     tapped. At full width it left the channel side of the bar — menu, members,
+     pins, bookmarks, the name and its bell — no room at all, and the name was
+     squeezed to nothing. */
   #topbar-search {
-    width: 160px;
-    max-width: 44vw;
+    width: 36px;
+    max-width: none;
+    transition: width 0.15s ease;
+  }
+  #topbar-search:focus-within {
+    width: min(62vw, 260px);
+  }
+  #topbar-search:not(:focus-within) #msg-search-input {
+    padding-right: 0;
+    cursor: pointer;
+  }
+  #topbar-search:not(:focus-within) #msg-search-input::placeholder {
+    color: transparent;
+  }
+  #topbar {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+  #topbar-channel {
+    min-width: 0;
+    overflow: hidden;
+  }
+  #chan {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   /* Full-width dropdown anchored below the top bar on narrow screens. */
@@ -5411,6 +5446,18 @@ a {
   }
 }
 
+/* ── Sidebar: private-channel lock, muted channels ─────────────────────────── */
+.sidebar-icon {
+  flex-shrink: 0;
+  color: var(--fg-dim);
+  /* The row button's own 6px gap is too airy for a glyph this small. */
+  margin-right: -2px;
+}
+
+#private-ch-rename-btn {
+  margin-left: 4px;
+}
+
 /* ── Message markdown: quotes and lists ─────────────────────────────────────── */
 .msg-quote {
   margin: 2px 0;
@@ -5436,4 +5483,21 @@ a {
   right: 8px;
   bottom: 4px;
   line-height: 1;
+}
+
+/* ── Image attachments: name and size under the picture ────────────────────── */
+.chat-image-figure {
+  margin: 0;
+  display: inline-block;
+}
+.chat-image-caption {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--fg-muted);
+}
+.chat-image-caption .file-name {
+  max-width: 320px;
 }

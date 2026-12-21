@@ -150,18 +150,13 @@
                 </div>
             </div>
             <span class="chan-hash">#</span><span id="chan"></span>
+            <button id="private-ch-rename-btn" class="icon-btn" style="display:none" onclick="openRenameChannel()" title="Rename channel" aria-label="Rename channel">
+                <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16">
+                    <path d="M12.146.146a.5.5 0 0 1 .708 0l3 3a.5.5 0 0 1 0 .708l-10 10a.5.5 0 0 1-.168.11l-5 2a.5.5 0 0 1-.65-.65l2-5a.5.5 0 0 1 .11-.168l10-10zM11.207 2.5 13.5 4.793 14.793 3.5 12.5 1.207 11.207 2.5zm1.586 3L10.5 3.207 4 9.707V10h.5a.5.5 0 0 1 .5.5v.5h.5a.5.5 0 0 1 .5.5v.5h.293l6.5-6.5zm-9.761 5.175-.106.106-1.528 3.821 3.821-1.528.106-.106A.5.5 0 0 1 5 12.5V12h-.5a.5.5 0 0 1-.5-.5V11h-.5a.5.5 0 0 1-.468-.325z"/>
+                </svg>
+            </button>
             <span id="vim-mode-indicator">-- visual --</span>
         </div>
-    </div>
-
-    <!-- Private channel name bar -->
-    <div id="private-ch-name-bar" style="display:none;">
-        <span id="private-ch-name-bar-text"></span>
-        <button id="private-ch-rename-btn" class="icon-btn" onclick="openRenameChannel()" title="Rename channel" aria-label="Rename channel">
-            <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16">
-                <path d="M12.146.146a.5.5 0 0 1 .708 0l3 3a.5.5 0 0 1 0 .708l-10 10a.5.5 0 0 1-.168.11l-5 2a.5.5 0 0 1-.65-.65l2-5a.5.5 0 0 1 .11-.168l10-10zM11.207 2.5 13.5 4.793 14.793 3.5 12.5 1.207 11.207 2.5zm1.586 3L10.5 3.207 4 9.707V10h.5a.5.5 0 0 1 .5.5v.5h.5a.5.5 0 0 1 .5.5v.5h.293l6.5-6.5zm-9.761 5.175-.106.106-1.528 3.821 3.821-1.528.106-.106A.5.5 0 0 1 5 12.5V12h-.5a.5.5 0 0 1-.5-.5V11h-.5a.5.5 0 0 1-.468-.325z"/>
-            </svg>
-        </button>
     </div>
 
     <!-- Shown when channel members are sharing their screens (one row per state:
@@ -1733,7 +1728,31 @@ function _markFileDeleted(linkEl) {
     linkEl.replaceWith(span);
 }
 
+// Fill in the size under each image, from the same HEAD request (and cache)
+// the file links use. A deleted image has nothing to describe: its caption
+// goes, and the retention placeholder speaks for it.
+function _fillImageCaptions(msgEl) {
+    msgEl.querySelectorAll(".chat-image-caption[data-fn]").forEach(cap => {
+        const fn = cap.dataset.fn;
+        const show = () => {
+            if (_fileExistsCache.get(fn) === false) { cap.remove(); return; }
+            const size = _fileSizeCache.get(fn);
+            const sizeEl = cap.querySelector(".file-size");
+            if (sizeEl && Number.isFinite(size)) sizeEl.textContent = formatBytes(size);
+        };
+        if (_fileExistsCache.has(fn)) { show(); return; }
+        fetch(`/files/${fn}`, { method: "HEAD" })
+            .then(r => {
+                _fileExistsCache.set(fn, r.ok);
+                if (r.ok) _fileSizeCache.set(fn, parseInt(r.headers.get("Content-Length"), 10));
+                show();
+            })
+            .catch(() => {});
+    });
+}
+
 function _checkDeletedFiles(msgEl) {
+    _fillImageCaptions(msgEl);
     msgEl.querySelectorAll("a.file-download[data-fn]").forEach(link => {
         const fn = link.dataset.fn;
         const applySize = size => {
@@ -2338,17 +2357,22 @@ function switchChannel(c) {
         const others = parts.filter(u => u !== CURRENT_USER);
         channelDisplayName = (others.length ? others : parts).join(", ");
     }
-    document.getElementById("chan").innerText = isPrivate ? "" : channelDisplayName;
+    // Every kind of conversation is named in the same place in the top bar,
+    // marked by what it is: # public, a lock for private, @ for a DM. Private
+    // channels used to show a blank top bar and their name in a separate strip
+    // underneath.
+    document.getElementById("chan").innerText = channelDisplayName;
     const chanHash = document.querySelector(".chan-hash");
     if (chanHash) {
-        chanHash.style.visibility = isPrivate ? "hidden" : "visible";
-        chanHash.textContent = isDM ? "@" : "#";
+        chanHash.style.visibility = "visible";
+        if (isPrivate) {
+            chanHash.innerHTML = `<svg aria-label="Private channel" role="img" xmlns="http://www.w3.org/2000/svg" width="12" height="12" fill="currentColor" viewBox="0 0 16 16"><path d="${LOCK_ICON_PATH}"/></svg>`;
+        } else {
+            chanHash.textContent = isDM ? "@" : "#";
+        }
     }
-    const nameBar = document.getElementById("private-ch-name-bar");
-    if (nameBar) {
-        nameBar.style.display = isPrivate ? "flex" : "none";
-        if (isPrivate) document.getElementById("private-ch-name-bar-text").textContent = channelDisplayName;
-    }
+    const renameBtn = document.getElementById("private-ch-rename-btn");
+    if (renameBtn) renameBtn.style.display = isPrivate ? "" : "none";
 
     const msgPrefix = isDM ? "@" : (isPrivate ? "" : "#");
     document.getElementById("msg").placeholder = `Type a message to ${msgPrefix}${channelDisplayName}…`;
@@ -2854,11 +2878,17 @@ function _buildMsgHtml(m, time, fullTime, color) {
         const imageExts = /\.(png|jpg|jpeg|gif|webp)$/i;
         const files = m.filename.split(",");
         for (const fn of files) {
+            // "<uuid32>_<original name>"; images from before names were kept
+            // are a bare "<uuid32>.<ext>" with no name to recover.
+            const originalName = (fn.length > 33 && fn[32] === "_") ? fn.slice(33) : null;
+            const displayName = originalName || fn;
+            const safeName = escapeHtml(displayName);
             if (imageExts.test(fn)) {
-                bodyHtml += `<a href="/files/${fn}" target="_blank"><img src="/files/${fn}" class="chat-image" loading="lazy" onerror="this.onerror=null; this.src='/static/retention.png';"></a>`;
+                // Named and sized like any other attachment (the size is filled
+                // in by _fillImageCaptions), so a picture is not anonymous.
+                const captionName = originalName ? `<span class="file-name">${safeName}</span>` : "";
+                bodyHtml += `<figure class="chat-image-figure"><a href="/files/${fn}" target="_blank"><img src="/files/${fn}" class="chat-image" alt="${originalName ? safeName : "Image"}" loading="lazy" onerror="this.onerror=null; this.src='/static/retention.png';"></a><figcaption class="chat-image-caption" data-fn="${fn}">${captionName}<span class="file-size"></span></figcaption></figure>`;
             } else {
-                const displayName = (fn.length > 33 && fn[32] === "_") ? fn.slice(33) : fn;
-                const safeName = escapeHtml(displayName);
                 const icon = fileIconFor(displayName);
                 bodyHtml += `<a href="/files/${fn}" class="file-download" data-fn="${fn}" download="${safeName}"><img class="file-type-icon" src="/static/file-icons/${icon}.svg" alt="" loading="lazy"><span class="file-meta"><span class="file-name">${safeName}</span><span class="file-size"></span></span></a>`;
             }

@@ -368,8 +368,8 @@ function openMentionsChannel() {
   document.getElementById("chan").innerText = "Mentions";
   const chanHash = document.querySelector(".chan-hash");
   if (chanHash) chanHash.style.visibility = "hidden";
-  const nameBar = document.getElementById("private-ch-name-bar");
-  if (nameBar) nameBar.style.display = "none";
+  const renameBtn = document.getElementById("private-ch-rename-btn");
+  if (renameBtn) renameBtn.style.display = "none";
   const membersBtn = document.getElementById("members-btn");
   if (membersBtn) membersBtn.style.display = "none";
   document.getElementById("call-btn").style.display = "none";

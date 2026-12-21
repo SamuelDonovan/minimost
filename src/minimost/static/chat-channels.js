@@ -232,10 +232,11 @@ document.getElementById("rename-ch-submit-btn").onclick = async () => {
     return;
   }
 
-  privateChannelMap[channel] = name;
-  document.getElementById("chan").innerText = "";
-  const nameBarText = document.getElementById("private-ch-name-bar-text");
-  if (nameBarText) nameBarText.textContent = name;
+  // Keyed by the channel the rename was for, not whatever is open now: the
+  // user may have switched away while the request was in flight.
+  const renamed = `private:${channelId}`;
+  privateChannelMap[renamed] = name;
+  if (channel === renamed) document.getElementById("chan").innerText = name;
   closeRenameChannel();
   refreshPrivateChannels();
 };

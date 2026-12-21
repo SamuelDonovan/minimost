@@ -416,7 +416,7 @@ const IDS = [
   "image-preview",
   "private-ch-sidebar-header",
   "private-ch-controls",
-  "private-ch-name-bar",
+  "private-ch-rename-btn",
   // Account
   "account-btn",
   "account-avatar",

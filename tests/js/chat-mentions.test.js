@@ -197,7 +197,7 @@ describe("mentions channel", () => {
       "chat",
       "chan",
       "typing-indicator",
-      "private-ch-name-bar",
+      "private-ch-rename-btn",
       "members-btn",
       "call-btn",
       "topbar-share-btn",

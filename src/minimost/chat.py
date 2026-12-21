@@ -2891,9 +2891,11 @@ VALID_REACTIONS = {
 def _save_uploaded_files(files) -> List[str]:
     """Save uploaded files of any type, returning their stored filenames.
 
-    Images are stored as ``<uuid32hex><ext>``.
-    All other files are stored as ``<uuid32hex>_<sanitized_original_name>``
-    so the original name can be recovered by slicing off the first 33 chars.
+    Every file is stored as ``<uuid32hex>_<sanitized_original_name>`` so the
+    original name can be recovered by slicing off the first 33 chars; the
+    client shows it under an image and on a file's download card. (Images were
+    once stored as a bare ``<uuid32hex><ext>``; those still load, with no name
+    to show.)
     """
     filenames = []
     for f in files:
@@ -2901,11 +2903,14 @@ def _save_uploaded_files(files) -> List[str]:
             continue
         ext = os.path.splitext(f.filename)[1].lower()
         uid = uuid.uuid4().hex
-        if ext in IMAGE_EXTENSIONS:
-            filename = f"{uid}{ext}"
-        else:
-            safe = _secure_filename(f.filename) or f"file{ext}"
-            filename = f"{uid}_{safe}"
+        # Sanitising can strip a name down to nothing, or to just its extension
+        # ("фото.png" comes back as "png"). Either way the stored name must
+        # still end in the real extension, which is how an image is told apart.
+        fallback = "image" if ext in IMAGE_EXTENSIONS else "file"
+        safe = _secure_filename(f.filename)
+        if not safe or os.path.splitext(safe)[1].lower() != ext:
+            safe = f"{fallback}{ext}"
+        filename = f"{uid}_{safe}"
         f.save(UPLOAD_DIR / filename)
         filenames.append(filename)
     return filenames

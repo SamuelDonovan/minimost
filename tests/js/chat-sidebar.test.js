@@ -791,3 +791,13 @@ describe("presenceStatusText()", () => {
     expect(presenceStatusText("away", undefined)).toBe("Away");
   });
 });
+
+describe("private channel rows", () => {
+  test("show a lock beside the name, not inside the label text", () => {
+    const el = sidebarEntry("design", "private:7");
+    const open = el.querySelector(".sidebar-item-open");
+    const icon = open.querySelector("svg.sidebar-icon");
+    expect(icon).not.toBeNull();
+    expect(open.querySelector(".label").contains(icon)).toBe(false);
+  });
+});
