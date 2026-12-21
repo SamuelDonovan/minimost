@@ -627,6 +627,24 @@ select {
   display: none;
 }
 
+#help-toc.more-right {
+  mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent);
+}
+
+#help-toc.more-left {
+  mask-image: linear-gradient(to left, #000 calc(100% - 40px), transparent);
+}
+
+#help-toc.more-left.more-right {
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 40px,
+    #000 calc(100% - 40px),
+    transparent
+  );
+}
+
 .help-toc-btn {
   background: var(--bg-base);
   border: 1px solid var(--line-soft);
@@ -1006,8 +1024,17 @@ select {
 
    .actions-open is the touch equivalent of hovering: a device with no pointer
    could not reach reply/edit/delete/react at all, so tapping a message reveals
-   its row (see the pointerup handler in chat.html). */
-.msg:hover .msg-actions,
+   its row (see the pointerup handler in chat.html).
+
+   Hover only counts where there is a real pointer: a phone keeps the last
+   touched element in :hover, which left the row stuck open over the text of
+   whatever message was touched last. */
+@media (hover: hover) {
+  .msg:hover .msg-actions {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
 .msg:focus-within .msg-actions,
 .msg.actions-open .msg-actions,
 .msg.delete-confirming .msg-actions,
@@ -3611,6 +3638,24 @@ a {
 #account-save-btn:hover {
   background: var(--accent-hover);
   border-color: var(--accent-hover);
+}
+/* An outlined secondary action, for buttons that sit beside content rather
+   than in a dialog's Save/Cancel row (e.g. "Upload photo"). */
+.btn-secondary {
+  background: transparent;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  color: var(--fg-soft);
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  padding: 6px 12px;
+}
+.btn-secondary:hover,
+.btn-secondary:focus-visible {
+  background: var(--bg-elevated);
+  border-color: var(--line-heavy);
+  color: var(--fg-strong);
 }
 #account-cancel-btn {
   background: transparent;

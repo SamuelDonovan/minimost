@@ -57,6 +57,21 @@ function highlightFuzzyMatch(text, indices) {
   return out;
 }
 
+// The text of a message as it reads on screen, for search results: formatting
+// marks (**bold**, ~~strike~~, `code`, fences), quote and list markers and line
+// breaks are dropped, so a result never shows "> did it" or "**thanks**".
+// Matching runs on this text too, so highlight positions line up with it.
+function plainSearchText(content) {
+  return String(content || "")
+    .replace(/^```[^\n]*$/gm, "")
+    .replace(/^\s{0,3}(?:>\s?|[-*+]\s+|\d+[.)]\s+)/gm, "")
+    .replace(/(\*\*|__|~~)(?=\S)([\s\S]*?\S)\1/g, "$2")
+    .replace(/(^|[^\w*])\*(?=\S)([^*\n]*?\S)\*(?!\w)/g, "$1$2")
+    .replace(/`([^`\n]+)`/g, "$1")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 // Returns an HTML snippet of content (~maxLen chars) centered on the first match,
 // with matched characters highlighted. Adds ellipsis when content is trimmed.
 function buildSearchSnippet(content, indices, maxLen = 120) {
@@ -929,7 +944,8 @@ function _renderSearchResults(data, q) {
   // Score each result with fuzzySearch and sort best-first. With no keyword
   // every row scores 0, preserving the server's newest-first order.
   const scored = data
-    .map((msg) => ({ msg, result: fuzzySearch(q, msg.content) }))
+    .map((msg) => ({ msg, text: plainSearchText(msg.content) }))
+    .map(({ msg, text }) => ({ msg, text, result: fuzzySearch(q, text) }))
     .filter(({ result }) => result !== null)
     .sort((a, b) => b.result.score - a.result.score);
 
@@ -941,7 +957,7 @@ function _renderSearchResults(data, q) {
     return;
   }
 
-  scored.forEach(({ msg, result }) => {
+  scored.forEach(({ msg, text, result }) => {
     const d = document.createElement("div");
     d.className = "search-result";
     const when = new Date(msg.ts * 1000).toLocaleString([], {
@@ -950,7 +966,7 @@ function _renderSearchResults(data, q) {
       hour: "2-digit",
       minute: "2-digit",
     });
-    const snippet = buildSearchSnippet(msg.content, result.indices);
+    const snippet = buildSearchSnippet(text, result.indices);
     d.innerHTML =
       `<div class="search-result-meta">` +
       `<span class="search-result-chan">${escapeHtml(_searchChannelLabel(msg.channel))}</span>` +

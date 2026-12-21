@@ -453,6 +453,27 @@ describe("userInput()", () => {
 });
 
 // ── buildSearchSnippet ────────────────────────────────────────────────────────
+describe("plainSearchText()", () => {
+  test("drops quote, list and formatting marks", () => {
+    expect(
+      plainSearchText("> did the docs go in?\nlooks great **thanks**"),
+    ).toBe("did the docs go in? looks great thanks");
+    expect(plainSearchText("- one\n2. two ~~old~~ `x=1` *emph*")).toBe(
+      "one two old x=1 emph",
+    );
+  });
+
+  test("drops code fences but keeps the code", () => {
+    expect(plainSearchText("```python\nprint(1)\n```")).toBe("print(1)");
+  });
+
+  test("leaves underscores and lone asterisks in words alone", () => {
+    expect(plainSearchText("snake_case_name and 2*3*4")).toBe(
+      "snake_case_name and 2*3*4",
+    );
+  });
+});
+
 describe("buildSearchSnippet()", () => {
   test("returns escaped text with ellipsis when content longer than maxLen", () => {
     const content = "a".repeat(200);

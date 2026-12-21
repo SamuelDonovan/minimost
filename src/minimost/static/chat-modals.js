@@ -179,6 +179,29 @@ function _buildHelpToc() {
     });
     toc.appendChild(btn);
   }
+  // The pills are one scrolling row; a fade on the side with more of them
+  // shows there is more to see, where a hard cut read as a clipped label.
+  toc.addEventListener("scroll", () => _updateHelpTocEdges(toc), {
+    passive: true,
+  });
+  // Most mice only scroll vertically: turn the wheel into sideways scrolling.
+  toc.addEventListener(
+    "wheel",
+    (e) => {
+      if (!e.deltaY || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+      if (toc.scrollWidth <= toc.clientWidth) return;
+      toc.scrollLeft += e.deltaY;
+      e.preventDefault();
+    },
+    { passive: false },
+  );
+}
+
+// Mark which ends of the jump list have pills scrolled out of view.
+function _updateHelpTocEdges(toc) {
+  const max = toc.scrollWidth - toc.clientWidth;
+  toc.classList.toggle("more-left", toc.scrollLeft > 1);
+  toc.classList.toggle("more-right", toc.scrollLeft < max - 1);
 }
 
 // Hide every entry that does not match *query*, then hide any section left
@@ -220,6 +243,11 @@ function openHelp() {
   openModal(helpModal, { display: "flex", focus: helpFilter });
   helpModal.scrollTop = 0;
   document.getElementById("help-body").scrollTop = 0;
+  const toc = document.getElementById("help-toc");
+  if (toc) {
+    toc.scrollLeft = 0;
+    _updateHelpTocEdges(toc);
+  }
 }
 
 function closeHelp() {

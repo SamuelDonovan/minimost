@@ -282,6 +282,23 @@ function _resizeImage(file, size, onDone) {
   img.src = url;
 }
 
+// Whether the account dialog would leave the user with a photo: a new one
+// picked, or a saved one not marked for removal.
+function _avatarWillExist() {
+  if (_pendingAvatarBlob) return true;
+  return !_removeAvatar && window.usersWithAvatars.has(CURRENT_USER);
+}
+
+// "Remove photo" only makes sense when there is a photo, and the upload
+// button says "Change photo" once there is one to change.
+function _syncAvatarButtons() {
+  const has = _avatarWillExist();
+  document.getElementById("settings-avatar-remove").hidden = !has;
+  document.getElementById("settings-avatar-btn").textContent = has
+    ? "Change photo"
+    : "Upload photo";
+}
+
 function _populateAvatarPreview(srcBlob) {
   const previewDiv = document.getElementById("settings-avatar-preview");
   previewDiv.innerHTML = "";
@@ -296,6 +313,7 @@ function _populateAvatarPreview(srcBlob) {
     inner.appendChild(img);
   }
   previewDiv.appendChild(wrap);
+  _syncAvatarButtons();
 }
 
 document.getElementById("settings-avatar-btn").addEventListener("click", () => {
@@ -336,6 +354,7 @@ document
     _setInitials(inner, CURRENT_USER, 64);
     wrap.appendChild(inner);
     previewDiv.appendChild(wrap);
+    _syncAvatarButtons();
   });
 
 function _buildColorSwatches(currentColor) {
