@@ -309,7 +309,7 @@ async function saveMyStatus() {
 async function clearMyStatus() {
   try {
     const res = await fetch("/status", { method: "DELETE" });
-    if (!res.ok) throw new Error();
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     _applyOwnStatus(null);
   } catch {
     showToast("Couldn't clear your status.");

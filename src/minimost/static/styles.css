@@ -1478,18 +1478,8 @@ select {
   right: 1px;
   border-width: 2px;
 }
-#private-ch-name-bar {
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 5px 12px;
-  background: var(--bg-panel);
-  border-bottom: 1px solid var(--line-faint);
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--fg-muted);
-}
 #private-ch-rename-btn {
+  margin-left: 4px;
   padding: 2px;
   color: var(--fg-dim);
   line-height: 0;
@@ -2561,6 +2551,9 @@ a {
 
 /* Message code blocks */
 .msg-code-block {
+  /* Positioned so a trailing read receipt can sit in its bottom-right corner
+     (.code-block-receipt) rather than on a line of its own beneath it. */
+  position: relative;
   border: 1px solid var(--line-soft);
   border-radius: 4px;
   overflow: hidden;
@@ -3049,6 +3042,7 @@ a {
 
   #topbar {
     padding: 4px 8px;
+    grid-template-columns: minmax(0, 1fr) auto auto;
   }
 
   /* On a phone the search box rests as just its magnifier and opens out when
@@ -3069,9 +3063,6 @@ a {
   }
   #topbar-search:not(:focus-within) #msg-search-input::placeholder {
     color: transparent;
-  }
-  #topbar {
-    grid-template-columns: minmax(0, 1fr) auto auto;
   }
   #topbar-channel {
     min-width: 0;
@@ -5474,9 +5465,6 @@ a {
 }
 
 /* ── Channel notification menu (chat-notify.js) ─────────────────────────────── */
-#private-ch-rename-btn {
-  margin-left: 4px;
-}
 #topbar-notify {
   position: relative;
   display: inline-flex;
@@ -5565,9 +5553,10 @@ a {
   cursor: default;
 }
 .notify-menu-sep {
-  height: 1px;
+  height: 0;
   margin: 6px 4px;
-  background: var(--line-faint);
+  border: 0;
+  border-top: 1px solid var(--line-faint);
 }
 .notify-menu-hint {
   padding: 4px 8px 2px;
@@ -5732,10 +5721,7 @@ a {
 }
 
 /* A read receipt for a message that ends in a code block sits in the block's
-   bottom-right corner, rather than on a line of its own beneath it. */
-.msg-code-block {
-  position: relative;
-}
+   bottom-right corner (.msg-code-block is positioned for it). */
 .code-block-receipt {
   position: absolute;
   right: 8px;
