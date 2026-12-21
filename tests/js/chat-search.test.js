@@ -913,6 +913,7 @@ describe("_handleVisualKey() action keys", () => {
     global.deleteMsg = jest.fn();
     // Deleting is two-step: the first call arms (false), the second deletes.
     global.requestDeleteMsg = jest.fn(() => true);
+    global.markUnread = jest.fn();
     global.startEdit = jest.fn();
     global.startReply = jest.fn();
     global.showToast = jest.fn();
@@ -933,6 +934,12 @@ describe("_handleVisualKey() action keys", () => {
       "Press d again to delete this message",
       "info",
     );
+  });
+  test("m marks unread from the highlighted message", () => {
+    renderMsg({ own: false });
+    _handleVisualKey(makeVimEvent("m"));
+    expect(exitVisualMode).toHaveBeenCalled();
+    expect(markUnread).toHaveBeenCalledWith("42");
   });
   test("c edits your own message", () => {
     renderMsg({ own: true });

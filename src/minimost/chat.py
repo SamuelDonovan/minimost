@@ -3619,6 +3619,57 @@ def mark_read(channel):
     return "", 204
 
 
+@chat_bp.route("/mark_unread/<int:msg_id>", methods=["POST"])
+@auth.login_required
+def mark_unread(msg_id):
+    """Mark a message, and everything after it, unread for the current user.
+
+    Route: ``POST /mark_unread/<int:msg_id>``
+
+    The one deliberate exception to the read watermark only ever moving forward
+    (see :func:`_advance_read`): it is set back to the newest message *before*
+    this one, so this message and all later ones count as unread again — the
+    "come back to this" marker other chat clients offer. Unread counts, the
+    sidebar badge, the "New messages" divider and the user's read receipts all
+    follow from that one row, exactly as for a message that arrived unseen.
+
+    The client stops marking the channel read while the user stays in it (or
+    opening it would undo this at once); leaving and returning reads it as usual.
+
+    :param msg_id: The message to mark unread from.
+    :returns: JSON ``{"channel": str, "last_read_ts": float}``.
+    :raises: ``404`` — no such message, or it was deleted.
+    :raises: ``403`` — the user cannot read the message's channel.
+    """
+    user = session["user"]
+    db = get_db()
+    try:
+        row = db.execute(
+            "SELECT channel, ts, deleted FROM messages WHERE id = ?", (msg_id,)
+        ).fetchone()
+        if not row or row["deleted"]:
+            return "not found", 404
+        if not is_valid_channel(row["channel"], user):
+            return "forbidden", 403
+        prev = db.execute(
+            "SELECT MAX(ts) FROM messages WHERE channel = ? AND ts < ?",
+            (row["channel"], row["ts"]),
+        ).fetchone()[0]
+        # Nothing earlier: rewind to just before this message, not to 0, so a
+        # late joiner's watermark never falls behind their history start.
+        watermark = prev if prev is not None else row["ts"] - 1e-6
+        db.execute(
+            "INSERT INTO read_state (user, channel, last_read_ts) VALUES (?, ?, ?) "
+            "ON CONFLICT(user, channel) DO UPDATE SET "
+            "last_read_ts = excluded.last_read_ts",
+            (user, row["channel"], watermark),
+        )
+        db.commit()
+    finally:
+        db.close()
+    return jsonify({"channel": row["channel"], "last_read_ts": watermark})
+
+
 @chat_bp.route("/read_receipts/<channel>", methods=["GET"])
 @auth.login_required
 def read_receipts(channel):

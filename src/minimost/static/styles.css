@@ -1146,7 +1146,8 @@ select {
 .delete-btn,
 .react-btn,
 .pin-btn,
-.bookmark-btn {
+.bookmark-btn,
+.mark-unread-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1163,7 +1164,8 @@ select {
 .delete-btn:hover,
 .react-btn:hover,
 .pin-btn:hover,
-.bookmark-btn:hover {
+.bookmark-btn:hover,
+.mark-unread-btn:hover {
   opacity: 1;
 }
 /* The first click on Delete arms it (see requestDeleteMsg): the button widens

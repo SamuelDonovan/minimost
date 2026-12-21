@@ -152,6 +152,9 @@ one message is highlighted and the following keys act on it directly.
    * - ``b``
      - Bookmark the highlighted message, or remove the bookmark. Bookmarks are
        private: only you can see them. The selection stays put afterwards.
+   * - ``m``
+     - Mark the channel unread from the highlighted message onwards, as if
+       you had not read it yet. Works on anyone's message.
    * - ``Esc``
      - Exit visual mode without taking any action.
 

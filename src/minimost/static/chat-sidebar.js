@@ -521,7 +521,12 @@ function reconcileOnActive() {
   stopAttention();
   sendPresence("active");
   fetchMessages();
-  fetch(`/mark_read/${channel}`, { method: "POST" })
+  // A channel the user marked unread stays unread while they are in it.
+  const held = typeof markReadHeld === "function" && markReadHeld();
+  (held
+    ? Promise.resolve()
+    : fetch(`/mark_read/${channel}`, { method: "POST" })
+  )
     .then(() => {
       refreshChannels();
       refreshPrivateChannels();

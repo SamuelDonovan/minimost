@@ -625,6 +625,20 @@ Read Receipts
    :param channel: Channel or DM identifier.
    :status 204: Watermark advanced.
 
+.. http:post:: /mark_unread/(msg_id)
+
+   Mark a message and everything after it in its channel as unread, by moving
+   the caller's read watermark back to just before it. The watermark otherwise
+   only ever advances; the next ``POST /mark_read`` reads the channel again.
+
+   **Requires authentication.**
+
+   :param msg_id: Integer message ID.
+   :>json string channel: The message's channel.
+   :>json number last_read_ts: The new watermark (epoch seconds).
+   :status 403: Caller cannot read the message's channel.
+   :status 404: Message not found or deleted.
+
 .. http:get:: /read_receipts/(channel)
 
    Return each member's read watermark for a channel. A user has read a message

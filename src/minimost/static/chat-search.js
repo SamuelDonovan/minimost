@@ -684,6 +684,9 @@ function _handleVisualKey(e) {
   } else if (key === "b") {
     // Same reasoning as "p": the private bookmark leaves the selection put.
     void toggleBookmark(id);
+  } else if (key === "m") {
+    exitVisualMode();
+    void markUnread(id);
   }
 }
 

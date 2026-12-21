@@ -720,6 +720,7 @@
             <li>While editing, the Enter key works as it does when sending (<kbd>Enter</kbd> saves unless you changed that in Settings); <kbd>Esc</kbd> cancels</li>
             <li>Hover a message to reply, edit, delete, or react with emoji</li>
             <li>Deleting asks twice: the first click on the bin turns it into <b>Delete?</b>, the second deletes. <kbd>Shift</kbd>-click deletes straight away</li>
+            <li>The envelope marks a message <b>unread</b> from that point on, so you can come back to it; the channel stays unread until you leave it</li>
             <li>On a touch screen, tap a message to show its actions</li>
             <li>Edited messages carry an <em>(edited)</em> marker; hover it for the time of the last change</li>
             <li>A <b>✓</b> on your own message means it has been read by at least one other person</li>
@@ -782,6 +783,7 @@
             <li><kbd>e</kbd> – React to highlighted message with emoji</li>
             <li><kbd>p</kbd> – Pin or unpin highlighted message (everyone sees pins)</li>
             <li><kbd>b</kbd> – Bookmark or un-bookmark highlighted message (only you see bookmarks)</li>
+            <li><kbd>m</kbd> – Mark unread from the highlighted message</li>
             <li><kbd>Esc</kbd> – Exit visual mode</li>
         </ul>
         </section>
@@ -2303,6 +2305,9 @@ function updateSidebarActive() {
 function switchChannel(c) {
     if (channel === c) return;
 
+    // Leaving a channel ends any "mark unread" hold on it (chat-notify.js).
+    releaseMarkReadHold();
+
     // The "Mentions" pseudo-channel is a read-only aggregated list, not a real
     // channel — it has its own render path and must skip mark_read/polling.
     if (c === MENTIONS_CHANNEL) {
@@ -2628,6 +2633,12 @@ let unreadBoundaryTs = null;
 
 // Draw (or redraw) the divider above the first message newer than the
 // boundary. Runs after every render pass because messages arrive piecemeal.
+// Move the "New messages" line, e.g. after marking a message unread.
+function setUnreadBoundary(ts) {
+    unreadBoundaryTs = ts;
+    renderUnreadDivider();
+}
+
 function renderUnreadDivider() {
     const chat = document.getElementById("chat");
     if (!chat) return;
@@ -2852,6 +2863,9 @@ function _buildMsgHtml(m, time, fullTime, color) {
         // The private counterpart to the pin beside it; its pressed state comes
         // from paintBookmarkMarkers() for the same reason as the pin's.
         actionsHtml += `<button class="bookmark-btn" title="Bookmark (private, only you can see it)" aria-pressed="false" onclick="toggleBookmark(${m.id})"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16"><path d="M2 2a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v13.5a.5.5 0 0 1-.777.416L8 13.101l-5.223 2.815A.5.5 0 0 1 2 15.5V2zm2-1a1 1 0 0 0-1 1v12.566l4.723-2.482a.5.5 0 0 1 .554 0L13 14.566V2a1 1 0 0 0-1-1H4z"/></svg></button>`;
+        // Rewinds your read marker to this message (see markUnread in
+        // chat-notify.js): the "come back to this later" flag.
+        actionsHtml += `<button class="mark-unread-btn" title="Mark unread from here" aria-label="Mark unread from here" onclick="markUnread(${m.id})"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16"><path d="M0 4a2 2 0 0 1 2-2h7.5a.5.5 0 0 1 0 1H2a1 1 0 0 0-1 1v.217l7 4.2 2.35-1.41a.5.5 0 1 1 .516.857L8.257 9.43a.5.5 0 0 1-.514 0L1 5.383V12a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8.5a.5.5 0 0 1 1 0V12a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2V4z"/><circle cx="13.5" cy="3.5" r="2.5"/></svg></button>`;
     }
     if (actionsHtml) headerHtml += `<span class="msg-actions">${actionsHtml}</span>`;
 
@@ -3146,7 +3160,9 @@ function applyMessages(data, requestedChannel = channel) {
             // visible *and* focused. A visible-but-unfocused tab (browser behind
             // another app) must leave new messages unread until the user returns;
             // reconcileOnActive() then marks them read on focus/visibilitychange.
-            if (appended && pageActive()) {
+            // ...unless the user marked something here unread and is still
+            // in the channel: reading on would undo that straight away.
+            if (appended && pageActive() && !markReadHeld()) {
                 // Until that POST lands the channel still reads as unread, so
                 // tell maybeNotifyUnread the rise it is about to see belongs to
                 // a message the user is looking at.
@@ -3701,6 +3717,7 @@ async function revealMessage(msgChannel, msgId, ts) {
 <script src="{{ url_for('static', filename='chat-pins.js') }}"></script>
 <script src="{{ url_for('static', filename='chat-collapse.js') }}"></script>
 <script src="{{ url_for('static', filename='chat-bookmarks.js') }}"></script>
+<script src="{{ url_for('static', filename='chat-notify.js') }}"></script>
 <script src="{{ url_for('static', filename='chat-calls.js') }}"></script>
 <script src="{{ url_for('static', filename='chat-events.js') }}"></script>
 <script src="{{ url_for('static', filename='auth-password-rules.js') }}"></script>
