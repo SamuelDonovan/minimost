@@ -2180,7 +2180,7 @@ document.getElementById("chat").addEventListener("scroll", () => {
     // put the view — not where later content growth has since left it.
     chatFollowsBottom = isNearBottom(chat);
     if (chat.scrollTop < historyPrefetchPx(chat)) {
-        loadOlderMessages();
+        void loadOlderMessages();
     }
     scheduleJumpLatestUpdate();
 }, { passive: true });
@@ -2508,8 +2508,8 @@ function switchChannel(c) {
     _cleanupStandaloneShare();
     updateNotifyButton();
     updateCallButton();
-    refreshActiveChannelCall();
-    updateMembersCount();
+    void refreshActiveChannelCall();
+    void updateMembersCount();
     // Load the backlog one-shot for instant paint, then (re)point the SSE stream
     // at the new channel starting from the cursor that load advanced us to.
     fetchMessages().then(() => connectEvents());
@@ -3413,7 +3413,7 @@ function send() {
             // The server can say something specific and useful here — e.g. that
             // this conversation names an account that doesn't exist — so pass
             // its reason through rather than the generic failure below.
-            showResponseToast(r, "Couldn't send that message.");
+            void showResponseToast(r, "Couldn't send that message.");
         } else {
             // Any other refusal (auth expired, server error). Say so rather than
             // letting the message quietly disappear from the user's mental model
@@ -3801,6 +3801,10 @@ async function revealMessage(msgChannel, msgId, ts) {
         } else {
             showToast("Couldn't reach that message — it may have been deleted.");
         }
+    } catch {
+        // Paging back through history failed (offline, or the server refused):
+        // say so, rather than leaving the jump to fail silently.
+        showToast("Couldn't reach that message.");
     } finally {
         if (globalThis.pendingJumpMsgId === msgId) globalThis.pendingJumpMsgId = null;
     }

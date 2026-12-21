@@ -354,4 +354,4 @@ globalThis.closeStatusEditor = closeStatusEditor;
 globalThis.saveMyStatus = saveMyStatus;
 globalThis.clearMyStatus = clearMyStatus;
 
-refreshUserStatuses();
+void refreshUserStatuses();

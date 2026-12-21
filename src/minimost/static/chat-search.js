@@ -895,7 +895,7 @@ function scrollIntoViewIfNeeded(el) {
 function _goToSearchResult(msgChannel, msgId, ts) {
   closeSearchPanel();
   searchInput.blur();
-  revealMessage(msgChannel, msgId, ts);
+  void revealMessage(msgChannel, msgId, ts);
 }
 
 // Collect the active filters into a query string. A date picker value is

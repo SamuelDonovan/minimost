@@ -94,7 +94,7 @@ function renderBookmarks() {
 
     row.onclick = () => {
       closeBookmarksPanel();
-      revealMessage(b.channel, b.id, b.ts);
+      void revealMessage(b.channel, b.id, b.ts);
     };
     bookmarksList.appendChild(row);
   });

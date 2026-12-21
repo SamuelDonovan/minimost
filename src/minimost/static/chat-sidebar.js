@@ -187,7 +187,7 @@ function applyPrivateChannels(channels) {
     const updatedName = privateChannelMap[channel];
     document.getElementById("chan").innerText = updatedName;
     // Someone may have joined or left: keep the header's member count true.
-    if (typeof updateMembersCount === "function") updateMembersCount();
+    if (typeof updateMembersCount === "function") void updateMembersCount();
   }
 
   maybeNotifyUnread();

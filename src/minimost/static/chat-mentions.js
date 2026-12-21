@@ -46,7 +46,7 @@ function applyUsers(users) {
       !channel.startsWith("dm:") &&
       !channel.startsWith("private:");
     if (isPublic && typeof updateMembersCount === "function")
-      updateMembersCount();
+      void updateMembersCount();
     // The cached member list behind the @ dropdown is now stale too.
     mentionMembersChannel = null;
   }
@@ -460,5 +460,5 @@ function renderMentionsView() {
 // — a fixed delay used to miss on a slow link and silently do nothing at all
 // for any mention older than the channel's newest page.
 function _goToMention(ch, id, ts) {
-  revealMessage(ch, id, ts);
+  void revealMessage(ch, id, ts);
 }

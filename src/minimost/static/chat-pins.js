@@ -138,7 +138,7 @@ function renderPins() {
 
     row.onclick = () => {
       closePinsPanel();
-      revealMessage(pin.channel, pin.id, pin.ts);
+      void revealMessage(pin.channel, pin.id, pin.ts);
     };
     pinsList.appendChild(row);
   });
