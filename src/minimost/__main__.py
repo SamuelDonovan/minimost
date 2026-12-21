@@ -137,6 +137,7 @@ def main():
     # and records the resolved paths in app.config; the dev server just consumes
     # them. Set MINIMOST_SKIP_TLS=1 to serve plain HTTP.
     app = create_app()
+    _print_locations()
     # Tell templates they are being served by the connection-closing built-in
     # server so the ``stylesheet`` macro inlines CSS into the page instead of
     # linking it. Under the dev server a separate stylesheet request can be lost
@@ -160,6 +161,22 @@ def main():
         ssl_context=ssl_context,
         threaded=True,
     )
+
+
+def _print_locations() -> None:
+    """Tell the operator where data and settings live, before serving.
+
+    Printed to stderr so it sits with Flask's own startup lines.  Also passes on
+    :func:`minimost.paths.legacy_data_notice` when data is still inside the
+    Python installation.
+    """
+    from minimost.paths import data_dir, legacy_data_notice, settings_file
+
+    print(" * Data folder: {0}".format(data_dir()), file=sys.stderr)
+    print(" * Settings: {0}".format(settings_file()), file=sys.stderr)
+    notice = legacy_data_notice()
+    if notice:
+        print("WARNING: " + notice, file=sys.stderr)
 
 
 def _send_reset_dm(username: str, expires_minutes: int) -> None:
@@ -209,8 +226,8 @@ def _cmd_reset_password(argv):
     )
     parser.add_argument(
         "--base-url",
-        default="http://127.0.0.1:5000",
-        help="Base URL of the server (default: http://127.0.0.1:5000)",
+        default="https://127.0.0.1:5000",
+        help="Base URL of the server (default: https://127.0.0.1:5000)",
     )
     args = parser.parse_args(argv)
 

@@ -24,6 +24,7 @@ import multiprocessing
 import os
 import re as _re
 from minimost.certs import ensure_certs
+from minimost.paths import legacy_data_notice
 
 # --------------------------------------------------------------------
 # Server socket
@@ -82,6 +83,9 @@ class _SuppressCallPolling(logging.Filter):
 
 def on_starting(_server) -> None:  # noqa: ANN001
     logging.getLogger("gunicorn.access").addFilter(_SuppressCallPolling())
+    notice = legacy_data_notice()
+    if notice:
+        logging.getLogger("gunicorn.error").warning(notice)
 
 
 # --------------------------------------------------------------------

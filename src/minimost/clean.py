@@ -29,11 +29,11 @@ are read from ``settings.json`` on each run:
 * ``"max_message_db_size_mb"`` — size cap for the shared message database;
   oldest messages are deleted when exceeded (``0`` or absent disables the cap).
 
-This module can also be invoked directly for ad-hoc cleanup:
+Run one pass by hand, with the server's data folder and settings:
 
 .. code-block:: bash
 
-    python3 src/minimost/clean.py
+    python3 -m minimost.clean
 """
 
 import sqlite3
@@ -532,8 +532,22 @@ def _clean_user_db(db_file: Path, cutoff: float, dry_run: bool) -> None:
         conn.close()
 
 
+def main() -> None:
+    """Run one cleanup pass now, as the server's daily pass would.
+
+    Uses the same data folder and ``settings.json`` as the server (see
+    :mod:`minimost.paths`), so run it with the same ``MINIMOST_DATA_DIR``.
+    """
+    from minimost import _read_retention, _run_cleanup_once
+    from minimost.paths import data_dir, settings_file
+
+    root = data_dir()
+    if not ((root / "uploads").is_dir() and (root / "users").is_dir()):
+        print("Nothing to clean in {0}: MiniMost has not run there yet.".format(root))
+        return
+    retention = _read_retention(settings_file(), 30, 770)
+    _run_cleanup_once(root / "uploads", root / "users", retention)
+
+
 if __name__ == "__main__":
-    delete_files_older_than(directory="uploads", image_days=30, file_days=30)
-    delete_files_over_size(directory="uploads", max_size_mb=2048)
-    delete_messages_older_than(users_dir="users", days=770)
-    delete_messages_over_size(db_path="users/messages.db", max_size_mb=1024)
+    main()

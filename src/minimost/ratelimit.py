@@ -50,9 +50,10 @@ import threading
 import time as _time
 from collections import deque
 from functools import wraps
-from pathlib import Path
 
 from flask import Response, current_app, request, session
+
+from .paths import settings_file
 
 # Default per-action limits as ``name -> (max_events, window_seconds)``.  These
 # are intentionally high: a normal person logs in occasionally, signs up once,
@@ -88,10 +89,9 @@ DEFAULT_MAX_EVENT_STREAMS = 12
 # still-relevant key is never discarded.
 _GC_HORIZON_SECONDS = 3600
 
-# settings.json is bundled inside the package (src/minimost/); _HERE is the
-# package directory.
-_HERE = Path(__file__).resolve().parent
-_SETTINGS_FILE = _HERE / "settings.json"
+# settings.json in the data root (the bundled one in a source checkout); see
+# minimost.paths.settings_file.
+_SETTINGS_FILE = settings_file()
 
 
 class RateLimiter:

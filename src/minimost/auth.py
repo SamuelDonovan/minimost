@@ -54,9 +54,8 @@ from . import common
 from . import presence
 from . import ratelimit
 
-from .paths import data_dir
+from .paths import data_dir, settings_file
 
-_HERE = Path(__file__).resolve().parent
 AUTH_DB = str(data_dir() / "auth.db")
 
 _USERNAME_RE = re.compile(r"[A-Za-z0-9_\-]{1,32}")
@@ -73,9 +72,9 @@ _SIGNUP_TEMPLATE = "signup.html"
 _LOGIN_TEMPLATE = "login.html"
 _ABOUT_TEMPLATE = "about.html"
 
-# settings.json is bundled inside the package (src/minimost/); _HERE is the
-# package directory.
-_SETTINGS_FILE = _HERE / "settings.json"
+# settings.json in the data root (the bundled one in a source checkout); see
+# minimost.paths.settings_file.
+_SETTINGS_FILE = settings_file()
 _DEFAULT_MAX_LOGIN_ATTEMPTS = 5
 _DEFAULT_LOCKOUT_MINUTES = 15
 

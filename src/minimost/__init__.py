@@ -62,10 +62,8 @@ from .auth import auth_bp
 from .calls import calls_bp
 from .chat import chat_bp
 from .events import events_bp
-from .paths import data_dir
+from .paths import data_dir, settings_file
 from .presence import presence_bp
-
-_HERE = Path(__file__).resolve().parent
 
 # Fail-safe fallback for the session inactivity timeout, used only when
 # settings.json cannot be read. It is the ASD STIG APSC-DV-000070 value (15
@@ -141,9 +139,9 @@ def _read_version() -> str:
 
 _APP_VERSION = _read_version()
 
-# settings.json is bundled inside the package (src/minimost/) so it ships in
-# the wheel; _HERE is the package directory.
-_SETTINGS_FILE = _HERE / "settings.json"
+# settings.json in the data root (the bundled one in a source checkout); see
+# minimost.paths.settings_file.
+_SETTINGS_FILE = settings_file()
 
 
 def _max_upload_size_mb() -> int:
@@ -839,14 +837,14 @@ def _start_cleanup_scheduler(
     # instead of touching the real ``users/`` and ``uploads/`` directories.
     upload_dir = chat_mod.UPLOAD_DIR
     users_dir = common.DB_DIR
-    settings_file = _HERE / "settings.json"
+    settings_path = _SETTINGS_FILE
 
     def _loop() -> None:
         time.sleep(initial_delay_seconds)  # let the server finish starting
         while True:
             # A cleanup failure must not crash the daemon thread.
             with suppress(Exception):
-                retention = _read_retention(settings_file, days, message_days)
+                retention = _read_retention(settings_path, days, message_days)
                 _run_cleanup_once(upload_dir, users_dir, retention)
             time.sleep(interval_hours * 3600)
 

@@ -561,3 +561,33 @@ def test_over_size_files_missing_owner_db_falls_back_to_oldest(updir, tmp_path):
     )
     survivors = {p.name for p in updir.iterdir()}
     assert "f0.bin" not in survivors  # oldest removed first
+
+
+def test_main_uses_data_folder_and_settings(tmp_path, monkeypatch, capsys):
+    """``python -m minimost.clean`` cleans the data folder by its settings."""
+    import json
+
+    from minimost import clean
+
+    root = tmp_path / "data"
+    (root / "uploads").mkdir(parents=True)
+    (root / "users").mkdir()
+    (root / "settings.json").write_text(json.dumps({"image_retention_days": 5}))
+    monkeypatch.setenv("MINIMOST_DATA_DIR", str(root))
+    week_old = root / "uploads" / "photo.png"
+    _old_file(week_old, days=7)
+    fresh = root / "uploads" / "today.png"
+    fresh.write_bytes(b"x")
+
+    clean.main()
+
+    assert not week_old.exists()  # 7 days > the configured 5, not the default 30
+    assert fresh.exists()
+
+
+def test_main_without_data_reports_nothing_to_clean(tmp_path, monkeypatch, capsys):
+    from minimost import clean
+
+    monkeypatch.setenv("MINIMOST_DATA_DIR", str(tmp_path / "empty"))
+    clean.main()
+    assert "Nothing to clean" in capsys.readouterr().out

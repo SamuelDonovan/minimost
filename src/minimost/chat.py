@@ -87,7 +87,7 @@ from . import presence
 from . import auth
 from . import preview as preview_mod
 from . import ratelimit
-from .paths import data_dir
+from .paths import data_dir, settings_file
 
 chat_bp = Blueprint("chat", __name__)
 
@@ -175,7 +175,6 @@ _INSERT_MSG_SQL = (
     " VALUES (?, ?, ?, ?, ?)"
 )
 
-_HERE = Path(__file__).resolve().parent
 
 UPLOAD_DIR = data_dir() / "uploads"
 UPLOAD_DIR.mkdir(exist_ok=True)
@@ -188,17 +187,17 @@ AVATAR_DIR.mkdir(exist_ok=True)
 EMOJI_DIR = data_dir() / "emojis"
 EMOJI_DIR.mkdir(exist_ok=True)
 
-# settings.json is bundled inside the package (src/minimost/) so it ships in
-# the wheel; _HERE is the package directory.
-_SETTINGS_FILE = _HERE / "settings.json"
+# settings.json in the data root (the bundled one in a source checkout); see
+# minimost.paths.settings_file.
+_SETTINGS_FILE = settings_file()
 
 
 def _load_channels() -> List[str]:
     """Load the list of public channels from ``settings.json``.
 
-    Reads and parses ``settings.json`` from the project root and returns the
-    value of the ``"channels"`` key.  Falls back to a single ``"general"``
-    channel if the file is absent, malformed, or missing the key.
+    Reads ``settings.json`` (see :func:`minimost.paths.settings_file`) and
+    returns the value of the ``"channels"`` key.  Falls back to a single
+    ``"general"`` channel if the file is absent, malformed, or missing the key.
 
     :returns: Ordered list of public channel name strings.
     :rtype: list of str

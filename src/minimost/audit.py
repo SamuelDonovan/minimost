@@ -55,9 +55,8 @@ import logging.handlers
 import os
 import re
 import time
-from pathlib import Path
 
-from .paths import data_dir
+from .paths import data_dir, settings_file
 
 AUDIT_LOG = str(data_dir() / "audit.log")
 
@@ -65,7 +64,7 @@ _LOGGER_NAME = "minimost.audit"
 
 # settings.json ships inside the package (next to this module); the rotation
 # thresholds are read from it so the audit trail does not grow without bound.
-_SETTINGS_FILE = Path(__file__).resolve().parent / "settings.json"
+_SETTINGS_FILE = settings_file()
 
 # Shipped rotation defaults, used when settings.json is absent/unreadable. A
 # size or age of 0 disables that trigger; a backup count of 0 keeps every
