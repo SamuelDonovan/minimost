@@ -725,6 +725,46 @@ event, to the user's own streams only.
    :status 400: Body is not a JSON object, or has an unknown key or a value
        of the wrong type. Nothing is saved.
 
+Custom Status
+-------------
+
+A short message and emoji shown beside a user's name, with an optional time
+at which it clears itself. Changes are pushed on the SSE stream as the
+``user_statuses`` event, which also fires when a status expires.
+
+.. http:get:: /statuses
+
+   Return every user's current, unexpired status.
+
+   **Requires authentication.**
+
+   :>json object: Mapping of username to ``{"text", "emoji", "expires_at"}``,
+       where ``expires_at`` is epoch seconds or ``null`` for no expiry. Users
+       without a status are left out.
+
+.. http:post:: /status
+
+   Set the current user's status. Sending empty ``text`` and ``emoji``
+   clears it.
+
+   **Requires authentication.**
+
+   :<json string text: Up to 100 characters. Control characters are removed.
+   :<json string emoji: Up to 32 characters.
+   :<json number expires_at: Optional epoch seconds, in the future and no
+       more than a year away. ``null`` or absent means it never clears.
+   :>json object: The saved status, or ``null`` if it was cleared.
+   :status 400: Body is not a JSON object, or a field is too long, the wrong
+       type, or ``expires_at`` is out of range. Nothing is saved.
+
+.. http:delete:: /status
+
+   Clear the current user's status.
+
+   **Requires authentication.**
+
+   :status 204: Status cleared.
+
 Avatars
 -------
 

@@ -1005,7 +1005,8 @@ select {
 .msg.grouped > .avatar-wrap {
   display: none;
 }
-.msg.grouped .user {
+.msg.grouped .user,
+.msg.grouped .user-status {
   display: none;
 }
 /* Take the header out of flow so the body sits flush at the top of the cluster
@@ -3525,21 +3526,25 @@ a {
 .modal-actions button:active {
   transform: scale(0.97);
 }
-#settings-save-btn {
+#settings-save-btn,
+#status-save-btn {
   background: var(--accent);
   color: var(--on-accent);
   border: 1px solid var(--accent);
 }
-#settings-save-btn:hover {
+#settings-save-btn:hover,
+#status-save-btn:hover {
   background: var(--accent-hover);
   border-color: var(--accent-hover);
 }
-#settings-cancel-btn {
+#settings-cancel-btn,
+#status-cancel-btn {
   background: transparent;
   color: var(--fg-soft);
   border: 1px solid var(--line-strong);
 }
-#settings-cancel-btn:hover {
+#settings-cancel-btn:hover,
+#status-cancel-btn:hover {
   background: var(--bg-elevated);
   border-color: var(--line-heavy);
   color: var(--fg-strong);
@@ -5458,6 +5463,119 @@ a {
 
 #private-ch-rename-btn {
   margin-left: 4px;
+}
+
+/* ── Custom status (chat-status.js) ─────────────────────────────────────────── */
+.user-status {
+  font-size: 0.95em;
+  line-height: 1;
+  cursor: default;
+}
+.user-status:empty {
+  display: none;
+}
+#dm-hover-custom-status {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--fg-soft);
+}
+#dm-hover-custom-status:empty {
+  display: none;
+}
+#account-status-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+#account-status-btn {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg-raised);
+  color: var(--fg);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+#account-status-btn:hover {
+  border-color: var(--line-strong);
+}
+#account-status-emoji {
+  font-size: 18px;
+}
+#account-status-label {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+#account-status-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#account-status-text.placeholder {
+  color: var(--fg-dim);
+}
+#account-status-expiry {
+  font-size: 12px;
+  color: var(--fg-dim);
+}
+#status-modal .modal-content {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+#status-input-row {
+  display: flex;
+  gap: 8px;
+}
+#status-emoji-input {
+  width: 3.2em;
+  text-align: center;
+  font-size: 18px;
+}
+#status-text-input {
+  flex: 1;
+  min-width: 0;
+}
+.status-count {
+  align-self: flex-end;
+  font-size: 11px;
+  color: var(--fg-dim);
+}
+#status-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.status-preset {
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--bg-raised);
+  color: var(--fg);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.status-preset:hover {
+  background: var(--bg-hover);
+}
+#status-expiry-custom {
+  margin-top: 4px;
+}
+#status-error {
+  min-height: 1.2em;
+  font-size: 0.85em;
+  color: var(--fg-danger);
 }
 
 /* ── Message markdown: quotes and lists ─────────────────────────────────────── */

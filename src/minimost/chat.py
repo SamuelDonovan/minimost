@@ -1249,8 +1249,177 @@ def get_profile(username):
             "username": username,
             "name_color": row["name_color"] if row else None,
             "bio": row["bio"] if row else None,
+            "status": load_status(username),
         }
     )
+
+
+# ── Custom status ─────────────────────────────────────────────────────────────
+# A short line of text (and optional emoji) other users see beside your name,
+# e.g. "🌴 Out until Monday", with an optional time at which it clears itself.
+
+STATUS_TEXT_MAX = 100
+# An emoji is one grapheme, but a ZWJ sequence such as a family or a flag with
+# modifiers runs to a dozen or more code points; this bounds it without trying
+# to parse Unicode segmentation on the server.
+STATUS_EMOJI_MAX = 32
+# A status may be set to clear itself at most this far ahead.
+STATUS_MAX_DURATION = 366 * 24 * 3600
+
+_CONTROL_CHARS_RE = re.compile(r"[\x00-\x1f\x7f]")
+
+
+def _status_from_row(row, now):
+    """The public form of a user_settings row's status, or None if unset/expired."""
+    text = row["status_text"] or ""
+    emoji = row["status_emoji"] or ""
+    expires = row["status_expires"]
+    if not text and not emoji:
+        return None
+    if expires is not None and expires <= now:
+        return None
+    return {"text": text, "emoji": emoji, "expires_at": expires}
+
+
+def load_status(username: str) -> Optional[dict]:
+    """Return *username*'s current status, or ``None``."""
+    db = sqlite3.connect(auth.AUTH_DB)
+    db.execute(_WAL)
+    db.row_factory = sqlite3.Row
+    row = db.execute(
+        "SELECT status_text, status_emoji, status_expires FROM user_settings "
+        "WHERE username = ?",
+        (username,),
+    ).fetchone()
+    db.close()
+    return _status_from_row(row, time()) if row else None
+
+
+@chat_bp.route("/statuses", methods=["GET"])
+@auth.login_required
+def statuses():
+    """Return every user's current custom status.
+
+    Route: ``GET /statuses``
+
+    Expired statuses are left out (they are not deleted until their owner
+    sets a new one, so expiry needs no background job). Also pushed on the
+    SSE stream as the ``user_statuses`` event; that collector re-runs on a
+    timer as well as on writes, so a status vanishes from everyone's screen
+    shortly after it expires.
+
+    :returns: JSON object mapping username to
+        ``{"text": str, "emoji": str, "expires_at": float | null}``.
+    :rtype: flask.Response (application/json)
+    """
+    now = time()
+    db = sqlite3.connect(auth.AUTH_DB)
+    db.execute(_WAL)
+    db.row_factory = sqlite3.Row
+    rows = db.execute(
+        "SELECT username, status_text, status_emoji, status_expires "
+        "FROM user_settings "
+        "WHERE (COALESCE(status_text, '') != '' OR COALESCE(status_emoji, '') != '') "
+        "AND (status_expires IS NULL OR status_expires > ?)",
+        (now,),
+    ).fetchall()
+    db.close()
+    result = {}
+    for r in rows:
+        st = _status_from_row(r, now)
+        if st:
+            result[r["username"]] = st
+    return jsonify(result)
+
+
+def _clean_status_text(value, limit, label):
+    if value is None:
+        return ""
+    if not isinstance(value, str):
+        raise ValueError("{0} must be a string".format(label))
+    value = _CONTROL_CHARS_RE.sub("", value).strip()
+    if len(value) > limit:
+        raise ValueError("{0} is too long (max {1} characters)".format(label, limit))
+    return value
+
+
+@chat_bp.route("/status", methods=["POST"])
+@auth.login_required
+def set_status():
+    """Set (or clear) the current user's custom status.
+
+    Route: ``POST /status``
+
+    JSON body: ``{"text": str, "emoji": str, "expires_at": float | null}``.
+    ``expires_at`` is an absolute Unix time; the client works out "in an
+    hour" or "end of today" in the user's own timezone and sends the result.
+    Omitted or ``null`` means the status stays until changed. Empty text and
+    emoji together clear the status.
+
+    :returns: The saved status object, or ``null`` once cleared.
+    :rtype: flask.Response (application/json)
+    :raises: ``400`` — malformed body, over-long text, or an expiry that is
+        in the past or more than a year ahead.
+    """
+    user = session["user"]
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"error": "expected a JSON object"}), 400
+    try:
+        text = _clean_status_text(data.get("text"), STATUS_TEXT_MAX, "status")
+        emoji = _clean_status_text(data.get("emoji"), STATUS_EMOJI_MAX, "emoji")
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+
+    expires = data.get("expires_at")
+    now = time()
+    if expires is not None:
+        if isinstance(expires, bool) or not isinstance(expires, (int, float)):
+            return jsonify({"error": "expires_at must be a number or null"}), 400
+        if math.isnan(expires) or expires <= now:
+            return jsonify({"error": "expires_at must be in the future"}), 400
+        if expires > now + STATUS_MAX_DURATION:
+            return jsonify({"error": "expires_at must be within a year"}), 400
+        expires = float(expires)
+
+    if not text and not emoji:
+        text = emoji = None
+        expires = None
+
+    db = sqlite3.connect(auth.AUTH_DB)
+    db.execute(_WAL)
+    db.execute(_SQL_ENSURE_SETTINGS, (user,))
+    db.execute(
+        "UPDATE user_settings SET status_text = ?, status_emoji = ?, "
+        "status_expires = ? WHERE username = ?",
+        (text, emoji, expires, user),
+    )
+    db.commit()
+    db.close()
+    if text is None:
+        return jsonify(None)
+    return jsonify({"text": text, "emoji": emoji, "expires_at": expires})
+
+
+@chat_bp.route("/status", methods=["DELETE"])
+@auth.login_required
+def clear_status():
+    """Clear the current user's custom status.
+
+    Route: ``DELETE /status``
+
+    :returns: Empty body with HTTP 204 No Content.
+    """
+    db = sqlite3.connect(auth.AUTH_DB)
+    db.execute(_WAL)
+    db.execute(
+        "UPDATE user_settings SET status_text = NULL, status_emoji = NULL, "
+        "status_expires = NULL WHERE username = ?",
+        (session["user"],),
+    )
+    db.commit()
+    db.close()
+    return "", 204
 
 
 @chat_bp.route("/user_avatars", methods=["GET"])

@@ -297,6 +297,18 @@
                 <button class="modal-close-x" onclick="closeAccount()" title="Close" aria-label="Close">&#x2715;</button>
             </div>
 
+            <div class="account-section-label">Status</div>
+            <div id="account-status-row">
+                <button type="button" id="account-status-btn" onclick="openStatusEditor()" title="Set a status others see beside your name">
+                    <span id="account-status-emoji" aria-hidden="true">💬</span>
+                    <span id="account-status-label">
+                        <span id="account-status-text">Set a status</span>
+                        <span id="account-status-expiry"></span>
+                    </span>
+                </button>
+                <button type="button" id="account-status-clear" class="settings-reset-btn" onclick="clearMyStatus()" hidden>Clear</button>
+            </div>
+
             <div class="account-section-label">Set yourself as</div>
             <div id="account-presence-options">
                 <button type="button" class="account-presence-btn" data-override="auto" onclick="setPresenceOverride('auto')">
@@ -493,6 +505,39 @@
         <div class="modal-actions">
             <button id="rename-ch-submit-btn">Rename</button>
             <button id="rename-ch-cancel-btn">Cancel</button>
+        </div>
+    </dialog>
+</div>
+
+<!-- Custom status editor (chat-status.js) -->
+<div id="status-modal" class="modal">
+    <dialog open class="modal-content" style="max-width:420px" aria-modal="true" aria-labelledby="status-modal-title">
+        <div class="modal-header">
+            <h3 id="status-modal-title">Set a status</h3>
+            <button class="modal-close-x" onclick="closeStatusEditor()" title="Close" aria-label="Close">&#x2715;</button>
+        </div>
+        <div id="status-input-row">
+            <input type="text" id="status-emoji-input" aria-label="Status emoji" placeholder="💬" maxlength="32" autocomplete="off">
+            <input type="text" id="status-text-input" aria-label="Status text" placeholder="What's your status?" maxlength="100" autocomplete="off">
+        </div>
+        <div id="status-text-count" class="status-count">0/100</div>
+        <div class="account-section-label">Suggestions</div>
+        <div id="status-presets"></div>
+        <label class="account-section-label" for="status-expiry-select">Clear after</label>
+        <select id="status-expiry-select">
+            <option value="never">Don't clear</option>
+            <option value="30m">30 minutes</option>
+            <option value="1h">1 hour</option>
+            <option value="4h">4 hours</option>
+            <option value="today">Today</option>
+            <option value="week">This week</option>
+            <option value="custom">Choose date and time…</option>
+        </select>
+        <input type="datetime-local" id="status-expiry-custom" aria-label="Clear the status at" hidden>
+        <div id="status-error" role="alert"></div>
+        <div class="modal-actions">
+            <button id="status-save-btn" onclick="saveMyStatus()">Save</button>
+            <button id="status-cancel-btn" onclick="closeStatusEditor()">Cancel</button>
         </div>
     </dialog>
 </div>
@@ -868,6 +913,7 @@
             <li>Click <b>+</b> next to Channels to create a private invite-only channel</li>
             <li>Private channel members can add or remove people and rename the channel</li>
             <li>The people icon in the header lists who is in the channel and how to reach them</li>
+            <li>Set a <b>status</b> such as "In a meeting" from Account (your avatar, top right); choose when it clears itself, and others see its emoji beside your name</li>
         </ul>
         </section>
 
@@ -964,6 +1010,7 @@
     <div id="dm-hover-avatar"></div>
     <span id="dm-hover-name"></span>
     <span id="dm-hover-status"></span>
+    <p id="dm-hover-custom-status"></p>
     <p id="dm-hover-bio"></p>
 </div>
 
@@ -2830,6 +2877,8 @@ function _buildMsgHtml(m, time, fullTime, color) {
         ? `class="user system-msg-name"`
         : `class="user name-color" style="--name:${color}"`;
     let headerHtml = `<span ${nameAttrs} data-username="${m.sender}">${displayName}</span>`;
+    // The sender's custom status emoji, kept current by chat-status.js.
+    if (!isSystem && typeof statusBadgeHtml === "function") headerHtml += statusBadgeHtml(m.sender);
     headerHtml += `<span class="time" title="${fullTime}">${time}</span>`;
 
     // Sits in the header proper, not in .msg-actions: that container is
@@ -3718,6 +3767,7 @@ async function revealMessage(msgChannel, msgId, ts) {
 <script src="{{ url_for('static', filename='chat-collapse.js') }}"></script>
 <script src="{{ url_for('static', filename='chat-bookmarks.js') }}"></script>
 <script src="{{ url_for('static', filename='chat-notify.js') }}"></script>
+<script src="{{ url_for('static', filename='chat-status.js') }}"></script>
 <script src="{{ url_for('static', filename='chat-calls.js') }}"></script>
 <script src="{{ url_for('static', filename='chat-events.js') }}"></script>
 <script src="{{ url_for('static', filename='auth-password-rules.js') }}"></script>

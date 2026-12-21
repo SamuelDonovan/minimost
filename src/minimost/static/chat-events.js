@@ -148,6 +148,7 @@ function connectEvents() {
   _bindEvent(es, "preferences", applyPreferences);
   _bindEvent(es, "incoming_calls", applyIncomingCalls);
   _bindEvent(es, "users", applyUsers);
+  _bindEvent(es, "user_statuses", applyUserStatuses);
 
   _bindEvent(es, "session_ended", _onSessionEnded);
 

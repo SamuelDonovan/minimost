@@ -149,6 +149,13 @@ def init_auth_db():
         db.execute("ALTER TABLE user_settings ADD COLUMN preferences TEXT")
     except sqlite3.OperationalError:
         pass
+    # Custom status ("In a meeting", optional emoji, optional expiry). An
+    # expiry is an absolute epoch; NULL means "until I clear it".
+    for column in ("status_text TEXT", "status_emoji TEXT", "status_expires REAL"):
+        try:
+            db.execute("ALTER TABLE user_settings ADD COLUMN " + column)
+        except sqlite3.OperationalError:
+            pass
     # Account-lockout columns — added by migration for databases created before
     # the lockout feature existed.  Harmless OperationalError once present.
     try:

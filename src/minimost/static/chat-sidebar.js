@@ -774,6 +774,20 @@ function sidebarEntry(label, channelName, unread = 0) {
     avatarWrap.onmouseleave = _hideDmHoverCard;
     open.appendChild(avatarWrap);
     open.appendChild(labelSpan);
+    // A one-to-one DM shows the partner's custom status emoji after the name
+    // (chat-status.js fills it in, now and whenever statuses change). A group
+    // has no single status to show.
+    const partners = channelName
+      .split(":")
+      .slice(1)
+      .filter((u) => u !== CURRENT_USER);
+    if (partners.length === 1) {
+      const status = document.createElement("span");
+      status.className = "user-status";
+      status.dataset.statusUser = partners[0];
+      globalThis.paintStatusBadge?.(status, partners[0]);
+      open.appendChild(status);
+    }
     d.appendChild(open);
 
     const closeBtn = document.createElement("button");

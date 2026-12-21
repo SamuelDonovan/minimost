@@ -209,6 +209,11 @@ _GLOBAL_COLLECTORS = (
     # The account list, so a new sign-up reaches open tabs at once: member
     # counts, @mention pills and the DM picker all read from it.
     ("users", 2.0, False, chat.users),
+    # Custom statuses. Time-driven as well as write-driven because a status
+    # with an expiry has to disappear when that time passes, and nothing is
+    # written then. The interval also caps how soon a newly set status shows,
+    # so it stays short; the query is one indexed scan of user_settings.
+    ("user_statuses", 5.0, True, chat.statuses),
 )
 
 # Collectors scoped to the stream's current channel.  ``active_screenshares``
