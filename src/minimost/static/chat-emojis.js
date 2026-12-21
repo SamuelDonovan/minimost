@@ -359,7 +359,7 @@ async function submitCustomEmoji() {
       ),
     );
     _resetCustomEmojiForm();
-    showToast(`Added :${added.name}:`);
+    showToast(`Added :${added.name}:`, "success");
   } catch (e) {
     console.error("Custom emoji upload error:", e);
     _setCustomEmojiError("Upload failed.");

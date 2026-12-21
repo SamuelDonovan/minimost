@@ -174,6 +174,7 @@ function toggleBookmark(msgId) {
       applyBookmarks(data);
       showToast(
         wasSaved ? "Bookmark removed" : "Bookmarked — only you can see this",
+        "success",
       );
     })
     .catch(() => showToast("Could not bookmark that message"));

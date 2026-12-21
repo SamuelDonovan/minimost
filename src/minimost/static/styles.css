@@ -138,6 +138,7 @@
   --fg-away: #fc6;
   --fg-danger: #e53e3e;
   --fg-danger-soft: #f88;
+  --fg-success: #5cc77a;
   --fg-danger-2: #e05c5c;
   --fg-danger-3: #e06c6c;
 
@@ -224,6 +225,7 @@
   --fg-away: #8a5d00;
   --fg-danger: #c0262d;
   --fg-danger-soft: #b42318;
+  --fg-success: #1a7f37;
   --fg-danger-2: #c0262d;
   --fg-danger-3: #b8322a;
 
@@ -308,6 +310,7 @@
   --fg-away: #ffd27a;
   --fg-danger: #ff7b7b;
   --fg-danger-soft: #ff9b9b;
+  --fg-success: #7ee787;
   --fg-danger-2: #ff7b7b;
   --fg-danger-3: #ff8080;
 
@@ -5159,9 +5162,12 @@ a {
 /* Toast notifications — transient, non-blocking feedback (e.g. when a rate
    limit is hit). Stacked bottom-centre, above modals, and click-through except
    for the toasts themselves. */
+/* Toasts drop in under the top bar. They used to rise from the bottom edge,
+   which put them squarely over the composer — the one place the user is
+   looking, and typing, when most of them fire. */
 #toast-container {
   position: fixed;
-  bottom: 24px;
+  top: 56px;
   left: 50%;
   transform: translateX(-50%);
   display: flex;
@@ -5175,19 +5181,30 @@ a {
 .toast {
   background: var(--bg-elevated);
   color: var(--fg-bright);
-  border: 1px solid #c0392b;
-  border-left: 4px solid #c0392b;
+  /* The left rule says what kind of news this is: red for a failure, green
+     for a confirmation, blue for a hint. Every toast used to be red, so
+     "Bookmarked" read like an error. */
+  --toast-color: var(--fg-danger);
+  border: 1px solid var(--toast-color);
+  border-left: 4px solid var(--toast-color);
   border-radius: 6px;
   padding: 10px 14px;
   font-size: 14px;
   line-height: 1.4;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
   opacity: 0;
-  transform: translateY(10px);
+  transform: translateY(-10px);
   transition:
     opacity 0.2s ease,
     transform 0.2s ease;
   pointer-events: auto;
+}
+
+.toast-success {
+  --toast-color: var(--fg-success);
+}
+.toast-info {
+  --toast-color: var(--accent);
 }
 
 .toast.show {

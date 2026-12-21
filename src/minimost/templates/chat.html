@@ -3145,12 +3145,15 @@ function applyMessages(data, requestedChannel = channel) {
 // Transient, non-blocking notification (e.g. when a rate limit is hit). Stacks
 // in #toast-container and auto-dismisses. Declared here in the page's main
 // script so every chat-*.js file can call it. Global by design.
-function showToast(message, duration = 5000) {
+// kind is "error" (the default — most toasts report a failure), "success"
+// for a confirmation such as "Bookmarked", or "info" for a hint.
+function showToast(message, kind = "error", duration = 5000) {
     const container = document.getElementById("toast-container");
     if (!container) return;
     const el = document.createElement("div");
-    el.className = "toast";
-    el.setAttribute("role", "status");
+    el.className = kind === "error" ? "toast" : `toast toast-${kind}`;
+    // A failure interrupts; a confirmation or hint waits its turn.
+    el.setAttribute("role", kind === "error" ? "alert" : "status");
     el.textContent = message;
     container.appendChild(el);
     // Reveal on the next frame so the CSS transition actually runs.

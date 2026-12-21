@@ -302,6 +302,7 @@ describe("toggleBookmark()", () => {
     expect(el.classList.contains("bookmarked")).toBe(true);
     expect(showToast).toHaveBeenCalledWith(
       "Bookmarked — only you can see this",
+      "success",
     );
   });
 
@@ -315,7 +316,7 @@ describe("toggleBookmark()", () => {
 
     await toggleBookmark(1);
 
-    expect(showToast).toHaveBeenCalledWith("Bookmark removed");
+    expect(showToast).toHaveBeenCalledWith("Bookmark removed", "success");
   });
 
   test("explains the cap", async () => {

@@ -254,6 +254,7 @@ function togglePin(msgId) {
           wasPinned
             ? "Unpinned for everyone in this channel"
             : "Pinned for everyone in this channel",
+          "success",
         );
       }
     })

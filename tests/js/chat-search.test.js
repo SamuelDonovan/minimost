@@ -957,7 +957,7 @@ describe("_handleVisualKey() action keys", () => {
       "ship **it**",
     );
     await Promise.resolve();
-    expect(showToast).toHaveBeenCalledWith("Message copied");
+    expect(showToast).toHaveBeenCalledWith("Message copied", "success");
   });
   test("no-op when visualMsgId is null", () => {
     global.visualMsgId = null;

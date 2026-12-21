@@ -350,6 +350,7 @@ describe("togglePin()", () => {
     expect(el.classList.contains("pinned")).toBe(true);
     expect(showToast).toHaveBeenCalledWith(
       "Pinned for everyone in this channel",
+      "success",
     );
   });
 
@@ -365,6 +366,7 @@ describe("togglePin()", () => {
 
     expect(showToast).toHaveBeenCalledWith(
       "Unpinned for everyone in this channel",
+      "success",
     );
   });
 

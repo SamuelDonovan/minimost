@@ -630,7 +630,7 @@ function _visualCopyMsg(id) {
   const text = el.dataset.raw ?? el.innerText;
   navigator.clipboard
     .writeText(text)
-    .then(() => showToast("Message copied"))
+    .then(() => showToast("Message copied", "success"))
     .catch(() => showToast("Could not copy — clipboard unavailable"));
 }
 
