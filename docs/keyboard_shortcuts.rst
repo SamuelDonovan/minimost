@@ -128,9 +128,10 @@ one message is highlighted and the following keys act on it directly.
      - Move the selection to the next (newer) message.
    * - ``k`` / ``↑``
      - Move the selection to the previous (older) message.
-   * - ``d``
-     - Delete the highlighted message. Only your own messages can be
-       deleted; on anyone else's the key does nothing but explain why.
+   * - ``d`` ``d``
+     - Delete the highlighted message. The first ``d`` arms the delete and
+       the second, within four seconds, confirms it. Only your own messages
+       can be deleted; on anyone else's the key does nothing but explain why.
    * - ``c``
      - Edit the highlighted message inline. Only your own messages can be
        edited; on anyone else's the key does nothing but explain why.

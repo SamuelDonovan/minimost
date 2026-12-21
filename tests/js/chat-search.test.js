@@ -911,15 +911,28 @@ describe("_handleVisualKey() action keys", () => {
     global.visualMsgId = "42";
     global.exitVisualMode = jest.fn();
     global.deleteMsg = jest.fn();
+    // Deleting is two-step: the first call arms (false), the second deletes.
+    global.requestDeleteMsg = jest.fn(() => true);
     global.startEdit = jest.fn();
     global.startReply = jest.fn();
     global.showToast = jest.fn();
   });
-  test("d deletes your own message", () => {
+  test("d deletes your own message once confirmed", () => {
     renderMsg({ own: true });
     _handleVisualKey(makeVimEvent("d"));
+    expect(requestDeleteMsg).toHaveBeenCalledWith("42");
     expect(exitVisualMode).toHaveBeenCalled();
-    expect(deleteMsg).toHaveBeenCalledWith("42");
+  });
+  test("the first d only arms the delete and says to press it again", () => {
+    renderMsg({ own: true });
+    requestDeleteMsg.mockReturnValueOnce(false);
+    _handleVisualKey(makeVimEvent("d"));
+    expect(requestDeleteMsg).toHaveBeenCalledWith("42");
+    expect(exitVisualMode).not.toHaveBeenCalled();
+    expect(showToast).toHaveBeenCalledWith(
+      "Press d again to delete this message",
+      "info",
+    );
   });
   test("c edits your own message", () => {
     renderMsg({ own: true });
@@ -929,7 +942,7 @@ describe("_handleVisualKey() action keys", () => {
   test("d on someone else's message explains instead of failing", () => {
     renderMsg({ own: false });
     _handleVisualKey(makeVimEvent("d"));
-    expect(deleteMsg).not.toHaveBeenCalled();
+    expect(requestDeleteMsg).not.toHaveBeenCalled();
     expect(showToast).toHaveBeenCalledWith(
       "You can only delete your own messages",
     );
@@ -962,7 +975,7 @@ describe("_handleVisualKey() action keys", () => {
   test("no-op when visualMsgId is null", () => {
     global.visualMsgId = null;
     _handleVisualKey(makeVimEvent("d"));
-    expect(deleteMsg).not.toHaveBeenCalled();
+    expect(requestDeleteMsg).not.toHaveBeenCalled();
   });
 });
 

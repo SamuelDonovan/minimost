@@ -616,9 +616,15 @@ function _visualModifyMsg(key, id) {
     );
     return;
   }
+  if (key === "d") {
+    // Same two-step as the trash button: the first `d` arms the message's
+    // delete control, a second `d` on the same message deletes it.
+    if (requestDeleteMsg(id)) exitVisualMode();
+    else showToast("Press d again to delete this message", "info");
+    return;
+  }
   exitVisualMode();
-  if (key === "d") deleteMsg(id);
-  else startEdit(id);
+  startEdit(id);
 }
 
 function _visualCopyMsg(id) {

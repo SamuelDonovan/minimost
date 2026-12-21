@@ -963,6 +963,7 @@ select {
 .msg:hover .msg-actions,
 .msg:focus-within .msg-actions,
 .msg.actions-open .msg-actions,
+.msg.delete-confirming .msg-actions,
 .msg.reaction-picker-open .msg-actions {
   opacity: 1;
   pointer-events: auto;
@@ -1152,6 +1153,21 @@ select {
 .pin-btn:hover,
 .bookmark-btn:hover {
   opacity: 1;
+}
+/* The first click on Delete arms it (see requestDeleteMsg): the button widens
+   into a red "Delete?" so the second click is plainly a confirmation. */
+.delete-btn.confirming {
+  width: auto;
+  gap: 4px;
+  padding: 0 6px;
+  opacity: 1;
+  color: var(--fg-danger);
+  background: var(--danger-soft-bg);
+  border-radius: 4px;
+}
+.delete-confirm-label {
+  font-size: 12px;
+  font-weight: 600;
 }
 /* An already-pinned message keeps its pin control lit, so the button reads as
    a toggle that is currently on rather than an action that did nothing. */

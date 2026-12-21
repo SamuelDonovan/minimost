@@ -724,6 +724,7 @@
             <li><kbd>↑</kbd> – Edit your last message (with the box empty)</li>
             <li>While editing: <kbd>Ctrl Enter</kbd> saves, <kbd>Esc</kbd> cancels</li>
             <li>Hover a message to reply, edit, delete, or react with emoji</li>
+            <li>Deleting asks twice: the first click on the bin turns it into <b>Delete?</b>, the second deletes. <kbd>Shift</kbd>-click deletes straight away</li>
             <li>On a touch screen, tap a message to show its actions</li>
             <li>Edited messages carry an <em>(edited)</em> marker; hover it for the time of the last change</li>
             <li>A <b>✓</b> on your own message means it has been read by at least one other person</li>
@@ -779,7 +780,7 @@
             <li><kbd>v</kbd> – Enter visual mode (highlights most recent message)</li>
             <li><kbd>j</kbd> / <kbd>↓</kbd> – Move selection to next message</li>
             <li><kbd>k</kbd> / <kbd>↑</kbd> – Move selection to previous message</li>
-            <li><kbd>d</kbd> – Delete highlighted message (your own only)</li>
+            <li><kbd>d</kbd> <kbd>d</kbd> – Delete highlighted message (your own only; press twice)</li>
             <li><kbd>c</kbd> – Edit highlighted message (your own only)</li>
             <li><kbd>o</kbd> – Reply to highlighted message</li>
             <li><kbd>y</kbd> – Copy highlighted message text to clipboard</li>
@@ -2789,7 +2790,7 @@ function _buildMsgHtml(m, time, fullTime, color) {
     let actionsHtml = "";
     if (m.sender === CURRENT_USER && !isSystem) {
         actionsHtml += `<button class="edit-btn" title="Edit" onclick="startEdit(${m.id})"><svg class="edit-icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5z"/></svg></button>`;
-        actionsHtml += `<button class="delete-btn" title="Delete" onclick="deleteMsg(${m.id})"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg></button>`;
+        actionsHtml += `<button class="delete-btn" title="Delete" onclick="requestDeleteMsg(${m.id}, event)"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg></button>`;
     }
 
     if (!isSystem) {
@@ -3361,6 +3362,70 @@ function saveEdit(msgId) {
         console.error(err);
     });
 }
+
+// Deleting takes two clicks. The trash can sits right beside Edit, and one
+// slip of the mouse used to remove a message outright, with nothing to undo it.
+// The first click turns the button into a red "Delete?" for a few seconds; a
+// second click on it deletes. Shift+click deletes straight away, for people who
+// know what they are doing (the same escape hatch Slack offers).
+const DELETE_CONFIRM_MS = 4000;
+let _deleteArmed = null; // { id, timer } while one message's button is armed
+
+function _armedDeleteBtn(msgId) {
+    const btn = document.querySelector(`#msg-${msgId} .delete-btn`);
+    return btn?.classList.contains("confirming") ? btn : null;
+}
+
+function disarmDelete() {
+    if (!_deleteArmed) return;
+    clearTimeout(_deleteArmed.timer);
+    const btn = _armedDeleteBtn(_deleteArmed.id);
+    if (btn) {
+        btn.classList.remove("confirming");
+        btn.title = "Delete";
+        btn.setAttribute("aria-label", "Delete");
+        btn.querySelector(".delete-confirm-label")?.remove();
+    }
+    document.getElementById(`msg-${_deleteArmed.id}`)?.classList.remove("delete-confirming");
+    _deleteArmed = null;
+}
+
+// Returns true when the message was actually deleted, false when this call
+// only armed the confirmation.
+function requestDeleteMsg(msgId, ev) {
+    if (ev?.shiftKey) {
+        disarmDelete();
+        deleteMsg(msgId);
+        return true;
+    }
+    // Armed only counts while the button still shows it: a reaction or edit
+    // landing re-renders the row and with it a fresh, unarmed button, and a
+    // click on that must not delete without the user having seen "Delete?".
+    if (_deleteArmed?.id === msgId && _armedDeleteBtn(msgId)) {
+        disarmDelete();
+        deleteMsg(msgId);
+        return true;
+    }
+    disarmDelete();
+    const btn = document.querySelector(`#msg-${msgId} .delete-btn`);
+    if (!btn) return false;
+    btn.classList.add("confirming");
+    btn.title = "Click again to delete";
+    btn.setAttribute("aria-label", "Confirm delete");
+    const label = document.createElement("span");
+    label.className = "delete-confirm-label";
+    label.textContent = "Delete?";
+    btn.appendChild(label);
+    // Keep the toolbar showing while armed, even once the pointer leaves.
+    document.getElementById(`msg-${msgId}`)?.classList.add("delete-confirming");
+    _deleteArmed = { id: msgId, timer: setTimeout(disarmDelete, DELETE_CONFIRM_MS) };
+    return false;
+}
+
+// Escape backs out of an armed delete.
+document.addEventListener("keydown", e => {
+    if (e.key === "Escape" && _deleteArmed) disarmDelete();
+});
 
 function deleteMsg(msgId) {
     fetch(`/delete/${msgId}`, { method: "POST" })
