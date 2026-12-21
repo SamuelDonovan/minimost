@@ -68,7 +68,8 @@ Authentication
    :form username: 1–32 characters; letters, numbers, hyphens, underscores.
        The reserved names ``minimost``, ``everyone``, and ``deleteduser`` are
        rejected (case-insensitively).
-   :form password: Minimum 8 characters; must include uppercase, digit, and
+   :form password: At least ``password_min_length`` characters (default 15);
+       must include an uppercase letter, a lowercase letter, a digit and a
        special character.
    :form confirm_password: Must match ``password``.
    :status 302: Redirect to ``/`` on success.

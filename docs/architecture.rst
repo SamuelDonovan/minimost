@@ -356,8 +356,8 @@ received — no manual "reopen" action is required.
 Avatar Storage
 --------------
 
-User profile avatars are stored in the ``avatars/`` directory at the project
-root. The filename is stored in ``auth.db`` → ``user_settings.avatar_file``.
+User profile avatars are stored in the ``avatars/`` directory of the data
+folder (see :ref:`data-folder`). The filename is stored in ``auth.db`` → ``user_settings.avatar_file``.
 Images are resized client-side (Canvas API, centre-crop to a 128 × 128 JPEG)
 before upload, so no server-side image library is required.
 

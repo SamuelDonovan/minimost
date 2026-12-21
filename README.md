@@ -36,17 +36,31 @@
 ## Quick start
 
 ```bash
-pip install minimost   # 1. install (only needs Python 3.6+ and Flask)
-minimost               # 2. run → https://127.0.0.1:5000
+pipx install minimost   # 1. install (needs Python 3.6+; Flask comes with it)
+minimost                # 2. run → https://127.0.0.1:5000
 ```
 
-Open the URL, sign up with any username and password, and start chatting. To let others on your network join:
+No `pipx`? Use a virtual environment instead. Plain `pip install minimost` also works where your system allows it, but Debian, Ubuntu, Arch and other recent distributions refuse it with an "externally-managed-environment" error:
 
 ```bash
-minimost --host 0.0.0.0          # listen on all interfaces
+python3 -m venv ~/minimost-venv
+~/minimost-venv/bin/pip install minimost
+~/minimost-venv/bin/minimost
 ```
 
-Then point a browser at `https://<server-ip>:5000`, accept the self-signed certificate warning once, and you're done — no database to provision, no accounts to pre-create, no internet required.
+Then:
+
+1. **Open [https://127.0.0.1:5000](https://127.0.0.1:5000).** Your browser warns that the connection isn't private. That's expected the first time: see [About the certificate warning](#about-the-certificate-warning).
+2. **Click Sign up** and pick a username and password. Passwords need **at least 15 characters**, including an uppercase letter, a lowercase letter, a digit and a special character.
+3. **Start chatting.** Anyone who can reach the server can sign up the same way; there are no accounts to create in advance.
+
+To let others on your network join, listen on all interfaces and have them open `https://<server-ip>:5000`:
+
+```bash
+minimost --host 0.0.0.0
+```
+
+MiniMost keeps everything (accounts, messages, uploads, its certificate and `settings.json`) in one folder, which it prints when it starts. See [Where your data lives](#where-your-data-lives).
 
 > On Red Hat / Fedora? Skip pip and install the packaged systemd service straight from COPR — see [On Red Hat / Fedora (COPR)](#on-red-hat--fedora-copr).
 
@@ -68,22 +82,23 @@ _Full-text message search with highlighted results._
 ## Features
 
 - ⚡ **Sign up in seconds** — pick a username and password and you're in; no email verification, no waiting. Changed your mind? Accounts can be deleted just as quickly.
-- 🔒 **Your password stays secret** — passwords are hashed and salted (PBKDF2) with enforced complexity, so not even the server admin can see what you typed.
+- 🔒 **Your password stays secret** — passwords are hashed and salted (PBKDF2) with enforced complexity (15+ characters by default), so not even the server admin can see what you typed.
 - 📁 **Messages are read-protected** — the message database is locked down on disk, so your conversations aren't sitting around for anyone to open.
 - 💬 **Channels & direct messages** — public channels (configurable), invite-only private channels you can rename and manage, and one-on-one or group DMs that keep going so anyone can catch up on what they missed.
 - 🔍 **Every message is saved & searchable** — nothing disappears, and full-text search finds any message in an instant. New users see the history from day one.
 - 📷 **Images show up inline** — paste, drag-and-drop, or use the paperclip button to attach any file. Images embed right in the conversation; everything else becomes a download link.
-- ✏️ **Replies, edits & reactions** — quote any message to reply in context, edit or delete your own messages, and react with emoji. Every change syncs to everyone in real time.
+- ✏️ **Replies, edits & reactions** — quote any message to reply in context, edit or delete your own messages, and react with emoji, including custom emoji anyone can upload. Messages support bold, italic, links, code blocks with syntax highlighting, quotes and lists. Every change syncs to everyone in real time.
 - 📌 **Pinned messages** — pin the message that matters to the top of a channel so it stops scrolling away. Pins are public: they belong to the channel, not to you, so everyone sees the same list, anyone can pin anyone's message, and the header shows a count that opens the list — click any entry to jump straight to it.
 - 🔖 **Private bookmarks** — save any message for yourself. Bookmarks are private: only you ever see them, and one list gathers them from every channel and DM, so you can jump back to anything you saved.
-- 👀 **Presence, typing & @mentions** — see who's online, watch the typing dots, and ping the right person with an @mention (or `@everyone`). Mentions alert you with a sound and desktop notification even while the tab is focused, and read receipts show who's seen your messages.
+- 👀 **Presence, status & @mentions** — see who's online, watch the typing dots, and ping the right person with an @mention (or `@everyone`). Set a status message with an emoji ("In a meeting", "Out sick") that clears itself after a time you choose. Mentions alert you with a sound and desktop notification even while the tab is focused, and read receipts show who's seen your messages.
+- 📬 **Unread tracking** — channels with new messages stand out in the sidebar, and you can mark a message unread to come back to it later.
 - 📞 **Voice, video & screen sharing** — jump on a call or share your screen right from the chat in any DM or private channel. Calls grow into group calls with the in-call "Add person" button, and participant tiles reflow automatically with live speaking indicators.
 - 🛡️ **LAN-first, peer-to-peer media** — call and screen-share media is sent directly between participants over WebRTC and never touches the server. A small bundled STUN server means there's nothing external to configure — it even works on fully air-gapped LANs.
-- 🎨 **Make it yours** — upload a profile avatar (or use the default initials), pick a display-name colour, and hide DM threads you're done with (they reappear if a new message arrives).
-- 🔔 **Notifications, your way** — desktop and sound alerts are configurable per session and mutable with one click, and you can pick your new-message sound from thirty originals.
-- 🖥️ **Works everywhere** — runs right in your browser on Linux and Windows, with a touch-friendly, mobile-responsive layout, a drawer sidebar, and pinch-to-zoom font sizing.
-- 🌙 **Dark theme** — easy on the eyes.
+- 🎨 **Make it yours** — upload a profile avatar (or use the default initials), pick a display-name colour and a dark, light or high-contrast theme, and hide DM threads you're done with (they reappear if a new message arrives).
+- 🔔 **Notifications, your way** — choose per channel whether to be notified of every message, only mentions, or nothing, and mute noisy channels entirely. Desktop and sound alerts can be switched off with one click, and you can pick your new-message sound from thirty originals.
+- 🖥️ **Works everywhere** — runs in any modern browser on Linux, Windows, macOS, Android and iOS, and installs as an app (PWA). Phones get a touch-friendly layout with a drawer sidebar, and pinching resizes the text instead of zooming the page.
 - 🧹 **Tidies up after itself** — a background thread automatically removes old messages and attachments past a configurable age (default: 770 days for messages, 30 for files) and trims the oldest content once the database or uploads grow past a size cap. Runs every 24 hours, no cron job required.
+- 🚪 **Sign out everywhere** — one button ends every session on every device, for when you leave a computer signed in.
 - 🗑️ **Account self-deletion** — delete your own account from Settings. A soft delete re-attributes your messages to "Deleted User" while preserving chat history; a hard delete removes every message you ever sent. Both require password confirmation.
 - 🔑 **Admin password reset** — generate a one-time, time-limited reset URL from the CLI; the user gets an in-app notification when a reset is requested.
 
@@ -125,9 +140,9 @@ This isn't a feature-count contest — the big platforms have far more functiona
 ## Requirements
 
 - Python 3.6+
-- Flask (`pip install flask`)
+- Flask, which is installed along with MiniMost
 
-That's it!
+That's it: no database server, no `openssl`, no internet connection.
 
 ---
 
@@ -136,8 +151,10 @@ That's it!
 ### From PyPI (recommended)
 
 ```bash
-pip install minimost
+pipx install minimost
 ```
+
+[pipx](https://pipx.pypa.io/) installs MiniMost in its own environment and puts the `minimost` command on your `PATH`. Without it, use a virtual environment as shown in the [Quick start](#quick-start), or `pip install minimost` where your system allows it. Upgrade later with `pipx upgrade minimost` (or `pip install -U minimost`); your data and settings are kept.
 
 ### From source
 
@@ -163,7 +180,7 @@ sudo dnf install minimost
 sudo systemctl enable --now minimost
 ```
 
-The RPM ships a locked-down systemd unit that runs MiniMost under a transient `DynamicUser`, keeping all state (databases, uploads, TLS material) under `/var/lib/minimost`. The service listens on **HTTPS port 6767** by default:
+The RPM ships a locked-down systemd unit that runs MiniMost under a transient `DynamicUser`, keeping all state (databases, uploads, TLS material) under `/var/lib/minimost`. Its settings are in `/var/lib/minimost/settings.json`. The service listens on **HTTPS port 6767** by default:
 
 ```bash
 systemctl status minimost          # check it's running
@@ -187,13 +204,21 @@ Download the latest `.whl` from the [releases page](https://github.com/SamuelDon
 pip install minimost-*.whl
 ```
 
-### Dependencies only (no internet access)
+### Without internet access
 
-Download the Flask wheel and its dependencies, then:
+On a machine with internet access, download MiniMost and everything it needs:
 
 ```bash
-pip install --user *.whl
+pip download minimost -d minimost-wheels
 ```
+
+Copy the `minimost-wheels` folder to the offline machine, then install from it without contacting PyPI:
+
+```bash
+pip install --no-index --find-links minimost-wheels minimost
+```
+
+Run `pip download` with the same Python version and operating system as the offline machine, since a few of Flask's dependencies are platform-specific. To install the latest dev build offline, add the downloaded `.whl` from the [releases page](https://github.com/SamuelDonovan/minimost/releases/tag/dev) to the folder and name it in place of `minimost`.
 
 ---
 
@@ -203,13 +228,13 @@ pip install --user *.whl
 minimost
 ```
 
-Or without installing:
+Or, from a git checkout without installing it:
 
 ```bash
-python3 -m minimost
+PYTHONPATH=src python3 -m minimost
 ```
 
-On first run MiniMost automatically generates a self-signed TLS certificate (`cert.pem` / `key.pem`) in pure Python (no `openssl` binary required) and serves over **HTTPS**. The server starts at [https://127.0.0.1:5000](https://127.0.0.1:5000) by default. Use `--host` and `--port` to change the bind address:
+On first run MiniMost generates its own TLS certificate in pure Python (no `openssl` binary required) and serves over **HTTPS**. The server starts at [https://127.0.0.1:5000](https://127.0.0.1:5000) by default. Use `--host` and `--port` to change the bind address:
 
 ```bash
 # Listen on all interfaces (accessible from other machines on the network)
@@ -219,7 +244,44 @@ minimost --host 0.0.0.0
 minimost --host 192.168.1.10 --port 8080
 ```
 
-To reach the server from another machine, navigate to `https://<server-ip>:<port>` in a browser. The generated certificate is self-signed, so your browser will show a security warning — add a permanent exception to dismiss it.
+To reach the server from another machine, navigate to `https://<server-ip>:<port>` in a browser.
+
+### About the certificate warning
+
+The first time you open MiniMost, your browser warns you: "Your connection is not private" in Chrome and Edge, "Warning: Potential Security Risk Ahead" in Firefox, or "This Connection Is Not Private" in Safari. That's expected, and here's why.
+
+MiniMost always serves HTTPS, because browsers only allow the microphone, camera and screen sharing on secure pages. Public certificate authorities only issue certificates for public domain names, so a server on a private network can't get one from them. Instead, on first run MiniMost creates its own small certificate authority (CA) and uses it to sign the server's certificate. Your connection is encrypted either way; the warning only means your browser has never heard of that CA, so it can't confirm who issued the certificate.
+
+You have two ways past it:
+
+- **Continue anyway.** In Chrome or Edge, click **Advanced** → **Proceed to … (unsafe)**. In Firefox, click **Advanced…** → **Accept the Risk and Continue**. In Safari, click **Show Details** → **visit this website**. Quick for trying MiniMost out, but the address bar keeps saying "Not secure", some browsers ask again later, and an installed app can't hide its address bar.
+- **Trust MiniMost's CA (recommended for regular use).** Download it from `https://<server-ip>:<port>/ca.pem`, or in MiniMost press `?` and click **Download certificate** under **Trusting This Site**. Then import it:
+  - **Chrome / Edge:** open `chrome://certificate-manager` → **Local certificates** → **Trusted Certificates** → **Import**, choose the file, and restart the browser.
+  - **Firefox:** **Settings** → **Privacy & Security** → **Certificates** → **View Certificates…** → **Authorities** → **Import…**, then tick **Trust this CA to identify websites**.
+  - **Other devices and system-wide:** see [Trusting the certificate](https://minimost.readthedocs.io/en/latest/deployment.html#trusting-the-certificate) in the docs.
+
+  You only do this once per device. The server certificate renews itself, signed by the same CA, so there's nothing to re-import.
+
+Only trust a CA from a MiniMost server you run or trust. A trusted CA can vouch for any website on that device, which is why its private key (`ca-key.pem` in the data folder) is readable only by the account MiniMost runs as, and is never served. To use a certificate from your organisation's own CA instead, put it and its key in the data folder as `cert.pem` and `key.pem`, and delete MiniMost's `ca.pem` and `ca-key.pem` if it has already made them. While those two files exist, MiniMost replaces any certificate its CA didn't sign.
+
+### Where your data lives
+
+MiniMost keeps everything it stores in one folder: accounts (`auth.db`), messages (`users/`), uploads, avatars, custom emoji, the TLS certificate and its key, the session-signing `secret.key`, and `settings.json`. It prints the folder when it starts:
+
+```text
+ * Data folder: /home/you/.local/share/minimost
+ * Settings: /home/you/.local/share/minimost/settings.json
+```
+
+Where that is depends on how you installed it:
+
+- **`pipx`, `pip` or a virtual environment:** `~/.local/share/minimost` on Linux (or `$XDG_DATA_HOME/minimost`), `~/Library/Application Support/MiniMost` on macOS, and `%LOCALAPPDATA%\MiniMost` on Windows.
+- **A git checkout:** the checkout itself, next to `src/`. Settings stay in `src/minimost/settings.json`.
+- **The COPR / RPM package:** `/var/lib/minimost`.
+
+Set `MINIMOST_DATA_DIR` to use any other folder, for example `MINIMOST_DATA_DIR=/srv/minimost minimost`. Run `minimost reset-password` and `minimost tokens` with the same value, so they find the same accounts. Back up this folder to back up MiniMost, and keep `secret.key` with it: losing it signs everyone out.
+
+> **Upgrading from 0.0.4 or earlier?** Those releases kept data inside the Python installation, where upgrading Python or uninstalling MiniMost could delete it. MiniMost keeps using that folder if it finds data there, and prints a warning at startup that says where it is and how to move it.
 
 > **Note:** HTTPS is required for voice and video calling (browsers only allow camera/microphone and WebRTC access in secure contexts). The certificate is generated in pure Python (standard library only — no `openssl` binary required), so this works the same on Linux, macOS, and Windows.
 
@@ -240,7 +302,7 @@ No outbound internet access is required (no external database, no public STUN/TU
 The built-in Flask server is suitable for development and small private networks. For a more robust deployment, run MiniMost behind a WSGI server such as Gunicorn:
 
 ```bash
-pip install gunicorn
+pip install gunicorn   # with pipx: pipx inject --include-apps minimost gunicorn
 
 # From an installed package (wheel or `pip install -e .`) — uses the config
 # module shipped inside the package, so no source checkout is required:
@@ -250,11 +312,13 @@ gunicorn "minimost:create_app()" -c python:minimost.gunicorn_conf
 gunicorn "minimost:create_app()" --config gunicorn.conf.py
 ```
 
-Both forms handle automatic TLS certificate generation before Gunicorn starts. The bundled `gunicorn.conf.py` is a thin shim around the packaged `minimost.gunicorn_conf` module, so the two are interchangeable.
+Both forms handle automatic TLS certificate generation before Gunicorn starts, and listen on port **6767** (add `--bind 0.0.0.0:<port>` to change it). The bundled `gunicorn.conf.py` is a thin shim around the packaged `minimost.gunicorn_conf` module, so the two are interchangeable.
 
 ### Configuration
 
-Edit `settings.json` (bundled with the package at `src/minimost/settings.json`) to configure MiniMost. All keys are optional and fall back to sensible defaults if omitted:
+MiniMost works without any configuration. To change something, edit `settings.json` in the [data folder](#where-your-data-lives); the startup output prints its path. MiniMost creates it from the shipped defaults the first time it runs, and upgrades leave your copy alone. In a git checkout it's `src/minimost/settings.json` instead. Every key is optional: delete one to get the built-in default back.
+
+The shipped file:
 
 ```json
 {
@@ -266,9 +330,18 @@ Edit `settings.json` (bundled with the package at `src/minimost/settings.json`) 
   "max_upload_dir_size_mb": 2048,
   "max_upload_size_mb": 25,
   "max_avatar_size_mb": 5,
+  "max_emoji_size_kb": 512,
   "stun_port": 3478,
   "max_login_attempts": 5,
   "lockout_duration_minutes": 15,
+  "password_min_length": 15,
+  "password_history_count": 5,
+  "password_min_age_hours": 0,
+  "password_max_age_days": 0,
+  "session_idle_minutes": 20160,
+  "audit_log_max_size_mb": 10,
+  "audit_log_max_age_days": 30,
+  "audit_log_backups": 12,
   "rate_limit_enabled": true,
   "max_event_streams_per_user": 12,
   "rate_limits": {
@@ -277,6 +350,7 @@ Edit `settings.json` (bundled with the package at `src/minimost/settings.json`) 
     "password_reset": [30, 3600],
     "send": [240, 60],
     "avatar": [60, 3600],
+    "emoji": [60, 3600],
     "create_channel": [60, 3600]
   }
 }
@@ -284,24 +358,35 @@ Edit `settings.json` (bundled with the package at `src/minimost/settings.json`) 
 
 MiniMost bounds disk usage two complementary ways: **age-based** retention deletes content once it gets old enough, and **size-based** caps delete content once a store grows past a limit (whichever triggers first). Size-cap eviction is **fair** — the account consuming the most space is trimmed first — so one user flooding messages or uploads cannot delete everyone else's data. Note the difference between the two upload settings: `max_upload_size_mb` is a per-file ceiling enforced at upload time, while `max_upload_dir_size_mb` caps the _total_ size of all stored attachments.
 
-MiniMost also includes built-in **denial-of-service throttles** (no external dependency): per-IP/per-user [rate limits](docs/security.rst) on abuse-prone routes (login, signup, message send, uploads) and a cap on concurrent live-update streams per user. They are generous enough that normal use never trips them; tune or disable them with the `rate_limit_enabled`, `max_event_streams_per_user`, and `rate_limits` keys below.
+MiniMost also includes built-in **denial-of-service throttles** (no external dependency): per-IP/per-user [rate limits](docs/security.rst) on abuse-prone routes (login, signup, message send, uploads) and a cap on concurrent live-update streams per user. They are generous enough that normal use never trips them; tune or disable them with the `rate_limit_enabled`, `max_event_streams_per_user`, and `rate_limits` keys.
 
-| Key                          | Default       | Description                                                                                                                                                         |
-| ---------------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `channels`                   | `["general"]` | Public channel names shown in the sidebar. Restart required.                                                                                                        |
-| `image_retention_days`       | `30`          | Days before image attachments are auto-deleted. No restart needed.                                                                                                  |
-| `file_retention_days`        | `30`          | Days before non-image attachments are auto-deleted. No restart needed.                                                                                              |
-| `message_retention_days`     | `770`         | Days before messages are permanently deleted from the database. No restart needed.                                                                                  |
-| `max_message_db_size_mb`     | `1024`        | Total size cap (MB) for the message database `users/messages.db`; the heaviest sender's oldest messages are deleted when exceeded. `0` disables. No restart needed. |
-| `max_upload_dir_size_mb`     | `2048`        | Total size cap (MB) for the `uploads/` attachment directory; the heaviest uploader's oldest files are deleted when exceeded. `0` disables. No restart needed.       |
-| `max_upload_size_mb`         | `25`          | Maximum size in MB for a **single** file attachment, rejected at upload time. Restart required.                                                                     |
-| `max_avatar_size_mb`         | `5`           | Maximum size in MB for a profile avatar upload. Restart required.                                                                                                   |
-| `stun_port`                  | `3478`        | UDP port for the bundled STUN server used by WebRTC calls/screen share. Must be `1`–`65535`. Restart required.                                                      |
-| `max_login_attempts`         | `5`           | Consecutive failed logins before an account is locked. Set to `0` to disable lockout. No restart needed.                                                            |
-| `lockout_duration_minutes`   | `15`          | How long an account stays locked after too many failed logins. No restart needed.                                                                                   |
-| `rate_limit_enabled`         | `true`        | Master switch for the built-in DoS throttles (request rate limits + SSE stream cap). Restart required.                                                              |
-| `max_event_streams_per_user` | `12`          | Max concurrent live-update (`/events`) streams a single user may hold open. Excess connections get `429`. No restart needed.                                        |
-| `rate_limits`                | _(see above)_ | Per-route request limits as `{action: [max, window_seconds]}`. Omitted actions keep their default. Returns `429` when exceeded. No restart needed.                  |
+| Key                          | Shipped value | Description                                                                                                                                |
+| ---------------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `channels`                   | five channels | Public channel names shown in the sidebar, in order. If the key is missing, just `general`. Restart required.                              |
+| `image_retention_days`       | `30`          | Days before image attachments are deleted. No restart needed.                                                                              |
+| `file_retention_days`        | `30`          | Days before other attachments are deleted. No restart needed.                                                                              |
+| `message_retention_days`     | `770`         | Days before messages are permanently deleted. No restart needed.                                                                           |
+| `max_message_db_size_mb`     | `1024`        | Size cap (MB) for the message database; the heaviest sender's oldest messages go first. `0` disables. No restart needed.                   |
+| `max_upload_dir_size_mb`     | `2048`        | Size cap (MB) for all stored attachments together; the heaviest uploader's oldest files go first. `0` disables. No restart needed.         |
+| `max_upload_size_mb`         | `25`          | Largest single attachment, in MB. Restart required.                                                                                        |
+| `max_avatar_size_mb`         | `5`           | Largest profile picture upload, in MB. Restart required.                                                                                   |
+| `max_emoji_size_kb`          | `512`         | Largest custom emoji image, in KB. Restart required.                                                                                       |
+| `stun_port`                  | `3478`        | UDP port of the bundled STUN server used by calls and screen sharing (`1`–`65535`). Restart required.                                      |
+| `max_login_attempts`         | `5`           | Failed logins in a row before an account is locked. `0` disables lockout. No restart needed.                                               |
+| `lockout_duration_minutes`   | `15`          | How long a locked account stays locked. No restart needed.                                                                                 |
+| `password_min_length`        | `15`          | Minimum password length. Can be raised, never lowered below 15. No restart needed.                                                         |
+| `password_history_count`     | `5`           | How many previous passwords can't be reused. `0` disables. No restart needed.                                                              |
+| `password_min_age_hours`     | `0`           | Hours before a user may change their password again. `0` disables. No restart needed.                                                      |
+| `password_max_age_days`      | `0`           | Days before a password expires. `0` disables. No restart needed.                                                                           |
+| `session_idle_minutes`       | `20160`       | Minutes of inactivity before a user is signed out (two weeks). `0` disables. Restart required.                                             |
+| `audit_log_max_size_mb`      | `10`          | Rotate the security audit log at this size. `0` disables. Restart required.                                                                |
+| `audit_log_max_age_days`     | `30`          | Rotate the security audit log after this many days. `0` disables. Restart required.                                                        |
+| `audit_log_backups`          | `12`          | Rotated audit logs to keep. `0` keeps all. Takes effect at the next rotation.                                                              |
+| `rate_limit_enabled`         | `true`        | Master switch for the built-in DoS throttles (request rate limits and the live-update stream cap). Restart required.                       |
+| `max_event_streams_per_user` | `12`          | Live-update (`/events`) streams one user may hold open; more get `429`. No restart needed.                                                 |
+| `rate_limits`                | _(see above)_ | Per-route limits as `{action: [max, window_seconds]}`. Omitted actions keep their default; exceeding one returns `429`. No restart needed. |
+
+The [configuration docs](https://minimost.readthedocs.io/en/latest/configuration.html) explain each key in full, including the [STIG](https://minimost.readthedocs.io/en/latest/stig_compliance.html) values for the password and session keys.
 
 ---
 
@@ -313,8 +398,11 @@ MiniMost also includes built-in **denial-of-service throttles** (no external dep
 | --------------- | ------------------------------------------------------------------ |
 | `Enter`         | Send message                                                       |
 | `Shift + Enter` | New line                                                           |
+| `↑`             | Edit your last message (with the message box empty)                |
 | `@`             | Open the mention dropdown (`↑`/`↓` navigate, `Enter`/`Tab` accept) |
-| `Esc`           | Unfocus input / close menus                                        |
+| `Esc`           | Unfocus input / close menus / cancel an edit                       |
+
+When editing a message, `Enter` saves, the same as sending. If you set **Enter key** to **New line** in Settings, both sending and saving use `Ctrl + Enter` instead.
 
 ### Navigation
 
@@ -326,7 +414,7 @@ MiniMost also includes built-in **denial-of-service throttles** (no external dep
 | `j` / `k`               | Scroll down / up        |
 | `d` / `u`               | Scroll down / up (2×)   |
 | `G`                     | Jump to bottom          |
-| `g`                     | Jump to top             |
+| `gg`                    | Jump to top             |
 | `Ctrl + J` / `Ctrl + K` | Next / previous channel |
 | `?`                     | Open help menu          |
 
@@ -339,13 +427,14 @@ Press `v` in normal mode (input unfocused) to enter visual mode, which highlight
 | `v`       | Enter visual mode (selects most recent message) |
 | `j` / `↓` | Move selection to next (newer) message          |
 | `k` / `↑` | Move selection to previous (older) message      |
-| `d`       | Delete highlighted message                      |
+| `d` `d`   | Delete highlighted message (press twice)        |
 | `c`       | Edit highlighted message                        |
 | `o`       | Reply to highlighted message                    |
 | `y`       | Copy highlighted message text to clipboard      |
 | `e`       | React to highlighted message with emoji         |
 | `p`       | Pin / unpin highlighted message (public)        |
 | `b`       | Bookmark / un-bookmark message (private)        |
+| `m`       | Mark unread from the highlighted message        |
 | `Esc`     | Exit visual mode                                |
 
 ### Text Formatting
@@ -357,21 +446,22 @@ Press `v` in normal mode (input unfocused) to enter visual mode, which highlight
 | `Ctrl + U` | Underline         |
 | `Ctrl + S` | ~~Strikethrough~~ |
 
-All formatting uses Markdown syntax (underline uses `__text__`). Shortcuts work on selected text or toggle the format on/off while typing.
+All formatting uses Markdown syntax (underline uses `__text__`). Shortcuts work on selected text or toggle the format on/off while typing. You can also type the marks by hand: `` `code` ``, three backticks for a code block (add a language such as ` ```python ` for highlighting), `> ` for a quote, and `- ` or `1. ` for lists.
 
 ### Media & Display
 
 - **Attach files** — paste from clipboard, drag onto the message box, or use the paperclip button; any file type is accepted
 - **Images** are displayed inline; all other file types appear as a download link showing the original filename
 - **File size limit** — configurable per-upload maximum (default 25 MB); the browser warns before attempting an oversized upload
-- **Font size** — pinch (mobile) or `Ctrl + Scroll` (desktop); preference is saved across sessions
+- **Font size** — pinch (mobile) or `Ctrl + Scroll` (desktop), between 11 and 22 px; the size is saved to your account
 
 ---
 
 ## Security
 
 - Passwords are salted and hashed with PBKDF2 via Werkzeug — no plaintext or bare SHA-256 storage
-- Password complexity is enforced on both frontend and backend (8+ characters, uppercase, number, special character)
+- Password complexity is enforced on both frontend and backend: 15+ characters with an uppercase letter, a lowercase letter, a digit and a special character, and none of your last 5 passwords
+- Accounts lock for 15 minutes after 5 failed logins in a row, and every security event is recorded in an audit log
 - All database queries use parameterized statements — no SQL injection surface
 - Messages live in a single shared SQLite database; every read enforces channel access control (public channels, private-channel membership, and DM participation)
 - SAST scanning via [Bandit](https://bandit.readthedocs.io/), [Semgrep](https://semgrep.dev/), [CodeQL](https://codeql.github.com/), and [SonarCloud](https://sonarcloud.io/) in CI
@@ -391,10 +481,10 @@ Messages are not end-to-end encrypted. All data lives in SQLite files on the ser
 An administrator can generate a one-time reset link from the command line:
 
 ```bash
-minimost reset-password <username>
+minimost reset-password <username> --base-url https://<server-ip>:<port>
 ```
 
-This prints a URL valid for 60 minutes (configurable with `--expires`) and sends the user an in-app notification via a system DM. Share the URL with the user through another channel (email, phone, etc.). When they open it, they can set a new password. The link expires after use or when the timer runs out — whichever comes first. Run `minimost reset-password --help` for all options.
+Run it as the account MiniMost runs as, with the same `MINIMOST_DATA_DIR`, so it finds the same accounts (for the RPM: `sudo MINIMOST_DATA_DIR=/var/lib/minimost minimost reset-password …`). It prints a URL valid for 60 minutes (configurable with `--expires`) and sends the user an in-app notification via a system DM. Share the URL with the user through another channel (email, phone, etc.). When they open it, they can set a new password. The link expires after use or when the timer runs out — whichever comes first. Run `minimost reset-password --help` for all options.
 
 **Why does a Jira / Confluence / Jenkins link preview just say "Log in"?**
 

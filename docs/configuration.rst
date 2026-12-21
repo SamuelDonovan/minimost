@@ -8,8 +8,11 @@ application for your environment.
 settings.json
 -------------
 
-**Location:** ``src/minimost/settings.json`` — the file is bundled inside the
-package so it ships in the wheel.
+**Location:** ``settings.json`` in the data folder (see :ref:`data-folder`);
+MiniMost prints its path at startup. The first time MiniMost runs it copies the
+defaults shipped inside the package there, and upgrades never touch that copy.
+In a git checkout the file is ``src/minimost/settings.json``, the one tracked in
+git. The RPM's is ``/var/lib/minimost/settings.json``.
 
 The main configuration file for MiniMost. It is a JSON object. All keys are
 optional — missing keys fall back to built-in defaults.

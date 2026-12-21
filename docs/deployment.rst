@@ -74,17 +74,18 @@ Administrator Setup Checklist
 
 A complete first-time setup on a fresh host:
 
-1. **Install Python 3.6+ and MiniMost** (``pip install minimost-*.whl``, or
-   ``pip install -e .`` from a source checkout). The only runtime dependency is
-   Flask; install ``gunicorn`` separately for production. The self-signed TLS
-   certificate is generated in pure Python on first run, so no ``openssl``
-   binary (or any other external tool) is required. See `TLS Certificates`_.
-2. **Choose a working/data directory the service account can write to.** All
+1. **Install Python 3.6+ and MiniMost** — from COPR on Red Hat / Fedora (see
+   `Red Hat / Fedora (COPR)`_, which covers steps 2, 4 and 5 for you), or with
+   ``pipx``/``pip`` as in :doc:`installation`. The only runtime dependency is
+   Flask; install ``gunicorn`` separately for production. The TLS certificate
+   is generated in pure Python on first run, so no ``openssl`` binary (or any
+   other external tool) is required. See `TLS Certificates`_.
+2. **Choose a data folder the service account can write to**, and point
+   ``MINIMOST_DATA_DIR`` at it (``/var/lib/minimost`` is a good choice). All
    runtime state — ``auth.db``, ``presence.db``, ``users/``, ``uploads/``,
-   ``avatars/``, ``secret.key`` and the generated ``cert.pem`` / ``key.pem`` — is
-   written there (the project root in a source checkout, or the process working
-   directory under Gunicorn). ``settings.json`` ships inside the package and is
-   read from there.
+   ``avatars/``, ``emojis/``, ``secret.key``, the generated TLS files and
+   ``settings.json`` — is written there. Without the variable MiniMost uses the
+   service account's per-user folder; see :ref:`data-folder`.
 3. **Open the firewall ports** listed in `Ports and Firewall`_ — the TCP
    application port for everyone, plus UDP ``3478`` and the ephemeral UDP range
    if you want calls and screen sharing.
@@ -157,14 +158,18 @@ Then import it:
 You only need to do this once per device.  Subsequent leaf renewals are
 trusted automatically because they are signed by the CA you already imported.
 
+.. _Using a public CA instead:
+
 Using a public CA instead
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-To replace the self-signed setup with a proper CA-signed certificate (e.g.
-from Let's Encrypt), place your own ``cert.pem`` and ``key.pem`` (or equivalent
-PEM files) in the project root before starting the server.  When a valid leaf
-is already present, it is reused as-is; delete ``ca.pem``/``ca-key.pem`` if you
-no longer want the local CA on disk.
+To replace the generated certificate with one from your organisation's CA or a
+public CA (such as Let's Encrypt, for a server with a public name), put it and
+its key in the data folder as ``cert.pem`` and ``key.pem``, then delete
+``ca.pem`` and ``ca-key.pem`` if MiniMost has already created them.  A leaf
+with no MiniMost CA beside it is used as-is and never touched.  While
+``ca.pem``/``ca-key.pem`` exist, MiniMost treats any leaf that its CA did not
+sign as stale and replaces it on the next start.
 
 Networking for Calls and Screen Sharing
 ----------------------------------------
@@ -200,9 +205,9 @@ local network::
 
     minimost
 
-Or without the console script::
+From a source checkout, without installing::
 
-    python3 -m minimost
+    PYTHONPATH=src python3 -m minimost
 
 By default this binds to ``127.0.0.1:5000`` (loopback only) over HTTPS.
 To allow access from other machines on your network::
@@ -217,8 +222,9 @@ Other machines can then reach the server at ``https://<server-ip>:8080``.
 
 .. warning::
 
-   Flask's built-in server is single-threaded and not designed for concurrent
-   use. For more than a handful of simultaneous users, use Gunicorn.
+   Flask's built-in server runs a thread per connection but is not designed
+   for production use. For more than a handful of simultaneous users, use
+   Gunicorn.
 
 Gunicorn (Recommended for Production)
 --------------------------------------
@@ -229,9 +235,10 @@ MiniMost ships a Gunicorn configuration **both** as a top-level
 ``gunicorn.conf.py`` (for source checkouts) and as an importable module inside
 the wheel (``minimost.gunicorn_conf``), so an installed copy needs no checkout.
 
-Install Gunicorn::
+Install Gunicorn into the same environment as MiniMost::
 
-    pip install gunicorn
+    pip install gunicorn                              # pip or a virtual environment
+    pipx inject --include-apps minimost gunicorn      # pipx
 
 From a **pip-installed** package, point Gunicorn at the packaged config module
 (handles TLS cert generation automatically)::
@@ -283,8 +290,8 @@ Windows, where Gunicorn is unavailable (it relies on ``fork``/``fcntl``).
 Certificate provisioning is **not** tied to Gunicorn: :func:`minimost.create_app`
 generates the self-signed cert/key on first run (idempotently) and records the
 resolved paths in ``app.config['TLS_CERT_FILE']`` and ``['TLS_KEY_FILE']``.
-This happens for whatever server loads the factory, in the process working
-directory.
+This happens for whatever server loads the factory, in the data folder (see
+:ref:`data-folder`).
 
 Generating the files does **not** terminate TLS, however — that is the server's
 job.  Two common options:
@@ -301,36 +308,74 @@ job.  Two common options:
 - **`uWSGI <https://uwsgi-docs.readthedocs.io/>`_** can terminate TLS directly
   using the generated files::
 
+      cd /var/lib/minimost   # the data folder
       uwsgi --https 0.0.0.0:6767,cert.pem,key.pem --module "minimost:create_app()"
 
 .. note::
 
    ``MINIMOST_SKIP_TLS=1`` disables certificate generation entirely — set it
    whenever TLS is terminated upstream (reverse proxy) so MiniMost does not
-   write unused cert files into the working directory.
+   write unused cert files into the data folder.
+
+.. _copr-install:
+
+Red Hat / Fedora (COPR)
+-----------------------
+
+MiniMost is packaged for Fedora, RHEL and their rebuilds (Rocky, Alma, CentOS
+Stream) in `COPR <https://copr.fedorainfracloud.org/coprs/samuel-donovan-fas/Minimost/>`_.
+The RPM installs MiniMost with Gunicorn and the hardened systemd unit described
+below, so there is nothing else to set up::
+
+    # On RHEL and its rebuilds, first: sudo dnf install -y dnf-plugins-core
+    sudo dnf copr enable samuel-donovan-fas/Minimost
+    sudo dnf install minimost
+    sudo systemctl enable --now minimost
+
+The service listens on HTTPS port **6767** and keeps all of its state, including
+``settings.json``, in ``/var/lib/minimost``. After editing the settings, apply
+them with ``sudo systemctl restart minimost``. Open the ports as shown in
+`Ports and Firewall`_, and run the admin commands as root with the same data
+folder::
+
+    sudo MINIMOST_DATA_DIR=/var/lib/minimost minimost reset-password <username> \
+        --base-url https://<server>:6767
 
 Systemd Service
 ---------------
 
 Running MiniMost as a systemd service ensures it starts automatically on
-boot and is restarted if it crashes.
+boot and is restarted if it crashes. The repository's ``minimost.service`` is
+the unit the RPM installs: it runs MiniMost under a transient ``DynamicUser``
+with an aggressive sandbox and its data folder at ``/var/lib/minimost``. To use
+it with a ``pip``-installed MiniMost, install Gunicorn system-wide, check that
+the ``ExecStart=`` path matches ``which gunicorn``, and install the unit::
 
-Create a service unit file at ``/etc/systemd/system/minimost.service``:
+    sudo install -m644 minimost.service /etc/systemd/system/minimost.service
+    sudo systemctl daemon-reload
+    sudo systemctl enable --now minimost
+
+To run it as an existing account from a virtual environment instead, a
+minimal unit looks like this. ``MINIMOST_DATA_DIR`` matters: without it
+MiniMost would look for a per-user folder under the account's home directory,
+which ``ProtectSystem=strict`` makes read-only.
 
 .. code-block:: ini
 
     [Unit]
     Description=MiniMost Chat Server
-    After=network.target
+    After=network-online.target
+    Wants=network-online.target
 
     [Service]
-    Type=notify
+    Type=simple
     User=minimost
     Group=minimost
+    Environment=MINIMOST_DATA_DIR=/srv/minimost
     WorkingDirectory=/srv/minimost
-    ExecStart=/usr/local/bin/gunicorn \
+    ExecStart=/opt/minimost-venv/bin/gunicorn \
         "minimost:create_app()" \
-        --config /srv/minimost/gunicorn.conf.py
+        --config python:minimost.gunicorn_conf
     Restart=on-failure
     RestartSec=5s
 
@@ -346,8 +391,7 @@ Create a service unit file at ``/etc/systemd/system/minimost.service``:
 Enable and start the service::
 
     sudo systemctl daemon-reload
-    sudo systemctl enable minimost
-    sudo systemctl start minimost
+    sudo systemctl enable --now minimost
 
 Check the logs::
 
@@ -423,58 +467,63 @@ Docker
 ------
 
 MiniMost does not ship a Dockerfile, but containerising it is straightforward.
-A minimal ``Dockerfile``:
+Point ``MINIMOST_DATA_DIR`` at a volume so accounts, messages, uploads, the TLS
+files and ``settings.json`` survive rebuilds. A minimal ``Dockerfile``:
 
 .. code-block:: dockerfile
 
-    FROM python:3.11-slim
+    FROM python:3.12-slim
 
-    WORKDIR /app
-    COPY . .
-    RUN pip install --no-cache-dir -e . gunicorn
+    RUN pip install --no-cache-dir minimost gunicorn
 
-    # Persist databases and uploads across container restarts
-    VOLUME ["/app/users", "/app/uploads"]
+    # Everything MiniMost writes goes here; keep it on a volume.
+    ENV MINIMOST_DATA_DIR=/data
+    VOLUME ["/data"]
 
-    EXPOSE 6767
+    EXPOSE 6767 3478/udp
 
-    CMD ["gunicorn", "minimost:create_app()", "--config", "gunicorn.conf.py"]
+    CMD ["gunicorn", "minimost:create_app()", "--config", "python:minimost.gunicorn_conf"]
 
 Build and run::
 
     docker build -t minimost .
     docker run -d \
         -p 6767:6767 \
-        -v minimost_users:/app/users \
-        -v minimost_uploads:/app/uploads \
-        -v minimost_dbs:/app \
+        -p 3478:3478/udp \
+        -v minimost_data:/data \
         --name minimost \
         minimost
 
-.. important::
+Edit settings with ``docker exec -it minimost vi /data/settings.json`` (or
+mount a host folder at ``/data``), then restart the container.
 
-   Mount ``auth.db``, ``presence.db``, and ``secret.key`` from the host or
-   a named volume — do **not** bake them into the image.
+.. note::
+
+   Publish UDP ``3478`` as above for calls. Call media still flows directly
+   between browsers, so the clients must be able to reach each other; see
+   `Networking for Calls and Screen Sharing`_.
 
 Security Checklist for Production
 ----------------------------------
 
 Before exposing MiniMost to a network:
 
-1. **Use HTTPS** — MiniMost generates a self-signed certificate automatically.
-   For a public-facing deployment, replace it with a CA-signed certificate
-   (Let's Encrypt is free) by placing ``cert.pem`` and ``key.pem`` in the
-   project root before starting the server.  HTTPS is also required for
-   voice and video calling.
-2. **Run as a non-root user** — create a dedicated ``minimost`` user account.
-3. **Restrict filesystem permissions** — the ``minimost`` user should own
-   ``auth.db``, ``presence.db``, ``users/``, and ``uploads/``; no other
-   users should be able to read them.  Protect ``key.pem`` with the same
-   care — it is the TLS private key.
-4. **Keep Flask debug mode off** — the :func:`minimost.create_app` factory
-   always passes ``debug=False`` to ``app.run()``, but verify the
-   ``FLASK_ENV`` variable is not set to ``development``.
-5. **Schedule image cleanup** — add a cron entry for ``clean.py`` to
-   prevent unbounded disk growth (see :doc:`administration`).
-6. **Back up regularly** — back up ``auth.db``, ``presence.db``, and
-   ``users/messages.db``.
+1. **Use HTTPS** — MiniMost generates its own CA and certificate automatically;
+   have clients trust the CA (see `Trusting the Certificate`_), or replace the
+   certificate with one from your organisation's CA (see
+   `Using a public CA instead`_).  HTTPS is also required for voice and video
+   calling.
+2. **Run as a non-root user** — the RPM's unit uses a ``DynamicUser``;
+   otherwise create a dedicated ``minimost`` account.
+3. **Restrict filesystem permissions** — only the account MiniMost runs as
+   should be able to read the data folder.  It holds the databases, uploads,
+   ``secret.key``, and the TLS private keys ``key.pem`` and ``ca-key.pem``.
+4. **Keep Flask debug mode off** — the ``minimost`` command always passes
+   ``debug=False`` to ``app.run()``, but verify the ``FLASK_DEBUG`` variable is
+   not set.
+5. **Check the retention and size limits** — MiniMost's built-in cleanup
+   thread deletes old messages and attachments daily; review the
+   ``*_retention_days`` and ``max_*_size_mb`` settings (see
+   :doc:`configuration`) so they match how much history you need.
+6. **Back up regularly** — back up the whole data folder; see
+   :doc:`administration`.

@@ -31,11 +31,13 @@ Separate retention periods apply to different file types (both default: 30 days)
 - ``"image_retention_days"`` — images (jpg, jpeg, png, gif, webp)
 - ``"file_retention_days"`` — all other file types (pdf, zip, docx, etc.)
 
-**Running file cleanup manually:**
+**Running a cleanup pass manually** — files and messages, using the same data
+folder and ``settings.json`` as the server (set ``MINIMOST_DATA_DIR`` the same
+way the server does):
 
 .. code-block:: bash
 
-    python3 src/minimost/clean.py
+    python3 -m minimost.clean
 
 **Dry run (preview without deleting):**
 
@@ -121,7 +123,7 @@ MiniMost has no admin UI. User management is done directly via SQLite.
 
 .. code-block:: bash
 
-    sqlite3 auth.db "SELECT username FROM users;"
+    sqlite3 auth.db "SELECT username FROM users;"   # in the data folder
 
 **Reset a forgotten password:**
 
@@ -142,14 +144,19 @@ By default the link expires in 60 minutes. Adjust with ``--expires``:
 
     minimost reset-password alice --expires 30
 
-If the server is not on ``127.0.0.1:5000``, provide the public base URL so the
-printed link is correct:
+If the server is not on ``https://127.0.0.1:5000``, provide the address users
+reach it on so the printed link is correct:
 
 .. code-block:: bash
 
     minimost reset-password alice --base-url https://chat.example.com
 
 Run ``minimost reset-password --help`` for the full list of options.
+
+Run the command as the account MiniMost runs as (or as root), with the same
+``MINIMOST_DATA_DIR`` as the server, so it opens the same ``auth.db``; for the
+RPM that is ``sudo MINIMOST_DATA_DIR=/var/lib/minimost minimost reset-password
+alice --base-url https://<server>:6767``.
 
 .. note::
 
@@ -362,39 +369,45 @@ large databases.
 Backup and Restore
 ------------------
 
-**Backup:**
+Everything MiniMost stores is in its data folder (see :ref:`data-folder`),
+which it prints at startup: ``/var/lib/minimost`` for the RPM, otherwise usually
+``~/.local/share/minimost`` for the account that runs it. The examples below
+assume you are in that folder.
 
-All state lives in these locations:
-
-.. code-block:: bash
-
-    # Full backup
-    tar -czf minimost-backup-$(date +%Y%m%d).tar.gz \
-        auth.db \
-        presence.db \
-        secret.key \
-        cert.pem \
-        key.pem \
-        settings.json \
-        users/ \
-        uploads/ \
-        avatars/
-
-**Restore:**
+**Backup** (with the server stopped):
 
 .. code-block:: bash
 
-    tar -xzf minimost-backup-20240101.tar.gz -C /srv/minimost/
+    cd /var/lib/minimost
+    tar -czf ~/minimost-backup-$(date +%Y%m%d).tar.gz .
+
+That captures the databases, ``users/``, ``uploads/``, ``avatars/``,
+``emojis/``, ``settings.json``, ``tokens.json``, ``secret.key`` and the TLS
+files. Keep ``ca.pem`` and ``ca-key.pem`` with it: restoring them means clients
+that already trust the CA keep trusting the server. The backup contains private
+keys and every message, so store it as carefully as the server itself.
+
+**Restore** into an empty data folder, with the server stopped:
+
+.. code-block:: bash
+
+    tar -xzf ~/minimost-backup-20240101.tar.gz -C /var/lib/minimost/
+
+For the RPM's ``DynamicUser``, nothing else is needed: systemd fixes the
+folder's ownership on the next start. Otherwise make sure the account that runs
+MiniMost owns the restored files.
 
 **Hot backup** (without stopping the server):
 
-SQLite WAL mode allows safe online backups using the ``.backup`` command:
+SQLite WAL mode allows safe online backups using the ``.backup`` command. Copy
+the other files and folders as they are:
 
 .. code-block:: bash
 
     sqlite3 auth.db ".backup /backup/auth.db"
     sqlite3 presence.db ".backup /backup/presence.db"
     sqlite3 users/messages.db ".backup /backup/users/messages.db"
+    cp -a secret.key settings.json *.pem uploads avatars emojis /backup/
 
 Monitoring
 ----------
@@ -406,11 +419,11 @@ Monitoring
     systemctl status minimost
     journalctl -u minimost -f
 
-**Check disk usage:**
+**Check disk usage** (from the data folder):
 
 .. code-block:: bash
 
-    du -sh users/ uploads/ auth.db presence.db
+    du -sh users/ uploads/ avatars/ emojis/ auth.db presence.db
 
 **Count messages per user:**
 
@@ -424,21 +437,13 @@ Migrating to a New Server
 
 1. Install MiniMost on the new server.
 2. Stop the old server.
-3. Copy all data files::
+3. Copy the whole data folder to the new server's data folder::
 
-    rsync -avz \
-        auth.db \
-        presence.db \
-        secret.key \
-        cert.pem \
-        key.pem \
-        settings.json \
-        users/ \
-        uploads/ \
-        avatars/ \
-        newserver:/srv/minimost/
+    rsync -avz /var/lib/minimost/ newserver:/var/lib/minimost/
 
-4. Start the new server.
+4. Start the new server. If its address differs, delete ``cert.pem`` and
+   ``key.pem`` before starting it: MiniMost issues a new server certificate
+   for the new address from the same CA, so clients need nothing new.
 5. Verify that existing sessions work (they will, because ``secret.key`` was
    preserved).
 

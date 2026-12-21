@@ -59,7 +59,15 @@ Messaging
 - **Replies & threading** — quote any message to reply in context; the parent
   message is shown inline above the reply.
 - **Edit & delete** — users can edit or soft-delete their own messages;
-  changes propagate to all recipients in real time.
+  changes propagate to all recipients in real time.  Deleting asks for
+  confirmation first.
+- **Formatting** — bold, italic, underline, strikethrough, inline code, code
+  blocks with syntax highlighting, links, block quotes, and bulleted and
+  numbered lists.
+- **Unread tracking** — channels with unread messages stand out in the
+  sidebar, and any message can be marked unread to come back to later.
+- **Pins and bookmarks** — pin a message to a channel for everyone, or
+  bookmark it privately for yourself.
 - **Full-text search** — search across all message content with fuzzy matching
   and highlighted results.
 - **Automatic message retention** — a background thread permanently removes
@@ -90,8 +98,9 @@ Real-time Interaction
   pure standard library), so peers gather a real-IP server-reflexive candidate
   and connect without any external/public STUN/TURN server and without relying
   on mDNS — it works on fully air-gapped LANs out of the box.
-- **Emoji reactions** — react to any message with one of 477 emoji; reactions
-  are toggled atomically and sync instantly across all users.
+- **Emoji reactions** — react to any message with one of 477 emoji, or with
+  custom emoji that users upload; reactions are toggled atomically and sync
+  instantly across all users.
 - **@mentions** — typing ``@`` opens a fuzzy-search dropdown of the current
   channel's members (DM participants, private-channel members, or every other
   user for public channels).  Mentions are validated server-side and stored in
@@ -104,6 +113,9 @@ Real-time Interaction
 - **Presence indicators** — active, idle, hidden, and offline states updated
   automatically based on tab visibility and user activity; overlaid as a
   small dot on each user's avatar.
+- **Status messages** — a short message with an emoji ("In a meeting") shown
+  next to your name, set to clear itself after 30 minutes, an hour, four
+  hours, today, this week, or a date and time you pick.
 
 Media
 ~~~~~
@@ -129,17 +141,20 @@ Interface
   Settings menu; images are resized client-side to 128 × 128 px before
   upload. Avatars appear in the DM sidebar, private channel hover tooltips,
   and the member list modal.
-- **User settings** — the settings cog (top-right, next to Logout) opens a
-  modal for choosing a display name colour from a palette of presets and for
-  managing the profile avatar.
-- **Dark theme** — easy on the eyes by default.
+- **User settings** — the settings cog opens a modal for the theme, display
+  name colour, profile avatar, Enter key behaviour, notification sounds, and
+  account management (password change, sign out everywhere, deletion).
+  Settings follow the account across devices.
+- **Themes** — dark, light, and high contrast, or follow the system setting.
 - **Keyboard shortcuts** — Vim-inspired navigation, formatting shortcuts,
   and quick-access commands; see :doc:`keyboard_shortcuts`.
-- **Mobile responsive** — full drawer sidebar, touch-friendly layout, and
-  pinch-to-zoom font sizing.
+- **Mobile responsive** — full drawer sidebar and a touch-friendly layout
+  that stays put: pinching resizes the message text (11–22 px) instead of
+  zooming the page, and text boxes never trigger the browser's zoom.
 - **Desktop notifications** — browser push notifications when a new message
   arrives and the tab is in the background; an ``@mention`` notifies you even
-  while the tab is focused.  Mutable per session.
+  while the tab is focused.  Each channel can notify on every message, only
+  on mentions, or not at all, and can be muted entirely.
 - **Sound notifications** — configurable audio alerts: new messages, incoming
   calls, call answered, hang-up, and participant-left tones; all mutable with
   one click.  The new-message alert is your pick of thirty sounds in Settings.
@@ -149,8 +164,11 @@ Security
 ~~~~~~~~
 
 - Password hashing with PBKDF2 (Werkzeug).
-- Enforced password complexity on both frontend and backend.
-- 3-second delay on failed login attempts (brute-force protection).
+- Enforced password complexity on both frontend and backend: 15+ characters
+  with mixed character classes, and no reuse of recent passwords.
+- Brute-force protection: per-IP rate limits on login and account lockout
+  after repeated failures.
+- Security audit log of sign-ins, failures, password changes and lockouts.
 - Channel access control enforced on every read of the shared message store.
 - Parameterized SQL queries throughout.
 - SSRF protection on link preview fetching (allowlist, private-range block, DNS resolution check).
@@ -174,7 +192,7 @@ Technical Stack
    * - Frontend
      - Vanilla JavaScript (ES6+), no framework
    * - Styling
-     - Plain CSS, dark theme
+     - Plain CSS; dark, light and high-contrast themes
    * - Templating
      - Jinja2 (Flask default)
    * - Calling media transport
