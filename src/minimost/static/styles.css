@@ -3365,8 +3365,7 @@ a {
     color 0.15s;
 }
 .account-signout-icon {
-  font-size: 14px;
-  line-height: 1;
+  flex-shrink: 0;
 }
 #account-signout-btn:hover {
   background: var(--danger-strong, #c0392b);
