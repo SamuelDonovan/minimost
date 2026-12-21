@@ -68,7 +68,7 @@ Search and DMs
    * - ``/`` or ``f``
      - Open the search modal and focus the search input.
    * - ``o``
-     - Open the "New DM" modal.
+     - Open the "New message" dialog.
 
 Text Formatting
 ---------------

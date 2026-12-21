@@ -291,6 +291,8 @@ const IDS = [
   "dm-modal",
   "dm-users",
   "dm-suggestions",
+  "dm-chips",
+  "emoji-suggestions",
   "dm-start",
   "dm-cancel",
   "new-dm-btn",

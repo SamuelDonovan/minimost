@@ -259,6 +259,7 @@
         <div id="image-preview"></div>
         <div id="input-main">
             <div id="mention-suggestions" class="autocomplete-suggestions"></div>
+            <div id="emoji-suggestions" class="autocomplete-suggestions"></div>
             <textarea
                 id="msg"
                 rows="3"
@@ -493,17 +494,23 @@
 <div id="dm-modal" class="modal">
     <dialog open class="modal-content" aria-modal="true" aria-labelledby="dm-modal-title">
         <div class="modal-header">
-            <h3 id="dm-modal-title">Start Direct Message</h3>
+            <h3 id="dm-modal-title">New message</h3>
             <button class="modal-close-x" onclick="closeDmModal()" title="Close" aria-label="Close">&#x2715;</button>
         </div>
 
-        <div class="input-suggest-wrap">
-            <input
-                id="dm-users"
-                placeholder="Enter usernames (comma separated)"
-                aria-label="Enter usernames (comma separated)"
-            />
-            <div id="dm-suggestions" class="autocomplete-suggestions"></div>
+        <div class="dm-picker">
+            <!-- A label, so a click anywhere in the field focuses the search. -->
+            <label class="dm-picker-field" for="dm-users">
+                <span id="dm-chips"></span>
+                <input
+                    id="dm-users"
+                    placeholder="Search for people"
+                    aria-label="Search for people to message"
+                    autocomplete="off"
+                />
+            </label>
+            <p class="dm-picker-hint">Pick one person for a direct message, or several for a group.</p>
+            <div id="dm-suggestions" class="dm-people"></div>
         </div>
 
         <div class="modal-actions">
@@ -955,7 +962,8 @@
         <section class="help-sect">
         <h3 class="help-section">Channels &amp; DMs</h3>
         <ul>
-            <li>Click <b>+</b> next to Direct Messages to start a DM with one or more people</li>
+            <li>Click the compose button at the top of the sidebar, or <b>+</b> next to Direct Messages, to message one or more people</li>
+            <li>Type <kbd>:</kbd> and a few letters for emoji suggestions, or write a shortcode like <kbd>:thumbsup:</kbd> in full</li>
             <li>Click <b>×</b> on a DM to hide it from the sidebar — it reappears when a new message arrives</li>
             <li>Click <b>+</b> next to Channels to create a private invite-only channel</li>
             <li>Private channel members can add or remove people and rename the channel</li>
@@ -2873,10 +2881,32 @@ const GROUP_WINDOW_SEC = 300;
 // message and the one before it and nothing else, so an append only needs the
 // nodes it added — and at a few thousand loaded messages a full re-walk costs
 // ~10ms, which is a dropped frame on every single incoming message.
+// The welcome line inside a message element, or null.
+function _joinLineOf(el) {
+    return el?.classList?.contains("msg") ? el.querySelector(":scope > .join-line") : null;
+}
+
+// Show a run of consecutive welcome notices as one line: every line but the
+// last is hidden, and the last lists everyone ("alice, bob and carol joined").
+function _foldJoinRun(run) {
+    run.forEach((el, i) => {
+        el.classList.toggle("join-folded", i < run.length - 1);
+    });
+    const last = run.at(-1);
+    const names = run.map((el) => _joinLineOf(el).dataset.name);
+    last.querySelector(".join-names").textContent = joinNamesText(names);
+}
+
 function regroupMessages(startEl = null) {
     const chat = document.getElementById("chat");
     let prevSender = null;
     let prevTs = 0;
+    // A run of welcome notices may have started before the start point: begin
+    // at its first line so the whole run is folded together.
+    while (startEl && _joinLineOf(startEl.previousElementSibling)) {
+        startEl = startEl.previousElementSibling;
+    }
+    let joinRun = [];
     // Seed the cluster state from the node before the start point. A divider or
     // system message there leaves the seed null, which is exactly what the loop
     // below would have done on reaching it.
@@ -2888,6 +2918,12 @@ function regroupMessages(startEl = null) {
         }
     }
     for (let el = startEl || chat.firstElementChild; el; el = el.nextElementSibling) {
+        if (_joinLineOf(el)) {
+            joinRun.push(el);
+        } else if (joinRun.length) {
+            _foldJoinRun(joinRun);
+            joinRun = [];
+        }
         if (!el.classList.contains("msg")) {
             // Date dividers (and anything else) break the cluster.
             prevSender = null;
@@ -2908,6 +2944,7 @@ function regroupMessages(startEl = null) {
         prevSender = sender;
         prevTs = ts;
     }
+    if (joinRun.length) _foldJoinRun(joinRun);
 }
 
 // A channel notice posted by the server (welcome greeting, "X renamed the
@@ -2918,7 +2955,35 @@ function isSystemMessage(m) {
     return m.content_type === "system" || m.sender === "system";
 }
 
+// The username a server welcome notice greets ("Welcome to MiniMost, bob! …"),
+// or null for any other message. chat.py's _post_welcome writes that text.
+const _JOIN_RE = /^Welcome to MiniMost, ([A-Za-z0-9_-]+)!/;
+function joinedUsername(m) {
+    if (!isSystemMessage(m)) return null;
+    const match = _JOIN_RE.exec(m.content || "");
+    return match ? match[1] : null;
+}
+
+// "alice", "alice and bob", "alice, bob and carol", "alice, bob, carol and 2 others".
+function joinNamesText(names) {
+    if (names.length <= 1) return names[0] || "";
+    if (names.length <= 3) return `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+    const rest = names.length - 3;
+    return `${names.slice(0, 3).join(", ")} and ${rest} ${rest === 1 ? "other" : "others"}`;
+}
+
+// A welcome notice is one quiet line rather than a full message with avatar
+// and header; regroupMessages() folds a run of them into a single line.
+function _buildJoinHtml(name, time, fullTime) {
+    const safe = escapeHtml(name);
+    return `<div class="join-line" data-name="${safe}"><span class="join-wave" aria-hidden="true">👋</span>` +
+        `<span><span class="join-names">${safe}</span> joined. Say hello!</span>` +
+        `<span class="time" title="${fullTime}">${time}</span></div>`;
+}
+
 function _buildMsgHtml(m, time, fullTime, color) {
+    const joined = joinedUsername(m);
+    if (joined) return _buildJoinHtml(joined, time, fullTime);
     const isSystem = isSystemMessage(m);
     const displayName = isSystem ? "MiniMost" : m.sender;
     // The name's colour rides in --name rather than `color`, so each theme
@@ -3821,6 +3886,7 @@ async function revealMessage(msgChannel, msgId, ts) {
 <script src="{{ url_for('static', filename='chat-emojis.js') }}"></script>
 <script src="{{ url_for('static', filename='chat-search.js') }}"></script>
 <script src="{{ url_for('static', filename='chat-mentions.js') }}"></script>
+<script src="{{ url_for('static', filename='chat-shortcodes.js') }}"></script>
 <script src="{{ url_for('static', filename='chat-pins.js') }}"></script>
 <script src="{{ url_for('static', filename='chat-collapse.js') }}"></script>
 <script src="{{ url_for('static', filename='chat-bookmarks.js') }}"></script>

@@ -1571,6 +1571,28 @@ select {
   font-size: 13px;
   color: var(--fg);
 }
+/* Welcome notices: one quiet line, and a run of them folded into one (see
+   regroupMessages in chat.html). */
+.msg .join-line {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 2px 0 2px 6px;
+  color: var(--fg-muted);
+  font-size: 0.95em;
+}
+.join-line .join-names {
+  color: var(--fg-soft);
+  font-weight: 600;
+}
+.join-line .time {
+  margin-left: 4px;
+  font-size: 11px;
+  color: var(--fg-dim);
+}
+.msg.join-folded {
+  display: none;
+}
 .system-msg-name {
   color: var(--fg-system) !important;
 }
@@ -1738,6 +1760,105 @@ select {
   position: relative;
   width: 90%;
 }
+/* New message: a search field holding the picked people as chips, over a
+   list of everyone with their avatar, presence and status. */
+.dm-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(440px, 100%);
+}
+.dm-picker-field {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--bg-raised);
+  cursor: text;
+}
+.dm-picker-field:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-ring, rgba(0, 120, 212, 0.25));
+}
+#dm-chips {
+  display: contents;
+}
+.dm-picker-field input#dm-users {
+  flex: 1 1 120px;
+  min-width: 120px;
+  border: none;
+  background: transparent;
+  color: var(--fg);
+  outline: none;
+  padding: 4px 2px;
+  font: inherit;
+}
+.dm-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 4px 2px 3px;
+  border-radius: 999px;
+  background: var(--bg-active);
+  color: var(--fg-strong);
+  font-size: 13px;
+}
+.dm-chip-remove {
+  border: none;
+  background: transparent;
+  color: var(--fg-muted);
+  cursor: pointer;
+  font-size: 15px;
+  line-height: 1;
+  padding: 0 4px;
+  border-radius: 50%;
+}
+.dm-chip-remove:hover {
+  color: var(--fg-strong);
+  background: var(--bg-elevated);
+}
+.dm-picker-hint {
+  margin: 0;
+  font-size: 12px;
+  color: var(--fg-muted);
+}
+.dm-people {
+  display: block;
+  max-height: min(320px, 45vh);
+  overflow-y: auto;
+  border: 1px solid var(--line-soft);
+  border-radius: 8px;
+}
+.dm-person {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+}
+.dm-person-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.dm-person-name {
+  color: var(--fg-strong);
+}
+.dm-person-status {
+  font-size: 12px;
+  color: var(--fg-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dm-people-empty {
+  padding: 14px;
+  text-align: center;
+  color: var(--fg-muted);
+  font-size: 13px;
+}
 #add-member-row {
   display: flex;
   align-items: center;
@@ -1780,6 +1901,29 @@ select {
   bottom: calc(100% + 4px);
   max-height: 200px;
   border-radius: 6px;
+}
+/* :shortcode autocomplete, in the same spot as the @mention list */
+#emoji-suggestions {
+  bottom: calc(100% + 4px);
+  max-height: 240px;
+  border-radius: 6px;
+}
+.shortcode-suggestion {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.shortcode-glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  font-size: 18px;
+  line-height: 1;
+}
+.shortcode-glyph .custom-emoji {
+  width: 20px;
+  height: 20px;
 }
 .mention-suggestion {
   display: flex;

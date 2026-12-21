@@ -132,12 +132,11 @@ describe("DM input keydown handlers", () => {
     expect(items[2].classList.contains("active")).toBe(true);
   });
 
-  test("Escape hides suggestions", () => {
+  test("Escape with a search typed clears the search", () => {
     const input = document.getElementById("dm-users");
+    input.value = "bo";
     input.dispatchEvent(makeKeyEvent("Escape"));
-    expect(document.getElementById("dm-suggestions").style.display).toBe(
-      "none",
-    );
+    expect(input.value).toBe("");
   });
 
   test("Tab selects first suggestion", () => {
@@ -348,14 +347,24 @@ describe("updateSuggestions()", () => {
     const sug = document.getElementById("dm-suggestions");
     expect(sug.style.display).toBe("block");
   });
-  test("hides suggestions when nothing matches", () => {
+  test("says so when nothing matches", () => {
     global.allUsers = ["alice", "bob"];
     global.usersLoaded = true;
     document.getElementById("dm-users").value = "zzz";
     updateSuggestions();
-    expect(document.getElementById("dm-suggestions").style.display).toBe(
-      "none",
-    );
+    const sug = document.getElementById("dm-suggestions");
+    expect(sug.querySelector(".dm-person")).toBeNull();
+    expect(sug.textContent).toContain("No one matches");
+  });
+
+  test("with no search, lists everyone but yourself", () => {
+    global.allUsers = ["alice", "bob", CURRENT_USER];
+    global.usersLoaded = true;
+    updateSuggestions();
+    const names = [
+      ...document.querySelectorAll("#dm-suggestions .dm-person"),
+    ].map((el) => el.dataset.username);
+    expect(names).toEqual(["alice", "bob"].filter((u) => u !== CURRENT_USER));
   });
   test("hides suggestions when users not loaded", () => {
     global.usersLoaded = false;
@@ -374,5 +383,62 @@ describe("resetDmSuggestions()", () => {
     suggestionIndex = 3;
     resetDmSuggestions();
     expect(suggestionIndex).toBe(-1);
+  });
+});
+
+// ── people picker: chips ─────────────────────────────────────────────────────
+describe("picking people", () => {
+  beforeEach(() => {
+    resetDmModal();
+    global.allUsers = ["alice", "bob", "carol"].filter(
+      (u) => u !== CURRENT_USER,
+    );
+    global.usersLoaded = true;
+  });
+
+  test("picking someone adds a chip and clears the search", () => {
+    const input = document.getElementById("dm-users");
+    input.value = "bo";
+    updateSuggestions();
+    selectSuggestion(0);
+    expect(input.value).toBe("");
+    expect(document.getElementById("dm-chips").textContent).toContain("bob");
+    // Picked people leave the list.
+    const listed = [
+      ...document.querySelectorAll("#dm-suggestions .dm-person"),
+    ].map((el) => el.dataset.username);
+    expect(listed).not.toContain("bob");
+  });
+
+  test("Backspace in an empty search removes the last chip", () => {
+    const input = document.getElementById("dm-users");
+    input.value = "bo";
+    updateSuggestions();
+    selectSuggestion(0);
+    input.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Backspace", cancelable: true }),
+    );
+    expect(document.getElementById("dm-chips").textContent).not.toContain(
+      "bob",
+    );
+  });
+
+  test("Start opens a DM with everyone picked", () => {
+    global.switchChannel = jest.fn();
+    global.refreshDMs = jest.fn();
+    const input = document.getElementById("dm-users");
+    for (const q of ["bo", "car"]) {
+      input.value = q;
+      updateSuggestions();
+      selectSuggestion(0);
+    }
+    expect(document.getElementById("dm-start").textContent).toBe(
+      "Start group (3)",
+    );
+    document.getElementById("dm-start").click();
+    const ch = global.switchChannel.mock.calls[0][0];
+    expect(ch.split(":").slice(1).sort()).toEqual(
+      ["bob", "carol", CURRENT_USER].sort(),
+    );
   });
 });

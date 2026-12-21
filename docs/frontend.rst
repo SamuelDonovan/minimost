@@ -747,7 +747,7 @@ whatever JPEG the client sends.
 Overlays (chat-modals.js)
 -------------------------
 
-Every overlay in the app — Account, Settings, Members, New DM, create/rename
+Every overlay in the app — Account, Settings, Members, New message, create/rename
 private channel, and Help — is shown and hidden through one pair of functions
 in ``chat-modals.js``:
 
@@ -822,15 +822,18 @@ user has left.
 DM Modal
 --------
 
-The "New DM" modal provides username autocomplete:
+The "New message" dialog (``chat-dm.js``) is a people picker:
 
-1. User starts typing in the input box.
-2. ``fuzzySearch`` filters the ``allUsers`` list (loaded from ``/users``).
-3. Suggestions are shown in a dropdown; arrow keys navigate, Enter/Tab
-   selects.
-4. Multiple users can be entered (comma-separated) for group DMs.
-5. On submit, :func:`minimost.chat.normalize_dm` is computed client-side and
-   the user is switched to that channel.
+1. It opens on a list of everyone (loaded from ``/users``), each with their
+   avatar, presence dot and status; people who are online come first.
+2. Typing filters the list with ``fuzzySearch``; arrow keys move, and Enter or
+   Tab picks the highlighted person.
+3. Each pick becomes a chip in the search field; Backspace in an empty field
+   removes the last one. Several picks make a group DM. A comma-separated list
+   of names typed or pasted into the field also works.
+4. With the field empty, Enter (or the Start button) opens the conversation:
+   the channel name of :func:`minimost.chat.normalize_dm` is computed
+   client-side and the user is switched to it.
 
 Calling
 -------

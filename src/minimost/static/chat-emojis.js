@@ -40,11 +40,55 @@ function customEmojiImgHtml(name) {
   );
 }
 
-// Replace `:name:` with images in already-escaped HTML, skipping tag
-// attributes and the inside of <code> and <a> elements so code samples and
-// URLs stay literal.
+// Common shortcodes from other chat apps that the built-in table (REACTIONS in
+// chat-reactions.js) names differently or lacks. Only used to read `:name:` in
+// text; reactions keep their own names.
+const EMOJI_SHORTCODE_ALIASES = {
+  100: "💯",
+  confetti_ball: "🎊",
+  cry: "😢",
+  grin: "😁",
+  heavy_check_mark: "✔️",
+  joy: "😂",
+  laughing: "😆",
+  ok_hand: "👌",
+  slightly_smiling_face: "🙂",
+  smiley: "😃",
+  sob: "😭",
+  sparkles: "✨",
+  thumbs_down: "👎",
+  thumbs_up: "👍",
+  white_check_mark: "✅",
+  x: "❌",
+};
+
+// The emoji character a built-in `:name:` stands for, or null.
+function builtinEmojiFor(name) {
+  if (typeof _REACTION_BY_NAME !== "undefined" && _REACTION_BY_NAME.has(name)) {
+    return _REACTION_BY_NAME.get(name).emoji;
+  }
+  return Object.hasOwn(EMOJI_SHORTCODE_ALIASES, name)
+    ? EMOJI_SHORTCODE_ALIASES[name]
+    : null;
+}
+
+// Every shortcode name the composer can complete, built-ins and aliases.
+function builtinShortcodes() {
+  const out = new Map();
+  if (typeof REACTIONS !== "undefined") {
+    for (const r of REACTIONS) out.set(r.name, r.emoji);
+  }
+  for (const [name, emoji] of Object.entries(EMOJI_SHORTCODE_ALIASES)) {
+    if (!out.has(name)) out.set(name, emoji);
+  }
+  return out;
+}
+
+// Replace `:name:` with custom emoji images and built-in emoji characters in
+// already-escaped HTML, skipping tag attributes and the inside of <code> and
+// <a> elements so code samples and URLs stay literal.
 function applyCustomEmojiImages(html) {
-  if (!customEmojis.size || !html.includes(":")) return html;
+  if (!html.includes(":")) return html;
   // The text was HTML-escaped before this runs, so every "<" opens a real tag.
   let out = "";
   let i = 0;
@@ -73,19 +117,20 @@ function applyCustomEmojiImages(html) {
   return out;
 }
 
+// A custom emoji wins over a built-in of the same name: someone uploaded it
+// on purpose.
 function _replaceCustomEmojiCodes(text) {
   return text.replace(
     _CUSTOM_EMOJI_CODE_RE,
-    (code, name) => customEmojiImgHtml(name) || code,
+    (code, name) => customEmojiImgHtml(name) || builtinEmojiFor(name) || code,
   );
 }
 
 // Remove every known `:name:` from plain text (used to spot emoji-only
 // messages, which are shown large).
 function stripCustomEmojiCodes(text) {
-  if (!customEmojis.size) return text;
   return text.replace(_CUSTOM_EMOJI_CODE_RE, (code, name) =>
-    customEmojis.has(name) ? "" : code,
+    customEmojis.has(name) || builtinEmojiFor(name) ? "" : code,
   );
 }
 

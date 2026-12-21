@@ -1,46 +1,56 @@
 // Direct Messages
 const dmModal = document.getElementById("dm-modal");
 const dmUsersInput = document.getElementById("dm-users");
+// The list of people under the search box. It is always shown while the
+// dialog is open: picking from a list beats remembering exact usernames.
 const dmSuggestions = document.getElementById("dm-suggestions");
+const dmChips = document.getElementById("dm-chips");
+
+// Shared across chat-dm.js, chat-channels.js, and chat-search.js (classic
+// scripts on the same page); kept on `window` so every file references the same
+// binding explicitly rather than relying on an implicit global.
+globalThis.allUsers = [];
+globalThis.usersLoaded = false;
+
+let dmSelected = []; // usernames picked so far, in the order picked
+let currentSuggestions = []; // usernames shown in the list, in order
+let suggestionIndex = -1; // highlighted row (-1 = none)
+
+function resetDmSuggestions() {
+  suggestionIndex = -1;
+}
 
 dmUsersInput.addEventListener("input", updateSuggestions);
 
-document.addEventListener("click", (e) => {
-  if (!dmUsersInput.contains(e.target) && !dmSuggestions.contains(e.target)) {
-    dmSuggestions.style.display = "none";
-    suggestionIndex = -1;
-  }
-});
-
 dmUsersInput.addEventListener("keydown", (e) => {
   const items = dmSuggestions.children;
-  const suggestionsVisible = dmSuggestions.style.display === "block";
-  const typingUser = isTypingUsername();
+  const listShown = dmSuggestions.style.display === "block" && items.length;
 
-  // TAB → autocomplete
-  if (e.key === "Tab" && suggestionsVisible && items.length) {
+  if (e.key === "Backspace" && !dmUsersInput.value && dmSelected.length) {
+    e.preventDefault();
+    removeDmPick(dmSelected.at(-1));
+    return;
+  }
+
+  if (e.key === "Tab" && listShown && dmUsersInput.value.trim()) {
     e.preventDefault();
     selectSuggestion(Math.max(suggestionIndex, 0));
     return;
   }
 
-  // ENTER behavior
   if (e.key === "Enter") {
     e.preventDefault();
-
-    // If typing a username and suggestions exist → autocomplete
-    if (typingUser && suggestionsVisible && items.length) {
+    // Typing a name picks the highlighted match; with the box empty, Enter
+    // starts the conversation with whoever has been picked.
+    if (listShown && (dmUsersInput.value.trim() || suggestionIndex >= 0)) {
       selectSuggestion(Math.max(suggestionIndex, 0));
       return;
     }
-
-    // Otherwise → start DM
     document.getElementById("dm-start").click();
     return;
   }
 
-  // Navigation only if suggestions are visible
-  if (!suggestionsVisible) return;
+  if (!listShown) return;
 
   if (e.key === "ArrowDown") {
     e.preventDefault();
@@ -50,31 +60,21 @@ dmUsersInput.addEventListener("keydown", (e) => {
     e.preventDefault();
     suggestionIndex = (suggestionIndex - 1 + items.length) % items.length;
     updateActiveSuggestion();
-  } else if (e.key === "Escape") {
-    dmSuggestions.style.display = "none";
-    suggestionIndex = -1;
+  } else if (e.key === "Escape" && dmUsersInput.value) {
+    // First Escape clears the search; the next one closes the dialog.
+    e.preventDefault();
+    e.stopPropagation();
+    dmUsersInput.value = "";
+    updateSuggestions();
   }
 });
 
 function updateActiveSuggestion() {
-  const items = dmSuggestions.children;
-
-  Array.from(items).forEach((el, i) => {
+  Array.from(dmSuggestions.children).forEach((el, i) => {
     el.classList.toggle("active", i === suggestionIndex);
+    if (i === suggestionIndex) el.scrollIntoView?.({ block: "nearest" });
   });
 }
-
-// Shared across chat-dm.js, chat-channels.js, and chat-search.js (classic
-// scripts on the same page); kept on `window` so every file references the same
-// binding explicitly rather than relying on an implicit global.
-globalThis.allUsers = [];
-globalThis.usersLoaded = false;
-let suggestionIndex = -1;
-
-function resetDmSuggestions() {
-  suggestionIndex = -1;
-}
-let currentSuggestions = [];
 
 async function openDmModal() {
   openModal(dmModal, {
@@ -82,7 +82,6 @@ async function openDmModal() {
     focus: dmUsersInput,
   });
 
-  // Fetch users once (or remove this guard if you want to refresh every time)
   if (!globalThis.usersLoaded) {
     try {
       const resp = await fetch("/users");
@@ -96,62 +95,147 @@ async function openDmModal() {
       console.error("Error fetching users:", err);
     }
   }
+  updateSuggestions();
 }
 
 function resetDmModal() {
   dmUsersInput.value = "";
+  dmSelected = [];
+  renderDmChips();
   dmSuggestions.style.display = "none";
+  dmSuggestions.innerHTML = "";
   suggestionIndex = -1;
 }
 
-// Fetch users when the DM modal is opened
 document.getElementById("new-dm-btn").onclick = async () => {
   void openDmModal();
 };
 
+// The text after the last comma: typing "bob, car" still searches for "car",
+// so pasting a comma-separated list keeps working.
+function _dmQuery() {
+  const parts = dmUsersInput.value.split(",");
+  return parts[parts.length - 1].trim().toLowerCase();
+}
+
+// One row of the people list: avatar with presence, name, and status.
+function _dmPersonRow(user, indices, idx) {
+  const row = document.createElement("div");
+  row.className = "autocomplete-suggestion dm-person";
+  row.dataset.username = user;
+  if (typeof makeAvatarWrap === "function") {
+    row.appendChild(makeAvatarWrap(user, 28));
+  }
+  const text = document.createElement("span");
+  text.className = "dm-person-text";
+  const name = document.createElement("span");
+  name.className = "dm-person-name";
+  name.innerHTML = highlightFuzzyMatch(user, indices);
+  text.appendChild(name);
+  const st =
+    typeof userStatuses === "object" && userStatuses
+      ? userStatuses[user]
+      : null;
+  if (st && typeof statusSummary === "function") {
+    const line = document.createElement("span");
+    line.className = "dm-person-status";
+    const emoji = typeof _statusEmoji === "function" ? _statusEmoji(st) : "";
+    line.textContent = `${emoji} ${statusSummary(st)}`.trim();
+    text.appendChild(line);
+  }
+  row.appendChild(text);
+  row.onmousedown = (e) => e.preventDefault(); // keep focus in the search box
+  row.onclick = () => selectSuggestion(idx);
+  return row;
+}
+
 function updateSuggestions() {
   if (!globalThis.usersLoaded) return;
-
-  const raw = dmUsersInput.value;
-  const parts = raw.split(",").map((p) => p.trim());
-  const lastPart = parts[parts.length - 1].toLowerCase();
-
-  suggestionIndex = -1;
-
-  if (!lastPart) {
-    dmSuggestions.style.display = "none";
-    return;
-  }
-
-  const alreadyAdded = parts.slice(0, -1);
+  const q = _dmQuery();
+  const typedBefore = dmUsersInput.value
+    .split(",")
+    .slice(0, -1)
+    .map((p) => p.trim());
+  const taken = new Set([...dmSelected, ...typedBefore, CURRENT_USER]);
+  const online = (u) =>
+    typeof presenceMapCache === "object" &&
+    presenceMapCache &&
+    presenceMapCache[u] &&
+    presenceMapCache[u] !== "offline";
   const matches = globalThis.allUsers
-    .filter((u) => !alreadyAdded.includes(u))
-    .map((u) => ({ user: u, result: fuzzySearch(lastPart, u) }))
+    .filter((u) => !taken.has(u))
+    .map((u) => ({
+      user: u,
+      result: q ? fuzzySearch(q, u) : { score: 0, indices: [] },
+    }))
     .filter(({ result }) => result !== null)
-    .sort((a, b) => b.result.score - a.result.score);
+    // Best match first; with no search, people who are online first, then A–Z.
+    .sort(
+      (a, b) =>
+        b.result.score - a.result.score ||
+        Number(online(b.user)) - Number(online(a.user)) ||
+        (a.user < b.user ? -1 : 1),
+    );
 
   currentSuggestions = matches.map((m) => m.user);
-
-  if (!currentSuggestions.length) {
-    dmSuggestions.style.display = "none";
+  dmSuggestions.innerHTML = "";
+  if (!matches.length) {
+    const empty = document.createElement("div");
+    empty.className = "dm-people-empty";
+    empty.textContent = q ? `No one matches "${q}".` : "No one else here yet.";
+    dmSuggestions.appendChild(empty);
+    dmSuggestions.style.display = "block";
+    suggestionIndex = -1;
     return;
   }
-
-  dmSuggestions.innerHTML = "";
-
   matches.forEach(({ user, result }, idx) => {
-    const div = document.createElement("div");
-    div.className = "autocomplete-suggestion";
-    div.innerHTML = highlightFuzzyMatch(user, result.indices);
-    div.onclick = () => selectSuggestion(idx);
-    dmSuggestions.appendChild(div);
+    dmSuggestions.appendChild(_dmPersonRow(user, result.indices, idx));
   });
-
   dmSuggestions.style.display = "block";
+  // Highlight the best match while searching, so Enter picks it.
+  suggestionIndex = q ? 0 : -1;
+  updateActiveSuggestion();
+}
+
+function renderDmChips() {
+  if (!dmChips) return;
+  dmChips.innerHTML = "";
+  for (const user of dmSelected) {
+    const chip = document.createElement("span");
+    chip.className = "dm-chip";
+    if (typeof makeAvatarWrap === "function") {
+      chip.appendChild(makeAvatarWrap(user, 18, null, false));
+    }
+    chip.appendChild(document.createTextNode(user));
+    const x = document.createElement("button");
+    x.type = "button";
+    x.className = "dm-chip-remove";
+    x.setAttribute("aria-label", `Remove ${user}`);
+    x.textContent = "×";
+    x.onclick = () => removeDmPick(user);
+    chip.appendChild(x);
+    dmChips.appendChild(chip);
+  }
+  dmUsersInput.placeholder = dmSelected.length
+    ? "Add someone else…"
+    : "Search for people";
+  const start = document.getElementById("dm-start");
+  if (start) {
+    start.textContent =
+      dmSelected.length > 1
+        ? `Start group (${dmSelected.length + 1})`
+        : "Start";
+  }
+}
+
+function removeDmPick(user) {
+  dmSelected = dmSelected.filter((u) => u !== user);
+  renderDmChips();
+  updateSuggestions();
+  dmUsersInput.focus();
 }
 
 function focusMessageInput() {
-  // ✅ Scroll chat to bottom
   const chatContainer = document.getElementById("chat");
   if (chatContainer) {
     chatContainer.scrollTop = chatContainer.scrollHeight;
@@ -160,31 +244,36 @@ function focusMessageInput() {
     const msgInput = document.getElementById("msg");
     if (msgInput) {
       msgInput.focus();
-      // Place cursor at the end of any existing text
       msgInput.setSelectionRange(msgInput.value.length, msgInput.value.length);
     }
   }, 10); // Slight delay ensures DOM updates (e.g., fetchMessages) are complete
 }
 
 function isTypingUsername() {
-  const parts = dmUsersInput.value.split(",");
-  const last = parts[parts.length - 1];
-  return last.trim().length > 0;
+  return _dmQuery().length > 0;
 }
 
+// Pick the person at *idx* in the list: they become a chip and the search
+// clears for the next name.
 function selectSuggestion(idx) {
-  const raw = dmUsersInput.value;
-  const parts = raw.split(",").map((p) => p.trim());
-
-  parts[parts.length - 1] = currentSuggestions[idx];
-  dmUsersInput.value = parts.join(", ") + ", ";
-
-  dmSuggestions.style.display = "none";
-  suggestionIndex = -1;
+  const user = currentSuggestions[idx];
+  if (!user) return;
+  const typedBefore = dmUsersInput.value
+    .split(",")
+    .slice(0, -1)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  for (const u of [...typedBefore, user]) {
+    if (!dmSelected.includes(u)) dmSelected.push(u);
+  }
+  dmUsersInput.value = "";
+  renderDmChips();
+  updateSuggestions();
   dmUsersInput.focus();
 }
 
 function closeDmModal() {
+  resetDmModal();
   closeModal(dmModal);
 }
 
@@ -230,13 +319,15 @@ function dropPendingDm(dmChannel) {
 }
 
 document.getElementById("dm-start").onclick = () => {
-  const raw = dmUsersInput.value.trim();
-  if (!raw) return;
-
-  const typed = raw
-    .split(",")
-    .map((u) => u.trim())
-    .filter(Boolean);
+  // Everyone picked, plus any names still typed in the box (a pasted
+  // "bob, carol" works without picking each one).
+  const typed = [
+    ...dmSelected,
+    ...dmUsersInput.value
+      .split(",")
+      .map((u) => u.trim())
+      .filter(Boolean),
+  ];
 
   if (!typed.length) return;
 
