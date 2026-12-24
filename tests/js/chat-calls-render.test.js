@@ -2079,34 +2079,6 @@ describe("_notifyNewShare()", () => {
   });
 });
 
-describe("refreshScreenShares()", () => {
-  test("skips channels that cannot host a share", async () => {
-    global.channel = "general";
-    await refreshScreenShares();
-    expect(fetch).not.toHaveBeenCalled();
-  });
-
-  test("applies the shares the server reports", async () => {
-    fetch.mockResolvedValueOnce({
-      ok: true,
-      json: () => Promise.resolve([{ share_id: "s1", sharer: "bob" }]),
-    });
-    await refreshScreenShares();
-    expect(_currentRemoteShare).toMatchObject({ sharer: "bob" });
-  });
-
-  test("ignores a failed request", async () => {
-    fetch.mockResolvedValueOnce({ ok: false });
-    await refreshScreenShares();
-    expect(_currentRemoteShares).toHaveLength(0);
-  });
-
-  test("ignores a network error", async () => {
-    fetch.mockRejectedValueOnce(new Error("offline"));
-    await expect(refreshScreenShares()).resolves.toBeUndefined();
-  });
-});
-
 // ── Share viewer ──────────────────────────────────────────────────────────────
 
 describe("share viewer", () => {
@@ -2862,32 +2834,6 @@ describe("applyIncomingCalls()", () => {
     expect(audio.pause).toHaveBeenCalled();
     expect(ringAudio).toBeNull();
     expect(incomingCallData).toBeNull();
-  });
-});
-
-describe("pollIncomingCalls()", () => {
-  test("does not poll during a call", () => {
-    global.activeCallId = "c1";
-    pollIncomingCalls();
-    expect(fetch).not.toHaveBeenCalled();
-  });
-
-  test("opens the overlay for what the server reports", async () => {
-    fetch.mockResolvedValueOnce({
-      ok: true,
-      json: () => Promise.resolve([{ call_id: "c9", initiator: "bob" }]),
-    });
-    pollIncomingCalls();
-    await new Promise((r) => setTimeout(r, 0));
-    expect(document.getElementById("call-caller-name").textContent).toBe("bob");
-    closeIncomingCallUI();
-  });
-
-  test("ignores a failed poll", async () => {
-    fetch.mockResolvedValueOnce({ ok: false });
-    pollIncomingCalls();
-    await new Promise((r) => setTimeout(r, 0));
-    expect(document.getElementById("call-incoming").style.display).toBe("none");
   });
 });
 

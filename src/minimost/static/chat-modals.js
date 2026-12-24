@@ -102,11 +102,6 @@ function closeModal(el) {
   }
 }
 
-// True while any overlay is up — lets other handlers stand down.
-function anyModalOpen() {
-  return openModalStack.length > 0;
-}
-
 // True while a suggestion list is open inside *el*. Those fields use Tab to
 // accept the highlighted suggestion (the DM picker, private-channel members,
 // add-member), and a list is only ever shown while its own field has focus —

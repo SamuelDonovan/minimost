@@ -1293,14 +1293,8 @@ function updateCharCount() {
     counter.classList.toggle("over-limit", len > MAX_MESSAGE_CHARS);
 }
 
-function fetchTyping() {
-    fetch(`/typing/${channel}`)
-        .then(r => r.ok ? r.json() : [])
-        .then(applyTyping);
-}
-
-// Render the typing indicator from a /typing payload. Shared by the one-shot
-// fetcher above and the SSE "typing" event (chat-events.js).
+// Render the typing indicator from a /typing payload, pushed by the SSE
+// "typing" event (chat-events.js).
 function applyTyping(users) {
             const el = document.getElementById("typing-indicator");
             const hasUsers = users && users.length > 0;

@@ -442,7 +442,7 @@ it, audio) track, giving a many-sharers-to-many-viewers fan-out.
       │                                 │  INSERT call_participants     │
       │  ◄──────────────────────── │  { call_id }                  │
       │                                 │                               │
-      │  GET /calls/<id>/state (3 s)    │  GET /calls/incoming (1 s)    │
+      │  GET /calls/<id>/state (3 s)    │  SSE incoming_calls event     │
       │ ─────────────────────────► │ ◄─────────────────────── │
       │                                 │  ───────────────────────► │
       │                                 │  incoming call overlay shown  │
@@ -498,10 +498,11 @@ two complementary mechanisms:
 - **Frontend** (``RING_TIMEOUT_MS = 30 000 ms``) — a client-side
   ``setTimeout`` fires after 30 s; the caller posts
   ``POST /calls/<id>/end`` and the callee's incoming-call overlay is closed.
-- **Callee poll** — ``pollIncomingCalls`` continues running even while the
-  incoming-call overlay is visible; when the call disappears from the
+- **Callee stream** — the SSE ``incoming_calls`` event keeps arriving while
+  the incoming-call overlay is visible; when the call disappears from the
   ringing list (due to the backend timeout, the caller hanging up, or any
-  other state change) ``closeIncomingCallUI()`` is called immediately.
+  other state change) ``applyIncomingCalls()`` calls ``closeIncomingCallUI()``
+  immediately.
 
 **Database tables** (all in ``presence.db``):
 

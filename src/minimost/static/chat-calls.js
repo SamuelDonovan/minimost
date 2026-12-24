@@ -1627,30 +1627,8 @@ async function _stopStandaloneShare() {
   _renderShareBanner();
 }
 
-// Polled to detect when someone else starts/stops sharing (the SSE stream
-// normally beats it to it — see applyScreenShares).
-async function refreshScreenShares() {
-  if (
-    !channel ||
-    (!channel.startsWith("dm:") && !channel.startsWith("private:"))
-  )
-    return;
-  let shares;
-  try {
-    const resp = await fetch(
-      `/screenshare/active?channel=${encodeURIComponent(channel)}`,
-    );
-    if (!resp.ok) return;
-    shares = await resp.json();
-  } catch {
-    return;
-  }
-
-  applyScreenShares(shares);
-}
-
-// React to the set of active screen shares for the open channel. Shared by the
-// fetcher above and the SSE "screenshares" event (chat-events.js).
+// React to the set of active screen shares for the open channel, pushed by the
+// SSE "screenshares" event (chat-events.js).
 function applyScreenShares(shares) {
   if (
     !channel ||
@@ -2527,18 +2505,10 @@ async function joinActiveCall() {
   }
 }
 
-// ── Incoming call polling (1 s) ───────────────────────────────────────────────
+// ── Incoming calls ────────────────────────────────────────────────────────────
 
-function pollIncomingCalls() {
-  if (activeCallId) return;
-  fetch("/calls/incoming")
-    .then((r) => (r.ok ? r.json() : []))
-    .then(applyIncomingCalls)
-    .catch(() => {});
-}
-
-// React to the set of currently-ringing calls from a /calls/incoming payload.
-// Shared by the fetcher above and the SSE "incoming_calls" event.
+// React to the set of currently-ringing calls, pushed by the SSE
+// "incoming_calls" event (chat-events.js) in the /calls/incoming shape.
 function applyIncomingCalls(calls) {
   if (activeCallId) return;
   if (incomingCallData) {

@@ -118,9 +118,12 @@ one-shot REST load and the push path share it:
      - ``applyIncomingCalls`` / ``applyScreenShares``
      - ``pollIncomingCalls`` / ``refreshScreenShares``
 
-The fetchers (``fetchMessages``, ``refreshDMs``, …) still exist for one-shot
-loads — initial sidebar build and the instant backlog paint on a channel switch
-— but are no longer driven on an interval. ``switchChannel`` reconnects the
+Most of the fetchers (``fetchMessages``, ``refreshDMs``, …) still exist for
+one-shot loads — initial sidebar build and the instant backlog paint on a
+channel switch — but are no longer driven on an interval. ``fetchTyping``,
+``pollIncomingCalls`` and ``refreshScreenShares`` had no one-shot use and have
+been removed: typing, ringing calls and screen shares arrive only over the
+stream. ``switchChannel`` reconnects the
 stream (``fetchMessages().then(connectEvents)``) so the message cursor and
 channel scope follow the user.
 
@@ -942,9 +945,10 @@ port or peers on different subnets).
 
 **Callee / invite flow:**
 
-1. ``pollIncomingCalls()`` runs every second, polling
-   ``GET /calls/incoming``.  This endpoint returns both fresh ringing calls
-   *and* active-call invitations (a pending participant row on an active call).
+1. The SSE ``incoming_calls`` event delivers the ``GET /calls/incoming``
+   payload to ``applyIncomingCalls()`` whenever it changes.  The payload holds
+   both fresh ringing calls *and* active-call invitations (a pending
+   participant row on an active call).
 2. When a call is returned, ``openIncomingCallUI(callData)`` shows an overlay
    with the caller's name and Accept / Decline buttons; ``receiving_call.mp3``
    loops.  The client-side ring timeout is always the full ``RING_TIMEOUT_MS``
@@ -1061,8 +1065,9 @@ column of the ``calls`` table.
 
 The topbar share button (``toggleStandaloneScreenShare()``) starts a share in
 any DM/private channel via ``POST /screenshare/start``.  This is
-**viewer-initiated**: other members see a banner (``refreshScreenShares()``
-polls ``GET /screenshare/active``) and click *View* to open
+**viewer-initiated**: other members see a banner (the SSE ``screenshares``
+event delivers the ``GET /screenshare/active`` payload to
+``applyScreenShares()``) and click *View* to open
 ``openShareViewer()``, which creates a recvonly ``RTCPeerConnection``, sends an
 offer to the sharer, and renders the answered track.  The sharer polls
 ``GET /screenshare/<id>/signals`` and, for each viewer offer, attaches its

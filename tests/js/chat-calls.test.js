@@ -64,10 +64,7 @@ beforeAll(() => {
   global.refreshPrivateChannels = jest.fn();
   global.fetchReadReceipts = jest.fn();
   global.refreshTotalUnreadCount = jest.fn();
-  global.pollIncomingCalls = jest.fn();
-  global.refreshScreenShares = jest.fn();
   global.fetchMessages = jest.fn();
-  global.fetchTyping = jest.fn();
   global.idleSent = false;
   global.lastActivity = Date.now();
   global.resetDmSuggestions = jest.fn();
@@ -550,92 +547,6 @@ describe("toggleCallInvitePanel()", () => {
   });
 });
 
-// ── pollIncomingCalls ─────────────────────────────────────────────────────────
-describe("pollIncomingCalls()", () => {
-  test("calls /calls/incoming when not in a call", () => {
-    // Ensure not in a call by resetting (endCall is a no-op if no activeCallId)
-    global.fetch.mockResolvedValueOnce({
-      ok: true,
-      json: () => Promise.resolve([]),
-    });
-    pollIncomingCalls();
-    // Either the call was made or it was skipped (if there's a lingering activeCallId)
-    expect(typeof global.fetch.mock.calls.length).toBe("number");
-  });
-
-  test("opens incoming UI when calls present and not in a call", async () => {
-    // Make sure no active call (endCall with null activeCallId is a no-op)
-    closeIncomingCallUI(); // ensure incomingCallData is null
-    global.fetch.mockResolvedValueOnce({
-      ok: true,
-      json: () => Promise.resolve([{ call_id: 99, initiator: "bob" }]),
-    });
-    pollIncomingCalls();
-    await Promise.resolve();
-    await Promise.resolve();
-    // pollIncomingCalls polls the incoming endpoint when not already in a call.
-    expect(global.fetch).toHaveBeenCalledWith("/calls/incoming");
-  });
-
-  test("/calls/incoming endpoint is the right path", () => {
-    global.fetch.mockResolvedValueOnce({
-      ok: true,
-      json: () => Promise.resolve([]),
-    });
-    pollIncomingCalls();
-    const calls = global.fetch.mock.calls;
-    if (calls.length > 0) {
-      expect(calls[0][0]).toBe("/calls/incoming");
-    }
-  });
-});
-
-// ── refreshScreenShares ────────────────────────────────────────────────────────
-describe("refreshScreenShares()", () => {
-  test("does nothing for non-eligible channel", async () => {
-    global.channel = "general";
-    const fetchBefore = global.fetch.mock.calls.length;
-    await refreshScreenShares();
-    expect(global.fetch.mock.calls).toHaveLength(fetchBefore);
-  });
-
-  test("fetches screenshare/active for DM channel", async () => {
-    global.channel = "dm:alice:bob";
-    global.fetch = jest
-      .fn()
-      .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve([]) });
-    await refreshScreenShares();
-    const calls = global.fetch.mock.calls.map((c) => c[0]);
-    expect(calls.some((u) => u.includes("screenshare/active"))).toBe(true);
-  });
-
-  test("hides banner when no other shares", async () => {
-    global.channel = "dm:alice:bob";
-    document.getElementById("screenshare-banner").style.display = "flex";
-    global.fetch = jest
-      .fn()
-      .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve([]) });
-    await refreshScreenShares();
-    expect(document.getElementById("screenshare-banner").style.display).toBe(
-      "none",
-    );
-  });
-
-  test("shows banner when someone else is sharing", async () => {
-    global.channel = "dm:alice:bob";
-    // Ensure viewShareId is null (no existing viewer open)
-    global.fetch = jest.fn().mockResolvedValueOnce({
-      ok: true,
-      json: () =>
-        Promise.resolve([{ sharer: "bob", share_id: "share-refresh-test" }]),
-    });
-    await refreshScreenShares();
-    expect(document.getElementById("screenshare-banner").style.display).toBe(
-      "flex",
-    );
-  });
-});
-
 // ── toggleStandaloneScreenShare ────────────────────────────────────────────────
 describe("toggleStandaloneScreenShare()", () => {
   test("shows toast if getDisplayMedia not available", async () => {
@@ -821,35 +732,6 @@ describe("openIncomingCallUI() with native notification", () => {
   });
 });
 
-// ── refreshScreenShares() with notification ────────────────────────────────────
-describe("refreshScreenShares() with screenshare notification", () => {
-  test("sends notification when page hidden and permission granted", async () => {
-    global.channel = "dm:alice:bob";
-    global.nativeNotifEnabled = true;
-    global.Notification.permission = "granted";
-    Object.defineProperty(document, "hidden", {
-      value: true,
-      writable: true,
-      configurable: true,
-    });
-    global.fetch = jest.fn().mockResolvedValueOnce({
-      ok: true,
-      json: () =>
-        Promise.resolve([{ sharer: "charlie", share_id: "ss-notify" }]),
-    });
-    await refreshScreenShares();
-    // A native notification is created for a hidden tab when permission is granted.
-    expect(global.Notification).toHaveBeenCalled();
-    Object.defineProperty(document, "hidden", {
-      value: false,
-      writable: true,
-      configurable: true,
-    });
-    global.nativeNotifEnabled = false;
-    global.Notification.permission = "default";
-  });
-});
-
 // ── _cleanupCall ────────────────────────────────────────────────────────────────
 describe("_cleanupCall()", () => {
   test("runs without crash when nothing is active", () => {
@@ -866,11 +748,7 @@ describe("closeShareViewer()", () => {
   test("restores banner if currentRemoteShare is set", async () => {
     // Set up a remote share first
     global.channel = "dm:alice:bob";
-    global.fetch = jest.fn().mockResolvedValueOnce({
-      ok: true,
-      json: () => Promise.resolve([{ sharer: "bob", share_id: "sv-test" }]),
-    });
-    await refreshScreenShares();
+    applyScreenShares([{ sharer: "bob", share_id: "sv-test" }]);
     // Now close the viewer
     expect(() => closeShareViewer()).not.toThrow();
   });
@@ -1012,12 +890,8 @@ describe("WebRTC signaling & media", () => {
     closeShareViewer();
     global.fetch = jest
       .fn()
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () => Promise.resolve([{ sharer: "bob", share_id: "sv-rtc" }]),
-      })
       .mockResolvedValue({ ok: true, json: () => Promise.resolve([]) });
-    await refreshScreenShares();
+    applyScreenShares([{ sharer: "bob", share_id: "sv-rtc" }]);
     global.RTCPeerConnection.mockClear();
     openShareViewer();
     await Promise.resolve();

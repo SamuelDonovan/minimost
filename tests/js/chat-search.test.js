@@ -30,10 +30,7 @@ beforeAll(() => {
   global.refreshPrivateChannels = jest.fn();
   global.fetchReadReceipts = jest.fn();
   global.refreshTotalUnreadCount = jest.fn();
-  global.pollIncomingCalls = jest.fn();
-  global.refreshScreenShares = jest.fn();
   global.fetchMessages = jest.fn();
-  global.fetchTyping = jest.fn();
   global.idleSent = false;
   global.lastActivity = Date.now();
   global.resetDmSuggestions = jest.fn();
@@ -778,28 +775,28 @@ describe("From user fuzzy finder", () => {
   });
 });
 
-// ── linkify ───────────────────────────────────────────────────────────────────
-describe("linkify()", () => {
+// ── links and inline formatting (through formatText) ───────────────────────────
+describe("formatText() links", () => {
   test("converts http URL to anchor tag", () => {
-    const result = linkify("visit https://example.com now");
+    const result = formatText("visit https://example.com now");
     expect(result).toContain('<a href="https://example.com"');
   });
   test("gives a bare www URL an absolute href", () => {
     // Without the scheme the href is relative and resolves against MiniMost's
     // own origin, so the link leads to a 404 on the app instead of the site.
-    const result = linkify("see www.example.com");
+    const result = formatText("see www.example.com");
     expect(result).toContain('<a href="https://www.example.com"');
     expect(result).toContain(">www.example.com</a>");
   });
 
   test("leaves sentence punctuation outside the link", () => {
-    const result = linkify("End (https://example.org/page).");
+    const result = formatText("End (https://example.org/page).");
     expect(result).toContain('<a href="https://example.org/page"');
     expect(result).toContain("</a>).");
   });
 
   test("keeps balanced brackets that belong to the path", () => {
-    const result = linkify("see https://en.wikipedia.org/wiki/Foo_(bar) ok");
+    const result = formatText("see https://en.wikipedia.org/wiki/Foo_(bar) ok");
     expect(result).toContain(
       '<a href="https://en.wikipedia.org/wiki/Foo_(bar)"',
     );
@@ -807,31 +804,24 @@ describe("linkify()", () => {
 
   test("keeps a trailing HTML entity intact", () => {
     // '&' escapes to '&amp;', whose ';' must not be trimmed as punctuation.
-    const result = linkify("q https://example.com/?a=b&c");
+    const result = formatText("q https://example.com/?a=b&c");
     expect(result).toContain('href="https://example.com/?a=b&amp;c"');
   });
-  test("plain text passes through unchanged", () => {
-    expect(linkify("hello world")).toBe("hello world");
-  });
   test("escapes HTML in non-URL parts", () => {
-    const result = linkify("<script>");
+    const result = formatText("<script>");
     expect(result).toContain("&lt;script&gt;");
+    expect(result).not.toContain("<script>");
   });
 });
 
-// ── boldify / italicize / underline / strikethrough ───────────────────────────
-describe("text formatters", () => {
-  test("boldify wraps **text**", () => {
-    expect(boldify("**hello**")).toBe("<strong>hello</strong>");
-  });
-  test("italicize wraps *text*", () => {
-    expect(italicize("*hello*")).toBe("<em>hello</em>");
-  });
-  test("underline wraps __text__", () => {
-    expect(underline("__hello__")).toBe("<u>hello</u>");
-  });
-  test("strikethrough wraps ~~text~~", () => {
-    expect(strikethrough("~~hello~~")).toBe("<s>hello</s>");
+describe("formatText() inline formatting", () => {
+  test.each([
+    ["**hello**", "<strong>hello</strong>"],
+    ["*hello*", "<em>hello</em>"],
+    ["__hello__", "<u>hello</u>"],
+    ["~~hello~~", "<s>hello</s>"],
+  ])("%s", (input, html) => {
+    expect(formatText(input)).toContain(html);
   });
 });
 

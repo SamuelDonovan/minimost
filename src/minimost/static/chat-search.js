@@ -258,7 +258,6 @@ function updateSearchHighlight() {
 
 // Message search
 const searchWrap = document.getElementById("topbar-search");
-const searchPanel = document.getElementById("msg-search-panel");
 const searchInput = document.getElementById("msg-search-input");
 const searchResults = document.getElementById("msg-search-results");
 const searchFrom = document.getElementById("msg-search-from");
@@ -328,34 +327,6 @@ function _linkifyEscaped(safe) {
     const trailing = match.slice(url.length);
     return `<a href="${href}" target="_blank" rel="noopener noreferrer">${url}</a>${trailing}`;
   });
-}
-
-// Clickable links
-function linkify(text) {
-  // Escape HTML first (important for security). textContent->innerHTML escapes
-  // &, < and > but NOT quotes, so a URL containing a double quote could break
-  // out of the href="" attribute built below — escape quotes too.
-  const div = document.createElement("div");
-  div.textContent = text;
-  const safe = div.innerHTML.replaceAll('"', "&quot;").replaceAll("'", "&#39;");
-  return _linkifyEscaped(safe);
-}
-
-// Text formating
-function boldify(text) {
-  return text.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
-}
-
-function italicize(text) {
-  return text.replace(/\*(.+?)\*/g, "<em>$1</em>");
-}
-
-function underline(text) {
-  return text.replace(/__(.+?)__/g, "<u>$1</u>");
-}
-
-function strikethrough(text) {
-  return text.replace(/~~(.+?)~~/g, "<s>$1</s>");
 }
 
 // True if a message is nothing but emoji (and whitespace) — used to render

@@ -249,10 +249,6 @@ function focusMessageInput() {
   }, 10); // Slight delay ensures DOM updates (e.g., fetchMessages) are complete
 }
 
-function isTypingUsername() {
-  return _dmQuery().length > 0;
-}
-
 // Pick the person at *idx* in the list: they become a chip and the search
 // clears for the next name.
 function selectSuggestion(idx) {
@@ -454,11 +450,6 @@ function showPCTooltip(el) {
   tooltip.style.top = rect.top + "px";
   tooltip.style.left = rect.right + 6 + "px";
   tooltip.style.display = "block";
-}
-
-function hidePCTooltip() {
-  const tooltip = document.getElementById("pc-member-tooltip");
-  if (tooltip) tooltip.style.display = "none";
 }
 
 function bindPCTooltip(el) {

@@ -593,10 +593,7 @@ global.notifMuted = false;
 global.notifSound = "marimba";
 global.notifyWhenActive = false;
 global.fetchMessages = jest.fn();
-global.fetchTyping = jest.fn();
 global.fetchReadReceipts = jest.fn();
-global.pollIncomingCalls = jest.fn();
-global.refreshScreenShares = jest.fn();
 global.setPresence = jest.fn();
 
 // ── Video elements (need .load() method) ─────────────────────────────────────

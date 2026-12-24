@@ -174,17 +174,6 @@ describe("closeModal()", () => {
   });
 });
 
-describe("anyModalOpen()", () => {
-  test("tracks whether an overlay is up", () => {
-    const el = makeModal();
-    expect(anyModalOpen()).toBe(false);
-    openModal(el);
-    expect(anyModalOpen()).toBe(true);
-    closeModal(el);
-    expect(anyModalOpen()).toBe(false);
-  });
-});
-
 describe("Tab containment", () => {
   function tab({ shift = false } = {}) {
     const e = new window.KeyboardEvent("keydown", {

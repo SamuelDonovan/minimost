@@ -206,19 +206,6 @@ describe("PC tooltip helpers", () => {
     jest.useRealTimers();
   });
 
-  test("hidePCTooltip hides the tooltip element", () => {
-    // Remove any existing pc-member-tooltip first
-    const existing = document.getElementById("pc-member-tooltip");
-    if (existing) existing.remove();
-    const tooltip = document.createElement("div");
-    tooltip.id = "pc-member-tooltip";
-    tooltip.style.display = "block";
-    document.body.appendChild(tooltip);
-    hidePCTooltip();
-    expect(tooltip.style.display).toBe("none");
-    tooltip.remove();
-  });
-
   test("bindPCTooltip attaches mouse handlers", () => {
     const el = document.createElement("div");
     el.dataset.channel = "private:1";
