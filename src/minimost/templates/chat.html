@@ -308,7 +308,8 @@
                 </button>
 
                 <button onclick="send()" id="send-btn" class="icon-btn inactive" title="Send message">
-                    <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
+                    <span class="send-spinner" aria-hidden="true"></span>
+                    <svg aria-hidden="true" class="send-icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
                         <path d="M15.854.146a.5.5 0 0 0-.528-.103l-15 6a.5.5 0 0 0 0 .914l5.5 2.2 2.2 5.5a.5.5 0 0 0 .914 0l6-15a.5.5 0 0 0-.103-.528z"/>
                     </svg>
                     <span class="icon-text">Send</span>
@@ -1629,12 +1630,12 @@ msgBox.addEventListener("paste", e => {
 
     if (files.length) {
         e.preventDefault();
-        addFiles(files);
+        if (!composerLocked()) addFiles(files);
     }
 });
 
 fileInput.addEventListener("change", () => {
-    addFiles([...fileInput.files]);
+    if (!composerLocked()) addFiles([...fileInput.files]);
     fileInput.value = "";
 });
 
@@ -1651,7 +1652,7 @@ dropzone.addEventListener("drop", e => {
     e.preventDefault();
     dropzone.classList.remove("dragover");
 
-    addFiles(e.dataTransfer.files);
+    if (!composerLocked()) addFiles(e.dataTransfer.files);
 });
 
 document.addEventListener("keydown", e => userInput(e));
@@ -1666,6 +1667,35 @@ let unread = new Set();
 let lastRenderedDate = null;
 let forceScrollToBottom = false;
 let pendingFiles = [];
+// The send currently on its way to the server, as { channel }, or null. Only
+// one send runs at a time: a second click on Send (or Enter) while an upload
+// is still going is ignored rather than posting the message twice.
+let sendInFlight = null;
+
+// The composer for the conversation being sent from is locked until the
+// server answers, so what is on screen is exactly what was sent and can be
+// cleared on success. Other conversations stay editable.
+function composerLocked() {
+    return sendInFlight !== null && sendInFlight.channel === channel;
+}
+
+// Reflect sendInFlight in the UI: Send shows a spinner and "Sending…", and the
+// text box, attach button and attachment previews of the sending conversation
+// are locked.
+function applySendingState() {
+    const busy = sendInFlight !== null;
+    const locked = composerLocked();
+    sendBtn.classList.toggle("sending", busy);
+    sendBtn.disabled = busy;
+    sendBtn.setAttribute("aria-busy", busy ? "true" : "false");
+    sendBtn.title = busy ? "Sending…" : "Send message";
+    const label = sendBtn.querySelector(".icon-text");
+    if (label) label.textContent = busy ? "Sending…" : "Send";
+    msgBox.readOnly = locked;
+    dropzone.classList.toggle("sending", locked);
+    const attach = document.getElementById("attach-btn");
+    if (attach) attach.disabled = locked;
+}
 // Which attachments are images (shown inline, animated if a GIF) is decided by
 // the file extension alone, everywhere: the composer preview, the message list,
 // and on the server (chat.IMAGE_EXTENSIONS, clean._IMAGE_EXTENSIONS).
@@ -1707,6 +1737,7 @@ function restoreDraft(ch) {
     }
     updateCharCount();
     updateSendState();
+    applySendingState();
 }
 
 globalThis.fetchController = null;
@@ -3422,6 +3453,10 @@ async function showResponseToast(response, fallback) {
 
 // Send messages
 function send() {
+    // Already sending: ignore the extra click or Enter instead of posting the
+    // same message a second time.
+    if (sendInFlight !== null) return;
+
     const text = msgBox.value.trim();
 
     if (!text && pendingFiles.length === 0) return;
@@ -3447,7 +3482,13 @@ function send() {
 
     forceScrollToBottom = true;
 
-    fetch(`/send/${channel}`, {
+    // Captured so the reply still goes where it was sent from, and is cleared
+    // from the right place, even if the user switches conversation meanwhile.
+    const sentChannel = channel;
+    sendInFlight = { channel: sentChannel };
+    applySendingState();
+
+    fetch(`/send/${sentChannel}`, {
         method: "POST",
         body: form
     }).then(r =>  {
@@ -3456,11 +3497,18 @@ function send() {
             // keystroke announce typing again straight away rather than
             // waiting out the throttle window.
             lastTypingSend = 0;
-            msgBox.value = "";
-            pendingFiles = [];
-            preview.innerHTML = "";
-            updateSendState();
-            cancelReply();
+            if (channel === sentChannel) {
+                msgBox.value = "";
+                pendingFiles = [];
+                preview.innerHTML = "";
+                updateSendState();
+                cancelReply();
+            } else {
+                // The user moved on while it was sending; the sent message is
+                // parked as that conversation's draft. Drop it so it does not
+                // come back as unsent text on return.
+                channelDrafts.delete(sentChannel);
+            }
             fetchMessages();
         } else if (r.status === 413) {
             // Server rejected the message (too long, or a slipped-through paste).
@@ -3496,6 +3544,9 @@ function send() {
         // and pressing Enter did nothing at all — no error, no sent message,
         // and no reason to doubt it had worked.
         showToast("Couldn't send — you appear to be offline. The message is still in the box.");
+    }).finally(() => {
+        sendInFlight = null;
+        applySendingState();
     });
 }
 

@@ -1415,6 +1415,40 @@ select {
   background: var(--bg-hover-strong);
   transform: none;
 }
+/* While a message is on its way: a spinner in place of the paper plane and a
+   "Sending…" label (applySendingState in chat.html). The button keeps its
+   accent colour so it reads as busy, not as disabled for lack of content. */
+.send-spinner {
+  display: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  animation: c-spin 0.8s linear infinite;
+}
+#send-btn.sending {
+  cursor: progress;
+}
+#send-btn.sending .send-spinner {
+  display: inline-block;
+}
+#send-btn.sending .send-icon {
+  display: none;
+}
+/* The conversation being sent from is locked until the server answers: dim
+   the text and attachments and hide the remove buttons. */
+#input.sending #msg,
+#input.sending #image-preview {
+  opacity: 0.6;
+}
+#input.sending .remove-img {
+  display: none;
+}
+#attach-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
 #attach-btn .icon-text {
   display: none;
 }

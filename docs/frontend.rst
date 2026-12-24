@@ -695,7 +695,19 @@ Three input methods are supported for image attachments:
 
 Files are accumulated in the ``pendingFiles`` array. ``addFiles(files)``
 renders thumbnail previews above the input. On send, files are submitted
-as a ``multipart/form-data`` body using ``FormData``.
+as a ``multipart/form-data`` body using ``FormData``. Whether a file is
+shown as an image is decided by its extension (``IMAGE_FILE_RE``), the same
+rule the server uses.
+
+While a send is on its way, ``sendInFlight`` holds its channel and
+``applySendingState()`` shows a spinner and "Sending…" on the Send button.
+Further clicks on Send or presses of Enter are ignored until the server
+answers, so a slow upload (a large GIF, say) cannot be posted twice. The
+conversation's text box, attach button and previews are locked meanwhile, so
+what was sent is exactly what gets cleared on success. If the user switches
+to another conversation mid-send, that one stays editable, and the sent
+message is dropped from the old conversation's saved draft once the server
+confirms it.
 
 Link Previews
 -------------
