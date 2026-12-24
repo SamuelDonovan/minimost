@@ -163,19 +163,28 @@ else
 		             for (i = 0; i < n; i++) print f ":" (s + i) }')
 	# git diff never mentions untracked files, so a brand-new file would sail
 	# through the gate on a manual run. Count every one of its lines as changed.
+	# Binary files are skipped (grep -I): Sonar does not analyse them, and the
+	# "lines" of a large image would only bloat the list.
 	while IFS= read -r f; do
 		[ -n "$f" ] || continue
+		grep -Iq . "$f" 2>/dev/null || continue
 		awk -v f="$f" 'END { for (i = 1; i <= NR; i++) print f ":" i }' "$f"
 	done < <(git ls-files --others --exclude-standard) >/tmp/sonar-local-untracked.txt
 	changed_lines=$(printf '%s\n%s' "$changed_lines" "$(cat /tmp/sonar-local-untracked.txt)")
 fi
 
-CHANGED="$changed_lines" SHOW_ALL="${SONAR_LOCAL_ALL:-}" python3 - <<'PY'
+# Handed over in a file, not an environment variable: Linux caps a single
+# environment string at 128 KiB (MAX_ARG_STRLEN), and a big diff or new file
+# passes that easily, failing with "Argument list too long".
+printf '%s\n' "$changed_lines" >/tmp/sonar-local-changed.txt
+
+SHOW_ALL="${SONAR_LOCAL_ALL:-}" python3 - <<'PY'
 import json, os, sys
 
 issues = json.load(open("/tmp/sonar-local-issues.json"))["issues"]
 show_all = bool(os.environ.get("SHOW_ALL"))
-changed = set(os.environ.get("CHANGED", "").split())
+with open("/tmp/sonar-local-changed.txt") as fh:
+    changed = set(fh.read().split())
 
 blocking, other = [], []
 for i in issues:
