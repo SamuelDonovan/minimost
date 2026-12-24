@@ -86,7 +86,7 @@ _Full-text message search with highlighted results._
 - 📁 **Messages are read-protected** — the message database is locked down on disk, so your conversations aren't sitting around for anyone to open.
 - 💬 **Channels & direct messages** — public channels (configurable), invite-only private channels you can rename and manage, and one-on-one or group DMs that keep going so anyone can catch up on what they missed.
 - 🔍 **Every message is saved & searchable** — nothing disappears, and full-text search finds any message in an instant. New users see the history from day one.
-- 📷 **Images show up inline** — paste, drag-and-drop, or use the paperclip button to attach any file. Images embed right in the conversation; everything else becomes a download link.
+- 📷 **Images show up inline** — paste, drag-and-drop, or use the paperclip button to attach any file. Images (`.png`, `.jpg`, `.jpeg`, `.webp`, and animated `.gif`) embed right in the conversation; everything else becomes a download link. Whether a file is an image is decided by its extension.
 - ✏️ **Replies, edits & reactions** — quote any message to reply in context, edit or delete your own messages, and react with emoji, including custom emoji anyone can upload. Messages support bold, italic, links, code blocks with syntax highlighting, quotes and lists. Every change syncs to everyone in real time.
 - 📌 **Pinned messages** — pin the message that matters to the top of a channel so it stops scrolling away. Pins are public: they belong to the channel, not to you, so everyone sees the same list, anyone can pin anyone's message, and the header shows a count that opens the list — click any entry to jump straight to it.
 - 🔖 **Private bookmarks** — save any message for yourself. Bookmarks are private: only you ever see them, and one list gathers them from every channel and DM, so you can jump back to anything you saved.
@@ -363,7 +363,7 @@ MiniMost also includes built-in **denial-of-service throttles** (no external dep
 | Key                          | Shipped value | Description                                                                                                                                |
 | ---------------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
 | `channels`                   | five channels | Public channel names shown in the sidebar, in order. If the key is missing, just `general`. Restart required.                              |
-| `image_retention_days`       | `30`          | Days before image attachments are deleted. No restart needed.                                                                              |
+| `image_retention_days`       | `30`          | Days before image attachments (GIFs included) are deleted. No restart needed.                                                              |
 | `file_retention_days`        | `30`          | Days before other attachments are deleted. No restart needed.                                                                              |
 | `message_retention_days`     | `770`         | Days before messages are permanently deleted. No restart needed.                                                                           |
 | `max_message_db_size_mb`     | `1024`        | Size cap (MB) for the message database; the heaviest sender's oldest messages go first. `0` disables. No restart needed.                   |

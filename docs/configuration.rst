@@ -66,7 +66,9 @@ content. The two are independent, so you can cap by age, by size, or both.
 
 ``image_retention_days``
     How many days to keep image attachments in ``uploads/`` before the
-    background cleanup thread removes them. Defaults to ``30``. Changes take
+    background cleanup thread removes them. A file counts as an image by its
+    extension — ``.jpg``, ``.jpeg``, ``.png``, ``.gif`` (animated GIFs
+    included) or ``.webp``, in any letter case. Defaults to ``30``. Changes take
     effect at the next scheduled cleanup run — no restart required. See
     :doc:`administration` for details.
 

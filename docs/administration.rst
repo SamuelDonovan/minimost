@@ -28,7 +28,8 @@ File Cleanup
 
 Separate retention periods apply to different file types (both default: 30 days):
 
-- ``"image_retention_days"`` — images (jpg, jpeg, png, gif, webp)
+- ``"image_retention_days"`` — images (jpg, jpeg, png, gif, webp), told apart
+  by file extension, so animated GIFs are cleaned up with the other images
 - ``"file_retention_days"`` — all other file types (pdf, zip, docx, etc.)
 
 **Running a cleanup pass manually** — files and messages, using the same data

@@ -1666,6 +1666,10 @@ let unread = new Set();
 let lastRenderedDate = null;
 let forceScrollToBottom = false;
 let pendingFiles = [];
+// Which attachments are images (shown inline, animated if a GIF) is decided by
+// the file extension alone, everywhere: the composer preview, the message list,
+// and on the server (chat.IMAGE_EXTENSIONS, clean._IMAGE_EXTENSIONS).
+const IMAGE_FILE_RE = /\.(png|jpg|jpeg|gif|webp)$/i;
 
 // In-progress compose state, keyed by channel. The composer used to be left
 // untouched across a switch, so a half-written message (or a staged
@@ -1736,7 +1740,7 @@ function addFiles(files) {
             updateSendState();
         };
 
-        if (file.type.startsWith("image/")) {
+        if (IMAGE_FILE_RE.test(file.name)) {
             const img = document.createElement("img");
             img.src = URL.createObjectURL(file);
             div.appendChild(img);
@@ -3055,7 +3059,6 @@ function _buildMsgHtml(m, time, fullTime, color) {
     }
 
     if (m.filename) {
-        const imageExts = /\.(png|jpg|jpeg|gif|webp)$/i;
         const files = m.filename.split(",");
         for (const fn of files) {
             // "<uuid32>_<original name>"; images from before names were kept
@@ -3063,7 +3066,7 @@ function _buildMsgHtml(m, time, fullTime, color) {
             const originalName = (fn.length > 33 && fn[32] === "_") ? fn.slice(33) : null;
             const displayName = originalName || fn;
             const safeName = escapeHtml(displayName);
-            if (imageExts.test(fn)) {
+            if (IMAGE_FILE_RE.test(fn)) {
                 // Named and sized like any other attachment (the size is filled
                 // in by _fillImageCaptions), so a picture is not anonymous.
                 const captionName = originalName ? `<span class="file-name">${safeName}</span>` : "";
