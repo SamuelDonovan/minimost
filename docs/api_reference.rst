@@ -214,7 +214,7 @@ Messages
         - string (JSON) or null
         - JSON-encoded array of the channel members ``@``-mentioned in the
           message, e.g. ``"[\"alice\"]"``. The sentinel ``"@everyone"`` marks
-          a channel-wide mention. ``null`` when the message mentions no one.
+          a channel-wide mention (``@everyone`` or ``@here``). ``null`` when the message mentions no one.
           The client highlights the message and notifies the viewer when their
           username (or ``@everyone``) appears here.
 
@@ -226,7 +226,8 @@ Messages
 
    Any ``@username`` tokens in *text* that resolve to real channel members are
    extracted (case-insensitively) and stored in the message's ``mentions``
-   column; ``@everyone`` is stored as the sentinel ``"@everyone"``. Tokens
+   column; ``@everyone`` and its alias ``@here`` are both stored as the
+   sentinel ``"@everyone"``. Tokens
    inside emails (``foo@bar``) and URLs are ignored.
 
    :param channel: Target channel or DM identifier.

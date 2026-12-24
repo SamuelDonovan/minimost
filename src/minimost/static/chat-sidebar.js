@@ -502,7 +502,7 @@ const notifReadyAt = Date.now() + 6000;
 
 // ── Per-channel notification settings ───────────────────────────────────────
 // Each channel alerts at one of three levels: "all" (the default), "mentions"
-// (only an @-mention of you, or @everyone, alerts) or "none". Muting a channel
+// (only an @-mention of you, or @everyone / @here, alerts) or "none". Muting a channel
 // silences it as "none" does and also dims it in the sidebar and drops its
 // unread messages from the total in the tab title and app badge — though an
 // unread @-mention there still counts, so nobody can quietly lose one. Both

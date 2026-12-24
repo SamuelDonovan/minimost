@@ -1376,6 +1376,18 @@ def test_extract_mentions_everyone_overrides_others(alice_and_bob):
     ]
 
 
+def test_extract_mentions_here_is_an_alias_of_everyone(alice_and_bob):
+    # @here behaves exactly like @everyone, so it is stored as the same sentinel.
+    for text in ("hey @here", "@HERE now", "@bob @here"):
+        assert chat_mod.extract_mentions(text, "general") == [
+            chat_mod.MENTION_EVERYONE
+        ], text
+
+
+def test_extract_mentions_here_inside_a_word_is_not_a_mention(alice_and_bob):
+    assert chat_mod.extract_mentions("mail me at bob@here.com", "general") == []
+
+
 def test_send_everyone_stores_sentinel(alice_and_bob):
     alice_and_bob.post("/send/general", data={"text": "listen up @everyone"})
     db = sqlite3.connect(str(common_mod.shared_db_path()))
@@ -1413,6 +1425,18 @@ def test_mentions_everyone_visible_to_recipient(alice_and_bob):
     data = c.get("/mentions").get_json()
     assert len(data) == 1
     assert data[0]["sender"] == "bob"
+
+
+def test_mentions_here_visible_to_recipient(alice_and_bob):
+    c = alice_and_bob
+    _as(c, "bob")
+    c.post("/send/general", data={"text": "standup in 5 @here"})
+    _as(c, "alice")
+    data = c.get("/mentions").get_json()
+    assert len(data) == 1
+    assert data[0]["sender"] == "bob"
+    _as(c, "bob")
+    assert c.get("/mentions").get_json() == []
 
 
 def test_mentions_everyone_excludes_sender(alice_and_bob):

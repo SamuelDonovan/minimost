@@ -256,7 +256,7 @@ Text Formatting
      - Auto-linked URLs (``http`` and ``https`` only)
    * - ``@username``
      - ``<span class="mention">@username</span>``
-     - Mention pill, rendered only for known users and ``@everyone`` (see
+     - Mention pill, rendered only for known users, ``@everyone`` and ``@here`` (see
        :ref:`mentions`). Applied after link auto-linking so URLs containing
        ``@`` are left untouched.
 
@@ -434,23 +434,26 @@ dropdown of the current channel's members:
    and caches the result per channel. The reserved keyword ``everyone`` is
    always offered alongside the real members.
 3. ``refreshMentions()`` ranks candidates with the shared ``fuzzySearch`` and
-   renders them (avatar + name, or an ``@`` badge and hint for ``everyone``).
+   renders them (avatar + name, or an ``@`` badge and hint for ``everyone`` and ``here``).
    A capture-phase ``keydown`` handler runs before the send-on-Enter handler so
    ``↑``/``↓`` navigate, ``Enter``/``Tab`` accept, and ``Esc`` closes.
 4. ``acceptMention()`` replaces the ``@token`` with ``@username`` (or
-   ``@everyone``) plus a trailing space.
+   ``@everyone`` / ``@here``) plus a trailing space.
 
 **Pill rendering.** ``applyMentionPills(html)`` (called from ``formatText``)
 wraps ``@username`` tokens for known users in ``<span class="mention">`` pills,
-using a brighter ``mention-me`` variant for the current user and ``@everyone``.
+using a brighter ``mention-me`` variant for the current user and for
+``@everyone`` / ``@here``.
 Known users come from a ``GET /users`` fetch at load plus every channel-members
 fetch. Tokens preceded by a word character, ``@`` or ``/`` are skipped, so
 emails and URLs never become pills.
 
 **Highlighting and notifications.** Mentions are extracted and validated
 server-side and returned in each message's ``mentions`` field (a JSON array, or
-the ``"@everyone"`` sentinel). ``isMentioned(m)`` is true when the current user
-appears there — or for ``@everyone`` on any copy except the sender's own.
+the ``"@everyone"`` sentinel, stored for both ``@everyone`` and ``@here``).
+``isMentioned(m)`` is true when the current user
+appears there — or for the ``@everyone`` sentinel on any copy except the
+sender's own.
 ``fetchMessages()`` then:
 
 - toggles the ``mentioned`` CSS class (a highlighted, left-barred message), and

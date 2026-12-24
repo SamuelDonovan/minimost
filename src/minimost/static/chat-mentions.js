@@ -55,11 +55,16 @@ function applyUsers(users) {
 // Wrap @username tokens (for known users only) in styled pills. Operates on
 // already-escaped+linkified HTML; the leading-character capture group keeps us
 // from matching inside emails (foo@bar) and URLs (.../@handle). The reserved
-// keyword @everyone always renders as a pill.
+// keywords @everyone and @here always render as a pill.
+// The channel-wide keywords. @here is an alias of @everyone: the server stores
+// both as the "@everyone" sentinel (chat.CHANNEL_MENTION_KEYWORDS).
+const CHANNEL_MENTION_KEYWORDS = ["everyone", "here"];
+
 function applyMentionPills(html) {
   return html.replace(/(^|[^\w@/])@([A-Za-z0-9_-]+)/g, (full, pre, name) => {
-    if (name.toLowerCase() === "everyone") {
-      return `${pre}<span class="mention mention-me mention-everyone">@everyone</span>`;
+    const keyword = name.toLowerCase();
+    if (CHANNEL_MENTION_KEYWORDS.includes(keyword)) {
+      return `${pre}<span class="mention mention-me mention-everyone">@${keyword}</span>`;
     }
     const real = mentionLookup(name);
     if (!real) return full;
@@ -69,8 +74,9 @@ function applyMentionPills(html) {
 }
 
 // True if message m mentions the current user (m.mentions is a JSON array
-// string produced by the backend). The "@everyone" sentinel mentions the
-// whole channel, but not the sender's own copy.
+// string produced by the backend). The "@everyone" sentinel (stored for both
+// @everyone and @here) mentions the whole channel, but not the sender's own
+// copy.
 function isMentioned(m) {
   if (!m.mentions) return false;
   let list;
@@ -171,8 +177,9 @@ async function refreshMentions() {
 
   mentionStart = current.start;
   const q = current.query.toLowerCase();
-  // "everyone" is offered alongside the real members as a channel-wide ping.
-  const candidates = ["everyone", ...mentionMembers];
+  // "everyone" and "here" are offered alongside the real members as
+  // channel-wide pings.
+  const candidates = [...CHANNEL_MENTION_KEYWORDS, ...mentionMembers];
   const ranked = candidates
     .map((u) => ({
       user: u,
@@ -192,13 +199,13 @@ async function refreshMentions() {
     const div = document.createElement("div");
     div.className = "autocomplete-suggestion mention-suggestion";
     const label = document.createElement("span");
-    if (user === "everyone") {
+    if (CHANNEL_MENTION_KEYWORDS.includes(user)) {
       div.classList.add("mention-suggestion-everyone");
       const icon = document.createElement("span");
       icon.className = "mention-everyone-icon";
       icon.textContent = "@";
       div.appendChild(icon);
-      label.innerHTML = `${highlightFuzzyMatch("everyone", result.indices)}<span class="mention-suggestion-hint">Notify the whole channel</span>`;
+      label.innerHTML = `${highlightFuzzyMatch(user, result.indices)}<span class="mention-suggestion-hint">Notify the whole channel</span>`;
     } else {
       div.appendChild(makeAvatarWrap(user, 22, null, false));
       label.innerHTML = highlightFuzzyMatch(user, result.indices);

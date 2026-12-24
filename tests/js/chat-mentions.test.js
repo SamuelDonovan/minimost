@@ -105,6 +105,12 @@ describe("applyMentionPills()", () => {
     expect(applyMentionPills("@everyone go")).toContain("mention-everyone");
   });
 
+  test("@here renders as a pill too, showing the word that was typed", () => {
+    const html = applyMentionPills("@Here go");
+    expect(html).toContain("mention-everyone");
+    expect(html).toContain(">@here<");
+  });
+
   test("leaves unknown users untouched", () => {
     expect(applyMentionPills("@nobody")).toBe("@nobody");
   });
@@ -176,6 +182,19 @@ describe("@-token detection", () => {
     await refreshMentions();
     const box = document.getElementById("mention-suggestions");
     expect(box.textContent).toContain("everyone");
+  });
+
+  test("offers @here as a candidate", async () => {
+    global.fetch.mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve(["bob"]),
+    });
+    msgBox.value = "@her";
+    msgBox.setSelectionRange(4, 4);
+    await refreshMentions();
+    const box = document.getElementById("mention-suggestions");
+    expect(box.textContent).toContain("here");
+    expect(box.textContent).toContain("Notify the whole channel");
   });
 
   test("hides the dropdown when there is no @token", async () => {

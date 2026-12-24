@@ -24,8 +24,8 @@ Messaging
    * - ``@``
      - Open the mention autocomplete dropdown for the channel's members. While
        it is open, ``↑``/``↓`` navigate, ``Enter`` or ``Tab`` accept the
-       highlighted name, and ``Esc`` closes it. Type ``@everyone`` to mention
-       the whole channel.
+       highlighted name, and ``Esc`` closes it. Type ``@everyone`` or ``@here``
+       to mention the whole channel.
    * - ``i``
      - Focus the message input box (works from anywhere).
 

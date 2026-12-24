@@ -125,7 +125,8 @@ When ``POST /send/<channel>`` is called:
 
 :func:`minimost.chat.extract_mentions` scans the text for ``@username`` tokens
 that resolve to real channel members and stores the result (JSON, or the
-``"@everyone"`` sentinel for a channel-wide mention) in the ``mentions`` column.
+``"@everyone"`` sentinel for a channel-wide ``@everyone`` or ``@here``) in the
+``mentions`` column.
 Editing a message re-extracts mentions from the new text. Each message payload
 carries ``mentions`` so each client can highlight and notify the mentioned
 viewer.

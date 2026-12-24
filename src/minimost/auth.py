@@ -61,10 +61,10 @@ AUTH_DB = str(data_dir() / "auth.db")
 _USERNAME_RE = re.compile(r"[A-Za-z0-9_\-]{1,32}")
 
 # Usernames that nobody may register because the app gives them special
-# meaning: "minimost" is the system author, "everyone" is the channel-wide
-# @-mention keyword, and "deleteduser" shadows the "Deleted User" author used
-# for soft-deleted accounts.  Compared case-insensitively.
-_RESERVED_USERNAMES = {"minimost", "everyone", "deleteduser"}
+# meaning: "minimost" is the system author, "everyone" and "here" are the
+# channel-wide @-mention keywords, and "deleteduser" shadows the "Deleted User"
+# author used for soft-deleted accounts.  Compared case-insensitively.
+_RESERVED_USERNAMES = {"minimost", "everyone", "here", "deleteduser"}
 
 _WAL = "PRAGMA journal_mode=WAL"
 _RESET_PW_TEMPLATE = "reset_password.html"

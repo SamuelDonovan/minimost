@@ -236,6 +236,10 @@ _MENTION_RE = re.compile(r"(?<![\w@/])@([A-Za-z0-9_-]+)")
 # large, possibly stale) member list.  Usernames can never collide with it
 # because ``@`` is not a legal username character.
 MENTION_EVERYONE = "@everyone"
+# Keywords that mention the whole channel. ``@here`` is an alias of
+# ``@everyone``: it behaves identically and is stored as the same sentinel.
+# Both are reserved usernames (see auth._RESERVED_USERNAMES).
+CHANNEL_MENTION_KEYWORDS = frozenset({"everyone", "here"})
 
 
 def extract_mentions(text: str, channel: str) -> List[str]:
@@ -247,9 +251,10 @@ def extract_mentions(text: str, channel: str) -> List[str]:
     membership order.  Returns ``[]`` when *text* is empty or contains no
     valid mentions.
 
-    The reserved keyword ``@everyone`` mentions the whole channel; when it is
-    present the single-element list ``[MENTION_EVERYONE]`` is returned
-    regardless of any other tokens, since it already covers every member.
+    The reserved keywords ``@everyone`` and ``@here`` mention the whole channel;
+    when either is present the single-element list ``[MENTION_EVERYONE]`` is
+    returned regardless of any other tokens, since it already covers every
+    member.
 
     :param text: The raw message body.
     :type text: str
@@ -264,7 +269,7 @@ def extract_mentions(text: str, channel: str) -> List[str]:
     found = {name.lower() for name in _MENTION_RE.findall(text)}
     if not found:
         return []
-    if "everyone" in found:
+    if found & CHANNEL_MENTION_KEYWORDS:
         return [MENTION_EVERYONE]
     return [u for u in channel_users(channel) if u.lower() in found]
 
