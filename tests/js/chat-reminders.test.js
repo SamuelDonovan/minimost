@@ -59,13 +59,13 @@ beforeAll(() => {
       <div id="pins-panel"><div id="pins-list"></div></div>
     </div>
     <div id="chat"></div>
-    <div id="reminder-menu" style="display:none">
+    <dialog id="reminder-menu" open style="display:none">
       <div id="reminder-current" hidden></div>
       <div id="reminder-presets"></div>
       <input id="reminder-custom-input" type="datetime-local">
       <button id="reminder-custom-btn"></button>
       <div id="reminder-error"></div>
-    </div>`;
+    </dialog>`;
 
   global.channel = "general";
   global.escapeHtml = (t) => String(t);

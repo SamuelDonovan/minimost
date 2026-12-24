@@ -797,7 +797,9 @@
 <div id="msg-menu" class="msg-menu" role="menu" aria-label="Message actions" style="display:none;"></div>
 
 <!-- Remind me: time menu for one message (chat-reminders.js) -->
-<div id="reminder-menu" class="reminder-menu" style="display:none;" role="dialog" aria-labelledby="reminder-menu-title">
+<!-- A non-modal <dialog>: shown and hidden through style.display, like the
+     modals above, and positioned next to the button that opened it. -->
+<dialog id="reminder-menu" class="reminder-menu" open style="display:none;" aria-labelledby="reminder-menu-title">
     <div class="reminder-menu-title" id="reminder-menu-title">Remind me about this</div>
     <div class="reminder-current" id="reminder-current" hidden></div>
     <div class="reminder-presets" id="reminder-presets" role="menu" aria-label="Preset times"></div>
@@ -810,7 +812,7 @@
     </div>
     <div class="reminder-error" id="reminder-error" role="alert"></div>
     <p class="reminder-hint">Only you will be reminded.</p>
-</div>
+</dialog>
 
 <!-- Code block language picker (insert fenced block into message box) -->
 <div id="codeblock-picker" style="display:none;">

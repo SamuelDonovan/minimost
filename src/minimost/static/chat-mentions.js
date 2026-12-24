@@ -58,12 +58,12 @@ function applyUsers(users) {
 // keywords @everyone and @here always render as a pill.
 // The channel-wide keywords. @here is an alias of @everyone: the server stores
 // both as the "@everyone" sentinel (chat.CHANNEL_MENTION_KEYWORDS).
-const CHANNEL_MENTION_KEYWORDS = ["everyone", "here"];
+const CHANNEL_MENTION_KEYWORDS = new Set(["everyone", "here"]);
 
 function applyMentionPills(html) {
   return html.replace(/(^|[^\w@/])@([A-Za-z0-9_-]+)/g, (full, pre, name) => {
     const keyword = name.toLowerCase();
-    if (CHANNEL_MENTION_KEYWORDS.includes(keyword)) {
+    if (CHANNEL_MENTION_KEYWORDS.has(keyword)) {
       return `${pre}<span class="mention mention-me mention-everyone">@${keyword}</span>`;
     }
     const real = mentionLookup(name);
@@ -199,7 +199,7 @@ async function refreshMentions() {
     const div = document.createElement("div");
     div.className = "autocomplete-suggestion mention-suggestion";
     const label = document.createElement("span");
-    if (CHANNEL_MENTION_KEYWORDS.includes(user)) {
+    if (CHANNEL_MENTION_KEYWORDS.has(user)) {
       div.classList.add("mention-suggestion-everyone");
       const icon = document.createElement("span");
       icon.className = "mention-everyone-icon";

@@ -5695,7 +5695,14 @@ a {
 .reminder-menu {
   position: fixed;
   z-index: 1000;
+  /* It is a <dialog>: undo the browser's centring (inset 0 plus auto margins)
+     and default colours, since chat-reminders.js positions it by left/top. */
+  inset: auto;
+  margin: 0;
+  color: inherit;
   width: 260px;
+  max-width: none;
+  max-height: none;
   box-sizing: border-box;
   background: var(--bg-panel);
   border: 1px solid var(--line);
