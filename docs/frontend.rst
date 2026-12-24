@@ -319,6 +319,32 @@ custom items at the end of both the reaction and composer emoji pickers.
   before upload; GIF and WebP are sent as-is to keep animation. Only the
   uploader sees a Delete button.
 
+Message Actions
+---------------
+
+Hovering a message (or tapping it on a touch screen) shows its action row.
+Only the everyday actions sit in the row itself: **Edit** (on your own
+messages), **Reply**, **React** and **More** (``⋯``). The More button calls
+``openMsgMenu(msgId, event)`` in ``chat-msg-menu.js``, which opens one shared
+menu of labelled items, each saying who it affects:
+
+- **Pin to channel** (everyone sees it) / **Unpin from channel**
+- **Bookmark** (only you) / **Remove bookmark**
+- **Remind me…** / **Change reminder…**, which opens the reminder menu
+- **Mark unread from here**
+- **Delete message**, on your own messages only, last and in red
+
+The menu is rebuilt on every open from ``pinsById``, ``bookmarksById`` and
+``remindersByMsg``, so its labels always reflect the current state. Arrow keys,
+Home and End move between items, and Escape closes it and returns focus to
+``⋯``.
+
+Delete keeps its two steps: ``requestDeleteMsg(msgId, event, confirmEl)``
+arms the delete for four seconds and turns the menu item into "Click again to
+delete"; a second request for the same message deletes it, and Shift+click
+deletes straight away. Visual mode's ``d d`` uses the same function with no
+item, and a toast instead.
+
 Pinned Messages
 ---------------
 
@@ -328,7 +354,7 @@ never mutates its list locally. Every path — pinning, unpinning, or someone el
 doing either — ends with the whole list arriving from the server and
 ``applyPins()`` repainting from it:
 
-1. The pin button in a message's hover actions (or ``p`` in visual mode) calls
+1. **Pin to channel** in a message's More menu (or ``p`` in visual mode) calls
    ``togglePin(msgId)``, which POSTs to ``/pin/<msgId>``.
 2. The response is the channel's full post-toggle list. Every other viewer gets
    the same payload as the ``pins`` SSE event, so nobody has to poll.
@@ -353,8 +379,8 @@ Three surfaces render from that one payload:
   taken by ``mentioned`` and ``visual-selected`` — a message can be any
   combination of the three.
 
-``_buildMsgHtml()`` has no view of the pin list, so it emits every message with a
-blank pin button; the render passes (``applyMessages`` on append,
+``_buildMsgHtml()`` has no view of the pin list, so it emits every message
+without a pin caption; the render passes (``applyMessages`` on append,
 ``prependMessages`` on a history page) hand their new nodes to
 ``paintPinMarkers()`` afterwards. They pass only the nodes they touched — a full
 repaint on every incoming message would walk the whole loaded window to compute a
@@ -397,8 +423,8 @@ only you can see this").
 Reminders
 ---------
 
-Reminders live in ``chat-reminders.js``. The clock button in a message's
-action row calls ``openReminderMenu(msgId, event)``, which shows a menu of
+Reminders live in ``chat-reminders.js``. **Remind me…** in a message's More
+menu calls ``openReminderMenu(msgId, event)``, which shows a menu of
 presets from ``reminderPresets()`` (in 20 minutes, in 1 hour, in 3 hours,
 tomorrow at 9:00 AM, next Monday at 9:00 AM) and a ``datetime-local`` picker for
 any other time. If the message already has a reminder, the menu shows its time
@@ -407,7 +433,7 @@ and a "Cancel reminder" button.
 Like bookmarks, the server is the source of truth: every route's response and
 the ``reminders`` SSE event hand the whole list to ``applyReminders()``, which
 repaints the "Reminder … · only you" caption (``paintReminderMarkers()``, in
-the bookmark colour) and lights the clock button.
+the bookmark colour).
 
 **Going off.** When an entry arrives with ``due: true``, the tab asks
 ``POST /reminders/<id>/fire``. Only one tab wins that claim, and it calls

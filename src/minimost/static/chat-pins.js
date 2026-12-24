@@ -168,14 +168,6 @@ function paintPinMarkers(nodes = null) {
     const pin = pinsById.get(Number(el.id.replace("msg-", "")));
     el.classList.toggle("pinned", !!pin);
     _setPinMarker(el, pin);
-    const btn = el.querySelector(".pin-btn");
-    if (btn) {
-      btn.classList.toggle("active", !!pin);
-      btn.title = pin
-        ? "Unpin from channel (removes it for everyone)"
-        : "Pin to channel (visible to everyone)";
-      btn.setAttribute("aria-pressed", String(!!pin));
-    }
   });
 }
 

@@ -116,14 +116,6 @@ function paintBookmarkMarkers(nodes = null) {
       saved ? "Bookmarked · only you can see this" : null,
       saved ? "Bookmarks are private — nobody else is told" : "",
     );
-    const btn = el.querySelector(".bookmark-btn");
-    if (btn) {
-      btn.classList.toggle("active", saved);
-      btn.title = saved
-        ? "Remove bookmark"
-        : "Bookmark (private, only you can see it)";
-      btn.setAttribute("aria-pressed", String(saved));
-    }
   });
 }
 

@@ -1,7 +1,7 @@
 // Reminders: "remind me about this message later".
 //
 // A reminder is private, like a bookmark: only the user who set it is ever told
-// about it. The "Remind me" action on a message opens a small menu of preset
+// about it. The "Remind me…" item in a message's More (⋯) menu opens a small menu of preset
 // times plus a date-and-time picker. When the time comes, the user gets a
 // notification (in-app, plus an OS notification and the alert sound if those
 // are switched on), and clicking it jumps to the message.
@@ -96,13 +96,6 @@ function paintReminderMarkers(nodes = null) {
       r ? `Reminder ${formatReminderTime(r.remind_at)} · only you` : null,
       r ? "Reminders are private — nobody else is told" : "",
     );
-    const btn = el.querySelector(".remind-btn");
-    if (btn) {
-      btn.classList.toggle("active", Boolean(r));
-      btn.title = r
-        ? `Reminder set for ${formatReminderTime(r.remind_at)}`
-        : "Remind me about this";
-    }
   });
 }
 
@@ -323,7 +316,7 @@ function openReminderMenu(msgId, event) {
 function closeReminderMenu() {
   if (!reminderMenu || _reminderMenuMsgId === null) return;
   document
-    .querySelector(`#msg-${_reminderMenuMsgId} .remind-btn`)
+    .querySelector(`#msg-${_reminderMenuMsgId} .more-btn`)
     ?.setAttribute("aria-expanded", "false");
   _reminderMenuMsgId = null;
   reminderMenu.style.display = "none";

@@ -9,7 +9,7 @@
 const { loadScript } = require("./loadScript");
 
 // Mirrors the .msg structure _buildMsgHtml produces, down to the parts
-// paintPinMarkers reaches for: .msg-content-col, .msg-body and .pin-btn.
+// paintPinMarkers reaches for: .msg-content-col and .msg-body.
 function addMessage(id, { system = false } = {}) {
   const el = document.createElement("div");
   el.className = system ? "msg system-msg" : "msg";
@@ -17,7 +17,6 @@ function addMessage(id, { system = false } = {}) {
   el.innerHTML =
     '<div class="msg-content-col">' +
     '<div class="msg-header"><span class="msg-actions">' +
-    '<button class="pin-btn" aria-pressed="false"></button>' +
     "</span></div>" +
     '<div class="msg-body">text</div>' +
     "</div>";
@@ -129,10 +128,6 @@ describe("paintPinMarkers()", () => {
     expect(el.querySelector(".pin-marker").textContent).toBe(
       "Pinned by carol · visible to everyone",
     );
-    const btn = el.querySelector(".pin-btn");
-    expect(btn.classList.contains("active")).toBe(true);
-    expect(btn.getAttribute("aria-pressed")).toBe("true");
-    expect(btn.title).toBe("Unpin from channel (removes it for everyone)");
   });
 
   test("puts the marker above the body, not in the header", () => {
@@ -151,9 +146,6 @@ describe("paintPinMarkers()", () => {
 
     expect(el.classList.contains("pinned")).toBe(false);
     expect(el.querySelector(".pin-marker")).toBeNull();
-    expect(el.querySelector(".pin-btn").title).toBe(
-      "Pin to channel (visible to everyone)",
-    );
   });
 
   test("removes the marker when a message is unpinned", () => {
@@ -163,9 +155,6 @@ describe("paintPinMarkers()", () => {
 
     expect(el.classList.contains("pinned")).toBe(false);
     expect(el.querySelector(".pin-marker")).toBeNull();
-    expect(el.querySelector(".pin-btn").getAttribute("aria-pressed")).toBe(
-      "false",
-    );
   });
 
   test("does not duplicate the marker on a repeated paint", () => {

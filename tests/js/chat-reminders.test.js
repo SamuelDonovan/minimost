@@ -14,7 +14,7 @@ function addMessage(id) {
   el.innerHTML =
     '<div class="msg-content-col">' +
     '<div class="msg-header"><span class="msg-actions">' +
-    '<button class="remind-btn" aria-expanded="false"></button>' +
+    '<button class="more-btn" aria-expanded="false"></button>' +
     "</span></div>" +
     '<div class="msg-body">text</div>' +
     "</div>";
@@ -162,14 +162,11 @@ describe("toDateTimeLocalValue()", () => {
 });
 
 describe("markers", () => {
-  test("a message with a reminder gets a caption and a lit button", () => {
+  test("a message with a reminder gets a caption", () => {
     const el = addMessage(1);
     applyReminders([reminder(1)]);
     expect(el.querySelector(".reminder-marker").textContent).toMatch(
       /^Reminder .* · only you$/,
-    );
-    expect(el.querySelector(".remind-btn").classList.contains("active")).toBe(
-      true,
     );
   });
 
@@ -178,9 +175,6 @@ describe("markers", () => {
     applyReminders([reminder(1)]);
     applyReminders([]);
     expect(el.querySelector(".reminder-marker")).toBeNull();
-    expect(el.querySelector(".remind-btn").classList.contains("active")).toBe(
-      false,
-    );
   });
 
   test("painting a batch touches only those nodes", () => {
@@ -362,7 +356,7 @@ describe("menu", () => {
 
   test("positions itself next to the button", () => {
     const el = addMessage(1);
-    const btn = el.querySelector(".remind-btn");
+    const btn = el.querySelector(".more-btn");
     btn.getBoundingClientRect = () => ({
       left: 500,
       right: 520,

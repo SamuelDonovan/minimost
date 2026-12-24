@@ -1128,7 +1128,7 @@ select {
 }
 .msg:focus-within .msg-actions,
 .msg.actions-open .msg-actions,
-.msg.delete-confirming .msg-actions,
+.msg.msg-menu-open .msg-actions,
 .msg.reaction-picker-open .msg-actions {
   opacity: 1;
   pointer-events: auto;
@@ -1294,17 +1294,12 @@ select {
   color: var(--fg-strong);
 }
 
-/* The five per-message action buttons. .react-btn carried a byte-identical
-   copy of this block down in the reactions section; they are one control type
-   and now share one rule. */
+/* The per-message action buttons in the hover row: Edit (own messages only),
+   Reply, React and More (⋯). Everything else is in the More menu below. */
 .edit-btn,
 .reply-btn,
-.delete-btn,
 .react-btn,
-.pin-btn,
-.bookmark-btn,
-.remind-btn,
-.mark-unread-btn {
+.more-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1318,45 +1313,61 @@ select {
 }
 .edit-btn:hover,
 .reply-btn:hover,
-.delete-btn:hover,
 .react-btn:hover,
-.pin-btn:hover,
-.bookmark-btn:hover,
-.remind-btn:hover,
-.mark-unread-btn:hover {
+.more-btn:hover,
+.more-btn[aria-expanded="true"] {
   opacity: 1;
 }
-/* The first click on Delete arms it (see requestDeleteMsg): the button widens
-   into a red "Delete?" so the second click is plainly a confirmation. */
-.delete-btn.confirming {
-  width: auto;
-  gap: 4px;
-  padding: 0 6px;
-  opacity: 1;
-  color: var(--fg-danger);
-  background: var(--danger-soft-bg);
+
+/* The More (⋯) menu (chat-msg-menu.js): labelled items for the less common
+   actions, each saying who it affects. */
+.msg-menu {
+  position: fixed;
+  z-index: 1000;
+  min-width: 230px;
+  box-sizing: border-box;
+  padding: 4px;
+  background: var(--bg-panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55);
+}
+.msg-menu-item {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 7px 10px;
+  border: none;
   border-radius: 4px;
+  background: none;
+  color: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
 }
-.delete-confirm-label {
-  font-size: 12px;
+.msg-menu-item:hover,
+.msg-menu-item:focus-visible {
+  background: rgba(var(--tint), 0.09);
+  outline: none;
+}
+.msg-menu-hint {
+  color: var(--fg-muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+/* Delete is last, set apart and red. Its first click arms it ("Click again to
+   delete", see requestDeleteMsg) so the second is plainly a confirmation. */
+.msg-menu-item.danger {
+  margin-top: 4px;
+  border-top: 1px solid var(--line-soft);
+  border-radius: 0 0 4px 4px;
+  color: var(--fg-danger);
+}
+.msg-menu-item.danger.confirming {
+  background: var(--danger-soft-bg);
   font-weight: 600;
-}
-/* An already-pinned message keeps its pin control lit, so the button reads as
-   a toggle that is currently on rather than an action that did nothing. */
-.pin-btn.active {
-  opacity: 1;
-  color: var(--warn);
-}
-/* Bookmarks are the private counterpart, so they take a different colour from
-   pins everywhere they appear: amber is shared with the channel, blue is yours. */
-.bookmark-btn.active {
-  opacity: 1;
-  color: var(--fg-bookmark);
-}
-/* A reminder is private too, so it shares the bookmark colour. */
-.remind-btn.active {
-  opacity: 1;
-  color: var(--fg-bookmark);
 }
 /* Persistent "(edited)" note in the message header. Muted enough to stay out
    of the way, but always on screen — hover the marker for the edit time. */
@@ -2965,7 +2976,7 @@ a {
 
 /* Reactions */
 /* .react-btn is sized with the other message action buttons — see the shared
-   .edit-btn/.reply-btn/.delete-btn/.react-btn rule. */
+   .edit-btn/.reply-btn/.react-btn/.more-btn rule. */
 
 #reaction-picker {
   position: fixed;
@@ -5814,8 +5825,8 @@ a {
   }
   .edit-btn,
   .reply-btn,
-  .delete-btn,
-  .react-btn {
+  .react-btn,
+  .more-btn {
     width: 36px;
     height: 36px;
   }

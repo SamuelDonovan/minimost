@@ -14,8 +14,6 @@ function addMessage(id) {
   el.innerHTML =
     '<div class="msg-content-col">' +
     '<div class="msg-header"><span class="msg-actions">' +
-    '<button class="pin-btn" aria-pressed="false"></button>' +
-    '<button class="bookmark-btn" aria-pressed="false"></button>' +
     "</span></div>" +
     '<div class="msg-body">text</div>' +
     "</div>";
@@ -142,20 +140,14 @@ describe("paintBookmarkMarkers()", () => {
     expect(el.querySelector(".bookmark-marker").textContent).toBe(
       "Bookmarked · only you can see this",
     );
-    const btn = el.querySelector(".bookmark-btn");
-    expect(btn.classList.contains("active")).toBe(true);
-    expect(btn.getAttribute("aria-pressed")).toBe("true");
-    expect(btn.title).toBe("Remove bookmark");
   });
 
-  test("an unbookmarked message offers a private bookmark", () => {
+  test("an unbookmarked message gets no marker", () => {
     const el = addMessage(1);
     applyBookmarks([bookmark(2)]);
 
+    expect(el.classList.contains("bookmarked")).toBe(false);
     expect(el.querySelector(".bookmark-marker")).toBeNull();
-    expect(el.querySelector(".bookmark-btn").title).toBe(
-      "Bookmark (private, only you can see it)",
-    );
   });
 
   test("removes the caption when the bookmark goes away", () => {

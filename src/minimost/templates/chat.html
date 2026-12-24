@@ -793,6 +793,9 @@
     </dialog>
 </div>
 
+<!-- More actions for one message (chat-msg-menu.js) -->
+<div id="msg-menu" class="msg-menu" role="menu" aria-label="Message actions" style="display:none;"></div>
+
 <!-- Remind me: time menu for one message (chat-reminders.js) -->
 <div id="reminder-menu" class="reminder-menu" style="display:none;" role="dialog" aria-labelledby="reminder-menu-title">
     <div class="reminder-menu-title" id="reminder-menu-title">Remind me about this</div>
@@ -836,8 +839,8 @@
             <li><kbd>Shift + Enter</kbd> – New line</li>
             <li><kbd>↑</kbd> – Edit your last message (with the box empty)</li>
             <li>While editing, the Enter key works as it does when sending (<kbd>Enter</kbd> saves unless you changed that in Settings); <kbd>Esc</kbd> cancels</li>
-            <li>Hover a message to reply, edit, delete, or react with emoji</li>
-            <li>Deleting asks twice: the first click on the bin turns it into <b>Delete?</b>, the second deletes. <kbd>Shift</kbd>-click deletes straight away</li>
+            <li>Hover a message to reply, react with emoji, or edit your own; the <b>⋯</b> button opens the rest: pin, bookmark, remind me, mark unread and delete</li>
+            <li>Deleting asks twice: the first click on <b>Delete message</b> turns it into <b>Click again to delete</b>, the second deletes. <kbd>Shift</kbd>-click deletes straight away</li>
             <li>The envelope marks a message <b>unread</b> from that point on, so you can come back to it; the channel stays unread until you leave it</li>
             <li>On a touch screen, tap a message to show its actions</li>
             <li>Edited messages carry an <em>(edited)</em> marker; hover it for the time of the last change</li>
@@ -936,7 +939,7 @@
         <section class="help-sect">
         <h3 class="help-section">Pinned messages</h3>
         <ul>
-            <li>Hover a message and click the pin to pin it to the channel, or press <kbd>p</kbd> in visual mode</li>
+            <li>Hover a message and choose <b>⋯ → Pin to channel</b>, or press <kbd>p</kbd> in visual mode</li>
             <li><b>Pins are public:</b> a pin belongs to the channel, not to you — everyone in it sees the same list, and anyone in it can unpin</li>
             <li>Want to save something just for yourself? Use a bookmark instead (below)</li>
             <li>Pin anyone's message, not just your own</li>
@@ -951,7 +954,7 @@
         <h3 class="help-section">Bookmarks</h3>
         <ul>
             <li><b>Bookmarks are private:</b> only you can see them — nobody else is told, not even the person who wrote the message</li>
-            <li>Hover a message and click the bookmark to save it, or press <kbd>b</kbd> in visual mode</li>
+            <li>Hover a message and choose <b>⋯ → Bookmark</b>, or press <kbd>b</kbd> in visual mode</li>
             <li>Once you have a bookmark, a bookmark icon appears in the channel header; it opens your list, gathered from every channel and DM; click an entry to jump to that message</li>
             <li>A bookmarked message carries a <b>Bookmarked · only you can see this</b> note, shown only to you</li>
             <li>Remove one from the message itself, or with the <b>×</b> on its row in the list</li>
@@ -962,11 +965,11 @@
         <section class="help-sect">
         <h3 class="help-section">Reminders</h3>
         <ul>
-            <li>Hover a message and click the clock to be reminded about it later: pick a preset (in 20 minutes, in 1 or 3 hours, tomorrow or next week at 9:00 AM) or choose any date and time</li>
+            <li>Hover a message and choose <b>⋯ → Remind me…</b> to be reminded about it later: pick a preset (in 20 minutes, in 1 or 3 hours, tomorrow or next week at 9:00 AM) or choose any date and time</li>
             <li><b>Reminders are private:</b> only you are reminded — nobody else is told, not even the person who wrote the message</li>
             <li>When the time comes you get a notification (with your alert sound and a desktop notification, if those are on); click it to jump to the message</li>
             <li>If MiniMost isn't open at that moment, the reminder goes off the next time you open it</li>
-            <li>A message with a reminder carries a <b>Reminder … · only you</b> note; click the clock again to change the time or cancel it</li>
+            <li>A message with a reminder carries a <b>Reminder … · only you</b> note; choose <b>⋯ → Change reminder…</b> to change the time or cancel it</li>
             <li>You can have up to 100 reminders waiting at once</li>
         </ul>
         </section>
@@ -3076,29 +3079,20 @@ function _buildMsgHtml(m, time, fullTime, color) {
 
     // A system notice is nobody's message: there is no one to reply to and
     // nothing to react to, so it gets no action row at all.
+    //
+    // Only the everyday actions sit in the row itself: Edit (on your own
+    // messages), Reply and React. Everything used less often — pin, bookmark,
+    // remind me, mark unread and delete — lives behind the "More" button, in
+    // the labelled menu built by chat-msg-menu.js.
     let actionsHtml = "";
     if (m.sender === CURRENT_USER && !isSystem) {
         actionsHtml += `<button class="edit-btn" title="Edit" onclick="startEdit(${m.id})"><svg class="edit-icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5z"/></svg></button>`;
-        actionsHtml += `<button class="delete-btn" title="Delete" onclick="requestDeleteMsg(${m.id}, event)"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg></button>`;
     }
 
     if (!isSystem) {
         actionsHtml += `<button class="reply-btn" title="Reply" onclick="startReply(${m.id})"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 17 4 12 9 7"/><path d="M20 18v-2a4 4 0 0 0-4-4H4"/></svg></button>`;
         actionsHtml += `<button class="react-btn" title="Add reaction" onclick="openReactionPicker(${m.id}, event)"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg></button>`;
-        // Pinning is channel-wide and open to any member, so this is offered on
-        // everyone's messages, not just your own. The pressed state is painted
-        // by paintPinMarkers() from the pin list rather than rendered here —
-        // this function has no view of what is currently pinned.
-        actionsHtml += `<button class="pin-btn" title="Pin to channel (visible to everyone)" aria-pressed="false" onclick="togglePin(${m.id})"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16"><path d="M4.146.146A.5.5 0 0 1 4.5 0h7a.5.5 0 0 1 .5.5c0 .68-.342 1.174-.646 1.479-.126.125-.25.224-.354.298v4.431l.078.048c.203.127.476.314.751.555C12.36 7.775 13 8.527 13 9.5a.5.5 0 0 1-.5.5h-4v4.5c0 .276-.224 1.5-.5 1.5s-.5-1.224-.5-1.5V10h-4a.5.5 0 0 1-.5-.5c0-.973.64-1.725 1.17-2.189A6 6 0 0 1 5 6.708V2.277a3 3 0 0 1-.354-.298C4.342 1.674 4 1.179 4 .5a.5.5 0 0 1 .146-.354"/></svg></button>`;
-        // The private counterpart to the pin beside it; its pressed state comes
-        // from paintBookmarkMarkers() for the same reason as the pin's.
-        actionsHtml += `<button class="bookmark-btn" title="Bookmark (private, only you can see it)" aria-pressed="false" onclick="toggleBookmark(${m.id})"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16"><path d="M2 2a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v13.5a.5.5 0 0 1-.777.416L8 13.101l-5.223 2.815A.5.5 0 0 1 2 15.5V2zm2-1a1 1 0 0 0-1 1v12.566l4.723-2.482a.5.5 0 0 1 .554 0L13 14.566V2a1 1 0 0 0-1-1H4z"/></svg></button>`;
-        // "Remind me later": opens the time menu in chat-reminders.js. Its
-        // set state is painted by paintReminderMarkers(), like the bookmark's.
-        actionsHtml += `<button class="remind-btn" title="Remind me about this" aria-label="Remind me about this" aria-haspopup="true" aria-expanded="false" onclick="openReminderMenu(${m.id}, event)"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16"><path d="M8 3.5a.5.5 0 0 0-1 0V9a.5.5 0 0 0 .252.434l3.5 2a.5.5 0 0 0 .496-.868L8 8.71z"/><path d="M8 16A8 8 0 1 0 8 0a8 8 0 0 0 0 16m7-8A7 7 0 1 1 1 8a7 7 0 0 1 14 0"/></svg></button>`;
-        // Rewinds your read marker to this message (see markUnread in
-        // chat-notify.js): the "come back to this later" flag.
-        actionsHtml += `<button class="mark-unread-btn" title="Mark unread from here" aria-label="Mark unread from here" onclick="markUnread(${m.id})"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16"><path d="M0 4a2 2 0 0 1 2-2h7.5a.5.5 0 0 1 0 1H2a1 1 0 0 0-1 1v.217l7 4.2 2.35-1.41a.5.5 0 1 1 .516.857L8.257 9.43a.5.5 0 0 1-.514 0L1 5.383V12a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8.5a.5.5 0 0 1 1 0V12a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2V4z"/><circle cx="13.5" cy="3.5" r="2.5"/></svg></button>`;
+        actionsHtml += `<button class="more-btn" title="More actions" aria-label="More actions" aria-haspopup="menu" aria-expanded="false" onclick="openMsgMenu(${m.id}, event)"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16"><circle cx="3" cy="8" r="1.5"/><circle cx="8" cy="8" r="1.5"/><circle cx="13" cy="8" r="1.5"/></svg></button>`;
     }
     if (actionsHtml) headerHtml += `<span class="msg-actions">${actionsHtml}</span>`;
 
@@ -3705,62 +3699,48 @@ function saveEdit(msgId) {
     });
 }
 
-// Deleting takes two clicks. The trash can sits right beside Edit, and one
-// slip of the mouse used to remove a message outright, with nothing to undo it.
-// The first click turns the button into a red "Delete?" for a few seconds; a
-// second click on it deletes. Shift+click deletes straight away, for people who
-// know what they are doing (the same escape hatch Slack offers).
+// Deleting takes two steps. One slip used to remove a message outright, with
+// nothing to undo it. The first request arms the delete for a few seconds and
+// a second request for the same message deletes it. Shift+click deletes
+// straight away, for people who know what they are doing (the same escape
+// hatch Slack offers).
+//
+// *confirmEl* is the control that asked (the "Delete message" item in the More
+// menu); while armed it turns into a red "Click again to delete". Visual mode's
+// `d` passes none and says so in a toast instead.
 const DELETE_CONFIRM_MS = 4000;
-let _deleteArmed = null; // { id, timer } while one message's button is armed
-
-function _armedDeleteBtn(msgId) {
-    const btn = document.querySelector(`#msg-${msgId} .delete-btn`);
-    return btn?.classList.contains("confirming") ? btn : null;
-}
+let _deleteArmed = null; // { id, timer, el } while one message's delete is armed
 
 function disarmDelete() {
     if (!_deleteArmed) return;
     clearTimeout(_deleteArmed.timer);
-    const btn = _armedDeleteBtn(_deleteArmed.id);
-    if (btn) {
-        btn.classList.remove("confirming");
-        btn.title = "Delete";
-        btn.setAttribute("aria-label", "Delete");
-        btn.querySelector(".delete-confirm-label")?.remove();
+    const el = _deleteArmed.el;
+    if (el) {
+        el.classList.remove("confirming");
+        if (el.dataset.label) el.querySelector(".msg-menu-label").textContent = el.dataset.label;
     }
-    document.getElementById(`msg-${_deleteArmed.id}`)?.classList.remove("delete-confirming");
     _deleteArmed = null;
 }
 
 // Returns true when the message was actually deleted, false when this call
 // only armed the confirmation.
-function requestDeleteMsg(msgId, ev) {
-    if (ev?.shiftKey) {
+function requestDeleteMsg(msgId, ev, confirmEl = null) {
+    const id = Number(msgId);
+    if (ev?.shiftKey || _deleteArmed?.id === id) {
         disarmDelete();
-        deleteMsg(msgId);
-        return true;
-    }
-    // Armed only counts while the button still shows it: a reaction or edit
-    // landing re-renders the row and with it a fresh, unarmed button, and a
-    // click on that must not delete without the user having seen "Delete?".
-    if (_deleteArmed?.id === msgId && _armedDeleteBtn(msgId)) {
-        disarmDelete();
-        deleteMsg(msgId);
+        deleteMsg(id);
         return true;
     }
     disarmDelete();
-    const btn = document.querySelector(`#msg-${msgId} .delete-btn`);
-    if (!btn) return false;
-    btn.classList.add("confirming");
-    btn.title = "Click again to delete";
-    btn.setAttribute("aria-label", "Confirm delete");
-    const label = document.createElement("span");
-    label.className = "delete-confirm-label";
-    label.textContent = "Delete?";
-    btn.appendChild(label);
-    // Keep the toolbar showing while armed, even once the pointer leaves.
-    document.getElementById(`msg-${msgId}`)?.classList.add("delete-confirming");
-    _deleteArmed = { id: msgId, timer: setTimeout(disarmDelete, DELETE_CONFIRM_MS) };
+    if (confirmEl) {
+        confirmEl.classList.add("confirming");
+        const label = confirmEl.querySelector(".msg-menu-label");
+        if (label) {
+            confirmEl.dataset.label = label.textContent;
+            label.textContent = "Click again to delete";
+        }
+    }
+    _deleteArmed = { id, timer: setTimeout(disarmDelete, DELETE_CONFIRM_MS), el: confirmEl };
     return false;
 }
 
@@ -3996,6 +3976,7 @@ async function revealMessage(msgChannel, msgId, ts) {
 <script src="{{ url_for('static', filename='chat-collapse.js') }}"></script>
 <script src="{{ url_for('static', filename='chat-bookmarks.js') }}"></script>
 <script src="{{ url_for('static', filename='chat-reminders.js') }}"></script>
+<script src="{{ url_for('static', filename='chat-msg-menu.js') }}"></script>
 <script src="{{ url_for('static', filename='chat-notify.js') }}"></script>
 <script src="{{ url_for('static', filename='chat-status.js') }}"></script>
 <script src="{{ url_for('static', filename='chat-calls.js') }}"></script>
