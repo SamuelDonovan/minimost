@@ -102,5 +102,7 @@ def test_user_data_dir_per_platform(monkeypatch, tmp_path, platform, env, expect
         monkeypatch.delenv(name, raising=False)
     for name, value in env.items():
         monkeypatch.setenv(name, value)
-    want = str(tmp_path) + expected[1:] if expected.startswith("~") else expected
+    # Compare with forward slashes on both sides: on Windows str(tmp_path) uses
+    # backslashes, while the expected tails are written with "/".
+    want = tmp_path.as_posix() + expected[1:] if expected.startswith("~") else expected
     assert str(paths.user_data_dir()).replace("\\", "/") == want
