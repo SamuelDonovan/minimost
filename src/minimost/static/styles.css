@@ -1303,6 +1303,7 @@ select {
 .react-btn,
 .pin-btn,
 .bookmark-btn,
+.remind-btn,
 .mark-unread-btn {
   display: inline-flex;
   align-items: center;
@@ -1321,6 +1322,7 @@ select {
 .react-btn:hover,
 .pin-btn:hover,
 .bookmark-btn:hover,
+.remind-btn:hover,
 .mark-unread-btn:hover {
   opacity: 1;
 }
@@ -1348,6 +1350,11 @@ select {
 /* Bookmarks are the private counterpart, so they take a different colour from
    pins everywhere they appear: amber is shared with the channel, blue is yours. */
 .bookmark-btn.active {
+  opacity: 1;
+  color: var(--fg-bookmark);
+}
+/* A reminder is private too, so it shares the bookmark colour. */
+.remind-btn.active {
   opacity: 1;
   color: var(--fg-bookmark);
 }
@@ -2288,7 +2295,8 @@ mark.fuzzy-highlight {
    inside .msg-content-col also means it stays in flow on a grouped message,
    whose header is lifted out to the top-right corner. */
 .pin-marker,
-.bookmark-marker {
+.bookmark-marker,
+.reminder-marker {
   display: flex;
   align-items: center;
   gap: 4px;
@@ -2297,11 +2305,13 @@ mark.fuzzy-highlight {
   opacity: 0.85;
   margin-bottom: 2px;
 }
-.bookmark-marker {
+.bookmark-marker,
+.reminder-marker {
   color: var(--fg-bookmark);
 }
 .pin-marker svg,
-.bookmark-marker svg {
+.bookmark-marker svg,
+.reminder-marker svg {
   flex-shrink: 0;
 }
 
@@ -5660,6 +5670,112 @@ a {
 .toast.show {
   opacity: 1;
   transform: translateY(0);
+}
+/* A toast with something to do on click (a reminder jumps to its message). */
+.toast-action {
+  cursor: pointer;
+}
+.toast-action:hover,
+.toast-action:focus-visible {
+  border-color: var(--fg-bright);
+}
+
+/* ── Reminder menu (chat-reminders.js) ─────────────────────────────────── */
+.reminder-menu {
+  position: fixed;
+  z-index: 1000;
+  width: 260px;
+  box-sizing: border-box;
+  background: var(--bg-panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55);
+  font-size: 13px;
+}
+.reminder-menu-title {
+  font-weight: 600;
+  padding: 2px 6px 6px;
+  color: var(--fg-bright);
+}
+.reminder-current {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 0 6px;
+  padding: 6px;
+  border-radius: 6px;
+  background: var(--bg-hover-strong);
+  color: var(--fg-bookmark);
+}
+.reminder-current[hidden] {
+  display: none;
+}
+.reminder-cancel {
+  border: none;
+  background: none;
+  padding: 0;
+  color: var(--fg-danger);
+  font-size: 12px;
+  cursor: pointer;
+}
+.reminder-presets {
+  display: flex;
+  flex-direction: column;
+}
+.reminder-preset {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 6px;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.reminder-preset:hover,
+.reminder-preset:focus-visible {
+  background: rgba(var(--tint), 0.09);
+}
+.reminder-preset-when {
+  color: var(--fg-muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.reminder-custom {
+  margin-top: 6px;
+  padding: 8px 6px 0;
+  border-top: 1px solid var(--line-soft);
+}
+.reminder-custom label {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--fg-muted);
+  font-size: 12px;
+}
+.reminder-custom-row {
+  display: flex;
+  gap: 6px;
+}
+.reminder-custom-row input {
+  flex: 1;
+  min-width: 0;
+}
+.reminder-error {
+  color: var(--fg-danger);
+  font-size: 12px;
+  min-height: 1em;
+  padding: 4px 6px 0;
+}
+.reminder-hint {
+  margin: 2px 6px 0;
+  color: var(--fg-muted);
+  font-size: 11px;
 }
 
 /* ── Touch targets ──────────────────────────────────────────────────────────

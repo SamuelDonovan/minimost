@@ -143,6 +143,7 @@ function connectEvents() {
   _bindEvent(es, "private_channels", applyPrivateChannels);
   _bindEvent(es, "mentions", applyMentions);
   _bindEvent(es, "bookmarks", applyBookmarks);
+  _bindEvent(es, "reminders", applyReminders);
   _bindEvent(es, "unread_count", applyUnreadCount);
   _bindEvent(es, "custom_emojis", applyCustomEmojis);
   _bindEvent(es, "preferences", applyPreferences);

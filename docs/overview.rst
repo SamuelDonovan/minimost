@@ -68,6 +68,8 @@ Messaging
   sidebar, and any message can be marked unread to come back to later.
 - **Pins and bookmarks** — pin a message to a channel for everyone, or
   bookmark it privately for yourself.
+- **Reminders** — ask to be reminded about a message later (in 20 minutes,
+  tomorrow morning, or any date and time). Only you are notified.
 - **Full-text search** — search across all message content with fuzzy matching
   and highlighted results.
 - **Automatic message retention** — a background thread permanently removes

@@ -109,7 +109,7 @@ Event Stream
    **Named events emitted** — each carries the same JSON its matching REST
    endpoint returns: ``messages``, ``typing``, ``read_receipts``, ``pins``,
    ``online_users``, ``dms``, ``channel_unreads``, ``private_channels``,
-   ``mentions``, ``bookmarks``, ``unread_count``, ``incoming_calls``, and
+   ``mentions``, ``bookmarks``, ``reminders``, ``unread_count``, ``incoming_calls``, and
    ``screenshares``. A ``session_ended`` event (empty JSON object) is sent, and
    the stream closed, once the session is revoked by
    :http:post:`/logout-everywhere` or a password change or reset; the page then
@@ -454,6 +454,65 @@ in step.
 
    :>json array: Objects with ``id``, ``channel``, ``sender``, ``content``,
        ``filename``, ``ts`` and ``bookmarked_ts``.
+
+Reminders
+---------
+
+"Remind me about this message later." A reminder is **private**, like a
+bookmark: only the user who set it is ever told about it. A message has at most
+one pending reminder per user; setting it again moves the time. The list is
+pushed on the user's own SSE streams as the ``reminders`` event, re-checked
+every 5 seconds so a reminder is delivered soon after its time even though
+nothing is written then. Each entry carries ``due`` once its time has passed;
+the client then claims it with ``POST /reminders/<id>/fire``, which deletes it,
+so the reminder goes off once however many tabs are open.
+
+.. http:get:: /reminders
+
+   Return the current user's pending reminders, soonest first. Deleted messages,
+   and messages in channels the user can no longer read, are left out.
+
+   **Requires authentication.**
+
+   :>json array: Objects with the message's ``id``, ``channel``, ``sender``,
+       ``content`` (truncated to 300 characters), ``filename`` and ``ts``, plus
+       ``reminder_id``, ``remind_at`` (Unix seconds) and ``due`` (bool).
+
+.. http:post:: /reminders
+
+   Set or move a reminder for the current user.
+
+   **Requires authentication.**
+
+   :<json int message_id: The message to be reminded about.
+   :<json float remind_at: When, as a Unix timestamp in seconds. Must be in the
+       future and at most ``MAX_REMINDER_DAYS`` (366) days ahead.
+   :>json array: The caller's pending reminders, as ``GET /reminders`` returns.
+   :status 400: Missing or invalid ``message_id`` or ``remind_at``.
+   :status 404: The message does not exist, is deleted, or the caller may not
+       read its channel.
+   :status 409: The caller already holds ``MAX_REMINDERS_PER_USER`` (100)
+       reminders. Moving an existing one still works at the cap.
+
+.. http:delete:: /reminders/(int:reminder_id)
+
+   Cancel one of the current user's reminders.
+
+   **Requires authentication.**
+
+   :>json array: The caller's pending reminders after the change.
+   :status 404: No such reminder belongs to the caller.
+
+.. http:post:: /reminders/(int:reminder_id)/fire
+
+   Claim a due reminder. The row is deleted atomically, so only the first of the
+   user's tabs to ask gets ``{"fired": true}`` and shows the notification; the
+   rest get ``{"fired": false}``. A reminder that is not yet due, or belongs to
+   someone else, is left alone and also returns ``{"fired": false}``.
+
+   **Requires authentication.**
+
+   :>json bool fired: Whether this request claimed the reminder.
 
 Users and Presence
 ------------------

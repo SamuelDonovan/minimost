@@ -394,6 +394,30 @@ use blue, a lock and the words *only you* (panel header "Private — only you ca
 see these", caption "Bookmarked · only you can see this", toast "Bookmarked —
 only you can see this").
 
+Reminders
+---------
+
+Reminders live in ``chat-reminders.js``. The clock button in a message's
+action row calls ``openReminderMenu(msgId, event)``, which shows a menu of
+presets from ``reminderPresets()`` (in 20 minutes, in 1 hour, in 3 hours,
+tomorrow at 9:00 AM, next Monday at 9:00 AM) and a ``datetime-local`` picker for
+any other time. If the message already has a reminder, the menu shows its time
+and a "Cancel reminder" button.
+
+Like bookmarks, the server is the source of truth: every route's response and
+the ``reminders`` SSE event hand the whole list to ``applyReminders()``, which
+repaints the "Reminder … · only you" caption (``paintReminderMarkers()``, in
+the bookmark colour) and lights the clock button.
+
+**Going off.** When an entry arrives with ``due: true``, the tab asks
+``POST /reminders/<id>/fire``. Only one tab wins that claim, and it calls
+``announceReminder()``: a clickable toast (``showToast``'s ``onClick``
+argument) that jumps to the message, the alert sound unless sounds are muted,
+and an OS notification if desktop notifications are on and allowed. Like a
+mention, it is shown even while the page is in front, because the user asked for
+it. A reminder whose time passed while MiniMost was closed goes off when the
+user next opens it.
+
 .. _mentions:
 
 Mentions

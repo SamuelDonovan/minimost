@@ -793,6 +793,22 @@
     </dialog>
 </div>
 
+<!-- Remind me: time menu for one message (chat-reminders.js) -->
+<div id="reminder-menu" class="reminder-menu" style="display:none;" role="dialog" aria-labelledby="reminder-menu-title">
+    <div class="reminder-menu-title" id="reminder-menu-title">Remind me about this</div>
+    <div class="reminder-current" id="reminder-current" hidden></div>
+    <div class="reminder-presets" id="reminder-presets" role="menu" aria-label="Preset times"></div>
+    <div class="reminder-custom">
+        <label for="reminder-custom-input">Or pick a date and time</label>
+        <div class="reminder-custom-row">
+            <input type="datetime-local" id="reminder-custom-input">
+            <button type="button" id="reminder-custom-btn" onclick="submitCustomReminder()">Set</button>
+        </div>
+    </div>
+    <div class="reminder-error" id="reminder-error" role="alert"></div>
+    <p class="reminder-hint">Only you will be reminded.</p>
+</div>
+
 <!-- Code block language picker (insert fenced block into message box) -->
 <div id="codeblock-picker" style="display:none;">
     <input type="text" id="codeblock-search" placeholder="Search language…" aria-label="Search language" autocomplete="off">
@@ -940,6 +956,18 @@
             <li>A bookmarked message carries a <b>Bookmarked · only you can see this</b> note, shown only to you</li>
             <li>Remove one from the message itself, or with the <b>×</b> on its row in the list</li>
             <li>You can keep up to 200 bookmarks; deleted messages, and ones in channels you have left, drop out of the list</li>
+        </ul>
+        </section>
+
+        <section class="help-sect">
+        <h3 class="help-section">Reminders</h3>
+        <ul>
+            <li>Hover a message and click the clock to be reminded about it later: pick a preset (in 20 minutes, in 1 or 3 hours, tomorrow or next week at 9:00 AM) or choose any date and time</li>
+            <li><b>Reminders are private:</b> only you are reminded — nobody else is told, not even the person who wrote the message</li>
+            <li>When the time comes you get a notification (with your alert sound and a desktop notification, if those are on); click it to jump to the message</li>
+            <li>If MiniMost isn't open at that moment, the reminder goes off the next time you open it</li>
+            <li>A message with a reminder carries a <b>Reminder … · only you</b> note; click the clock again to change the time or cancel it</li>
+            <li>You can have up to 100 reminders waiting at once</li>
         </ul>
         </section>
 
@@ -2702,6 +2730,7 @@ function prependMessages(rows) {
     // and needs the current pin list painted onto just those nodes.
     paintPinMarkers(added);
     paintBookmarkMarkers(added);
+    paintReminderMarkers(added);
     // Collapse long messages before loadOlderMessages measures its scroll
     // anchor, or the page would shrink under the reader right after.
     observeMsgCollapse(added);
@@ -3064,6 +3093,9 @@ function _buildMsgHtml(m, time, fullTime, color) {
         // The private counterpart to the pin beside it; its pressed state comes
         // from paintBookmarkMarkers() for the same reason as the pin's.
         actionsHtml += `<button class="bookmark-btn" title="Bookmark (private, only you can see it)" aria-pressed="false" onclick="toggleBookmark(${m.id})"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16"><path d="M2 2a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v13.5a.5.5 0 0 1-.777.416L8 13.101l-5.223 2.815A.5.5 0 0 1 2 15.5V2zm2-1a1 1 0 0 0-1 1v12.566l4.723-2.482a.5.5 0 0 1 .554 0L13 14.566V2a1 1 0 0 0-1-1H4z"/></svg></button>`;
+        // "Remind me later": opens the time menu in chat-reminders.js. Its
+        // set state is painted by paintReminderMarkers(), like the bookmark's.
+        actionsHtml += `<button class="remind-btn" title="Remind me about this" aria-label="Remind me about this" aria-haspopup="true" aria-expanded="false" onclick="openReminderMenu(${m.id}, event)"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16"><path d="M8 3.5a.5.5 0 0 0-1 0V9a.5.5 0 0 0 .252.434l3.5 2a.5.5 0 0 0 .496-.868L8 8.71z"/><path d="M8 16A8 8 0 1 0 8 0a8 8 0 0 0 0 16m7-8A7 7 0 1 1 1 8a7 7 0 0 1 14 0"/></svg></button>`;
         // Rewinds your read marker to this message (see markUnread in
         // chat-notify.js): the "come back to this later" flag.
         actionsHtml += `<button class="mark-unread-btn" title="Mark unread from here" aria-label="Mark unread from here" onclick="markUnread(${m.id})"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16"><path d="M0 4a2 2 0 0 1 2-2h7.5a.5.5 0 0 1 0 1H2a1 1 0 0 0-1 1v.217l7 4.2 2.35-1.41a.5.5 0 1 1 .516.857L8.257 9.43a.5.5 0 0 1-.514 0L1 5.383V12a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8.5a.5.5 0 0 1 1 0V12a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2V4z"/><circle cx="13.5" cy="3.5" r="2.5"/></svg></button>`;
@@ -3331,6 +3363,7 @@ function applyMessages(data, requestedChannel = channel) {
             // result that cannot have changed for rows nothing rewrote.
             paintPinMarkers([...newNodes, ...rerendered]);
             paintBookmarkMarkers([...newNodes, ...rerendered]);
+            paintReminderMarkers([...newNodes, ...rerendered]);
             // Measured now, before the auto-scroll below reads scrollHeight, so
             // a long message lands already collapsed.
             observeMsgCollapse([...newNodes, ...rerendered]);
@@ -3421,7 +3454,10 @@ function applyMessages(data, requestedChannel = channel) {
 // script so every chat-*.js file can call it. Global by design.
 // kind is "error" (the default — most toasts report a failure), "success"
 // for a confirmation such as "Bookmarked", or "info" for a hint.
-function showToast(message, kind = "error", duration = 5000) {
+// *onClick*, when given, makes the toast clickable (and focusable, so Enter
+// works too); clicking runs it and dismisses the toast. Used by reminders to
+// jump to the message.
+function showToast(message, kind = "error", duration = 5000, onClick = null) {
     const container = document.getElementById("toast-container");
     if (!container) return;
     const el = document.createElement("div");
@@ -3429,13 +3465,26 @@ function showToast(message, kind = "error", duration = 5000) {
     // A failure interrupts; a confirmation or hint waits its turn.
     el.setAttribute("role", kind === "error" ? "alert" : "status");
     el.textContent = message;
+    const dismiss = () => {
+        el.classList.remove("show");
+        setTimeout(() => el.remove(), 200);
+    };
+    if (onClick) {
+        el.classList.add("toast-action");
+        el.tabIndex = 0;
+        const run = () => {
+            onClick();
+            dismiss();
+        };
+        el.addEventListener("click", run);
+        el.addEventListener("keydown", (e) => {
+            if (e.key === "Enter") run();
+        });
+    }
     container.appendChild(el);
     // Reveal on the next frame so the CSS transition actually runs.
     requestAnimationFrame(() => el.classList.add("show"));
-    setTimeout(() => {
-        el.classList.remove("show");
-        setTimeout(() => el.remove(), 200);
-    }, duration);
+    setTimeout(dismiss, duration);
 }
 
 // Show a refused response as a toast, preferring the server's own explanation
@@ -3946,6 +3995,7 @@ async function revealMessage(msgChannel, msgId, ts) {
 <script src="{{ url_for('static', filename='chat-pins.js') }}"></script>
 <script src="{{ url_for('static', filename='chat-collapse.js') }}"></script>
 <script src="{{ url_for('static', filename='chat-bookmarks.js') }}"></script>
+<script src="{{ url_for('static', filename='chat-reminders.js') }}"></script>
 <script src="{{ url_for('static', filename='chat-notify.js') }}"></script>
 <script src="{{ url_for('static', filename='chat-status.js') }}"></script>
 <script src="{{ url_for('static', filename='chat-calls.js') }}"></script>

@@ -199,6 +199,11 @@ _GLOBAL_COLLECTORS = (
     # stream: another tab of the same user (or a deleted or edited message)
     # updates the list without a refresh.
     ("bookmarks", 1.0, False, chat.bookmarks),
+    # The user's pending reminders. Time-driven as well as write-driven: a
+    # reminder falls due when its time passes, and nothing is written then.
+    # The interval is how late a reminder can go off; the query is one
+    # indexed lookup of the user's own rows.
+    ("reminders", 5.0, True, chat.reminders),
     ("unread_count", 1.0, False, chat.unread_count),
     # Workspace-wide, so every tab learns about a new or deleted emoji at once.
     ("custom_emojis", 2.0, False, chat.list_custom_emojis),

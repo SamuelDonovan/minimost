@@ -170,6 +170,11 @@ PIN_PREVIEW_CHARS = 300
 # bookmark list spans every channel, but still bounded: the list is pushed in
 # full on the user's own streams whenever it changes.
 MAX_BOOKMARKS_PER_USER = 200
+# Pending reminders one user may hold at once. Pushed in full on the user's own
+# streams whenever the list changes, so it stays bounded like bookmarks.
+MAX_REMINDERS_PER_USER = 100
+# How far ahead a reminder may be set.
+MAX_REMINDER_DAYS = 366
 _INSERT_MSG_SQL = (
     "INSERT INTO messages (channel, sender, content, content_type, ts)"
     " VALUES (?, ?, ?, ?, ?)"
@@ -1603,9 +1608,10 @@ def _apply_delete_to_messages(user, delete_type):
         db.execute("DELETE FROM reactions WHERE reactor = ?", (user,))
     db.execute("DELETE FROM read_state WHERE user = ?", (user,))
     db.execute("DELETE FROM dm_hidden WHERE user = ?", (user,))
-    # Bookmarks are private to their owner, so they go with the account on
-    # either delete type — nobody else could ever see them.
+    # Bookmarks and reminders are private to their owner, so they go with the
+    # account on either delete type — nobody else could ever see them.
     db.execute("DELETE FROM bookmarks WHERE user = ?", (user,))
+    db.execute("DELETE FROM reminders WHERE user = ?", (user,))
     db.commit()
     db.close()
 
@@ -3754,6 +3760,182 @@ def bookmark(msg_id):
     db.commit()
     db.close()
     return jsonify(result)
+
+
+def _reminders_for_user(db, user, now=None):
+    """Return *user*'s pending reminders, soonest first.
+
+    Scoped exactly like :func:`_bookmarks_for_user`: a reminder on a message the
+    user can no longer read (a private channel they left, a deleted message)
+    is left out, so it never goes off with text they should not see. Each entry
+    carries ``due`` — whether its time has passed — which is what tells the
+    client to raise the notification.
+    """
+    now = time() if now is None else now
+    access_clause, access_params, history_starts = _search_access(user)
+    rows = db.execute(
+        "SELECT r.id AS reminder_id, r.remind_at, "
+        "m.id, m.channel, m.sender, m.content, m.filename, m.ts "
+        "FROM reminders r JOIN messages m ON m.id = r.message_id "
+        "WHERE r.user = ? AND m.deleted = 0 "
+        f"AND {access_clause} "  # nosec B608 — access_clause is a constant template
+        "ORDER BY r.remind_at, r.id",
+        (user, *access_params),
+    ).fetchall()
+    result = []
+    for r in rows:
+        hs = history_starts.get(r["channel"])
+        if hs is not None and r["ts"] < hs:
+            continue
+        result.append(
+            {
+                **_saved_message_preview(r),
+                "reminder_id": r["reminder_id"],
+                "remind_at": r["remind_at"],
+                "due": r["remind_at"] <= now,
+            }
+        )
+    return result
+
+
+@chat_bp.route("/reminders", methods=["GET"])
+@auth.login_required
+def reminders():
+    """Return the current user's pending reminders.
+
+    Route: ``GET /reminders``
+
+    Reminders are **private**: only the user who set one is ever told about it.
+    Also pushed on the SSE stream as the ``reminders`` event, re-checked every
+    few seconds so a reminder is delivered soon after its time even though
+    nothing is written then.
+
+    :returns: JSON array of ``{id, channel, sender, content, filename, ts,
+        reminder_id, remind_at, due}`` objects, soonest first. ``id`` is the
+        message's id; ``due`` is true once ``remind_at`` has passed.
+    :rtype: flask.Response (application/json)
+    """
+    user = session["user"]
+    db = get_db()
+    result = _reminders_for_user(db, user)
+    db.close()
+    return jsonify(result)
+
+
+@chat_bp.route("/reminders", methods=["POST"])
+@auth.login_required
+def set_reminder():
+    """Set (or move) a reminder on a message for the current user only.
+
+    Route: ``POST /reminders``
+
+    JSON body: ``{"message_id": int, "remind_at": float}``, where ``remind_at``
+    is a Unix timestamp in seconds, in the future and at most
+    :data:`MAX_REMINDER_DAYS` days ahead. A message has at most one pending
+    reminder per user, so setting one again replaces its time.
+
+    :returns: The caller's pending reminders after the change, as
+        :func:`reminders` returns them.
+    :raises: ``400`` — missing or invalid ``message_id`` / ``remind_at``.
+    :raises: ``404`` — the message does not exist, is deleted, or the caller may
+        not read its channel.
+    :raises: ``409`` — the caller already holds :data:`MAX_REMINDERS_PER_USER`
+        reminders (moving an existing one still works).
+    """
+    user = session["user"]
+    data = request.get_json(silent=True) or {}
+    msg_id = data.get("message_id")
+    remind_at = data.get("remind_at")
+    if not isinstance(msg_id, int) or isinstance(msg_id, bool):
+        return "message_id must be an integer", 400
+    if not isinstance(remind_at, (int, float)) or isinstance(remind_at, bool):
+        return "remind_at must be a timestamp", 400
+    now = time()
+    if not math.isfinite(remind_at) or remind_at <= now:
+        return "pick a time in the future", 400
+    if remind_at > now + MAX_REMINDER_DAYS * 86400:
+        return f"reminders can be set at most {MAX_REMINDER_DAYS} days ahead", 400
+
+    db = get_db()
+    try:
+        row = db.execute(_MSG_LOOKUP_SQL, (msg_id,)).fetchone()
+        # Same 404 for "missing", "deleted" and "not yours to read", as for
+        # bookmarks: a reminder must not become a way to probe channels.
+        if not row or row["deleted"] or not is_valid_channel(row["channel"], user):
+            return _NOT_FOUND, 404
+        moved = db.execute(
+            "UPDATE reminders SET remind_at = ?, created_ts = ?"
+            " WHERE user = ? AND message_id = ?",
+            (remind_at, now, user, msg_id),
+        ).rowcount
+        if not moved:
+            count = db.execute(
+                "SELECT COUNT(*) FROM reminders WHERE user = ?", (user,)
+            ).fetchone()[0]
+            if count >= MAX_REMINDERS_PER_USER:
+                return f"too many reminders (max {MAX_REMINDERS_PER_USER})", 409
+            db.execute(
+                "INSERT INTO reminders (user, message_id, remind_at, created_ts)"
+                " VALUES (?, ?, ?, ?)",
+                (user, msg_id, remind_at, now),
+            )
+        db.commit()
+        result = _reminders_for_user(db, user, now)
+    finally:
+        db.close()
+    return jsonify(result)
+
+
+@chat_bp.route("/reminders/<int:reminder_id>", methods=["DELETE"])
+@auth.login_required
+def cancel_reminder(reminder_id):
+    """Cancel one of the current user's reminders.
+
+    Route: ``DELETE /reminders/<reminder_id>``
+
+    :returns: The caller's pending reminders after the change.
+    :raises: ``404`` — no such reminder belongs to the caller.
+    """
+    user = session["user"]
+    db = get_db()
+    try:
+        gone = db.execute(
+            "DELETE FROM reminders WHERE id = ? AND user = ?", (reminder_id, user)
+        ).rowcount
+        if not gone:
+            return _NOT_FOUND, 404
+        db.commit()
+        result = _reminders_for_user(db, user)
+    finally:
+        db.close()
+    return jsonify(result)
+
+
+@chat_bp.route("/reminders/<int:reminder_id>/fire", methods=["POST"])
+@auth.login_required
+def fire_reminder(reminder_id):
+    """Claim a due reminder so exactly one of the user's tabs announces it.
+
+    Route: ``POST /reminders/<reminder_id>/fire``
+
+    Every open tab sees the reminder fall due on its own stream. Each asks to
+    fire it; the reminder row is deleted atomically, so only the first request
+    gets ``{"fired": true}`` and raises the notification, and the rest get
+    ``{"fired": false}``. A reminder that is not yet due is left alone.
+
+    :returns: ``{"fired": bool}``.
+    """
+    user = session["user"]
+    db = get_db()
+    try:
+        fired = db.execute(
+            "DELETE FROM reminders WHERE id = ? AND user = ? AND remind_at <= ?",
+            (reminder_id, user, time()),
+        ).rowcount
+        db.commit()
+    finally:
+        db.close()
+    return jsonify({"fired": bool(fired)})
 
 
 @chat_bp.route("/last_read/<channel>", methods=["GET"])

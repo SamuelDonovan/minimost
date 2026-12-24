@@ -92,6 +92,9 @@ Every message lives exactly once in a single shared SQLite file
 - **bookmarks** — one row per ``(user, message_id)``: the private, per-user
   counterpart to ``pins``. The primary key doubles as the index for the only
   read, "this user's bookmarks".
+- **reminders** — at most one pending reminder per ``(user, message_id)``, with
+  its ``remind_at`` time. Private to the user, like bookmarks. A row is deleted
+  when the reminder goes off, so the table only holds pending reminders.
 
 **Why a single database?**
 
@@ -264,6 +267,11 @@ the payload to the *same* render function the poller used (``applyMessages``,
      - 1 s
      - The user's own bookmarks across every channel (private, so it rides
        the global, per-user part of the stream rather than the channel part).
+   * - ``reminders``
+     - 5 s
+     - The user's pending reminders. Time-driven as well as write-driven,
+       because a reminder falls due when its time passes and nothing is
+       written then.
    * - ``incoming_calls`` / ``screenshares``
      - 1 s
      - Incoming-call overlay and the active screen-share banner.

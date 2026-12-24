@@ -193,6 +193,8 @@ def init_messages_db():
       every member rather than being a per-user bookmark list.
     * ``bookmarks`` — one row per ``(user, message)``; private to the user who
       saved it, and the per-user counterpart to ``pins``.
+    * ``reminders`` — at most one pending reminder per ``(user, message)``;
+      private to the user who set it, and deleted once it has gone off.
     * ``custom_emojis`` — one row per workspace-wide uploaded emoji, keyed by
       its shortcode name.
 
@@ -315,6 +317,24 @@ def init_messages_db():
         message_id    INTEGER NOT NULL,
         bookmarked_ts REAL NOT NULL,
         PRIMARY KEY (user, message_id),
+        FOREIGN KEY (message_id) REFERENCES messages(id)
+    )
+    """)
+
+    # "Remind me about this message later". Like a bookmark it is private to
+    # the user who set it; unlike one it has a time, and the row is deleted
+    # once the reminder has gone off (see chat.fire_reminder), so the table
+    # only ever holds pending reminders. One per (user, message): setting a new
+    # time replaces the old one. The primary key serves "this user's
+    # reminders", the only read pattern.
+    cur.execute("""
+    CREATE TABLE IF NOT EXISTS reminders (
+        id         INTEGER PRIMARY KEY AUTOINCREMENT,
+        user       TEXT NOT NULL,
+        message_id INTEGER NOT NULL,
+        remind_at  REAL NOT NULL,
+        created_ts REAL NOT NULL,
+        UNIQUE (user, message_id),
         FOREIGN KEY (message_id) REFERENCES messages(id)
     )
     """)
