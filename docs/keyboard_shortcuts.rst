@@ -142,6 +142,10 @@ one message is highlighted and the following keys act on it directly.
    * - ``y``
      - Copy the highlighted message to the clipboard, as it was typed —
        formatting markers intact and without the read receipt.
+   * - ``l``
+     - Copy a link to the highlighted message. It opens the conversation at that
+       message, for people who can already read it. The selection stays put
+       afterwards.
    * - ``e``
      - Open the emoji reaction picker for the highlighted message.
    * - ``p``

@@ -896,7 +896,8 @@
             <li><kbd>Shift + Enter</kbd> – New line</li>
             <li><kbd>↑</kbd> – Edit your last message (with the box empty)</li>
             <li>While editing, the Enter key works as it does when sending (<kbd>Enter</kbd> saves unless you changed that in Settings); <kbd>Esc</kbd> cancels</li>
-            <li>Hover a message to reply, react with emoji, or edit your own; the <b>⋯</b> button opens the rest: pin, bookmark, remind me, mark unread and delete</li>
+            <li>Hover a message to reply, react with emoji, or edit your own; the <b>⋯</b> button opens the rest: pin, bookmark, remind me, copy link, mark unread and delete</li>
+            <li><b>⋯ → Copy link</b> copies an address that opens the conversation at that message. It only works for people who can already read the message, and stops working once the message is deleted or reaches the retention period</li>
             <li>Deleting asks twice: the first click on <b>Delete message</b> turns it into <b>Click again to delete</b>, the second deletes. <kbd>Shift</kbd>-click deletes straight away</li>
             <li>The envelope marks a message <b>unread</b> from that point on, so you can come back to it; the channel stays unread until you leave it</li>
             <li>On a touch screen, tap a message to show its actions</li>
@@ -958,6 +959,7 @@
             <li><kbd>c</kbd> – Edit highlighted message (your own only)</li>
             <li><kbd>o</kbd> – Reply to highlighted message</li>
             <li><kbd>y</kbd> – Copy highlighted message text to clipboard</li>
+            <li><kbd>l</kbd> – Copy a link to the highlighted message</li>
             <li><kbd>e</kbd> – React to highlighted message with emoji</li>
             <li><kbd>p</kbd> – Pin or unpin highlighted message (everyone sees pins)</li>
             <li><kbd>b</kbd> – Bookmark or un-bookmark highlighted message (only you see bookmarks)</li>
@@ -3930,102 +3932,6 @@ function cancelReply() {
     document.getElementById("reply-banner").classList.add("hidden");
 }
 
-function scrollToMsg(msgId) {
-    const el = document.getElementById(`msg-${msgId}`);
-    if (!el) return;
-    stopFollowingBottom();
-    el.scrollIntoView({ behavior: "smooth", block: "center" });
-    el.style.transition = "background 0.2s";
-    el.style.background = "#2a3a4a";
-    setTimeout(() => { el.style.background = ""; }, 1200);
-}
-
-// ── Jumping to a message (search results, mentions) ───────────────────────────
-// Channels render a page at a time, so the message a search hit or a mention
-// points at is usually *not* on screen — anything older than the newest
-// HISTORY_PAGE_SIZE messages has no element to scroll to. The jump used to poll
-// for one that could never appear and then tell the user the message had
-// probably been deleted, which was both a dead end and untrue. It now pulls in
-// the history between here and there first.
-
-// How long to wait for the incoming channel's first page to paint.
-const JUMP_RENDER_TIMEOUT_MS = 8000;
-// Let the reveal scroll settle before releasing the auto-scroll suppression, so
-// the next render pass doesn't snap the list straight back to the bottom.
-const JUMP_SETTLE_MS = 600;
-// Ceiling on how much history one jump will page in. At HISTORY_PAGE_SIZE a
-// page that is ~2000 messages back, past any realistic search hit, and bounded
-// so a jump into the distant past can't walk a whole channel a page at a time.
-const JUMP_MAX_PAGES = 20;
-const JUMP_POLL_MS = 50;
-
-// Poll *predicate* on a timer rather than requestAnimationFrame: frames stop in
-// a backgrounded tab, and a jump left waiting on one would never finish — which
-// stranded pendingJumpMsgId set, silently suppressing every scroll-to-bottom
-// for the rest of the session.
-function _waitUntil(predicate, timeoutMs) {
-    return new Promise(resolve => {
-        const deadline = Date.now() + timeoutMs;
-        const tick = () => {
-            if (predicate()) return resolve(true);
-            if (Date.now() >= deadline) return resolve(false);
-            setTimeout(tick, JUMP_POLL_MS);
-        };
-        tick();
-    });
-}
-
-// Page history backwards until the loaded window reaches back to *targetTs*.
-async function _loadHistoryBackTo(targetTs, requestedChannel) {
-    for (let page = 0; page < JUMP_MAX_PAGES; page++) {
-        if (channel !== requestedChannel) return false;
-        if (oldestLoadedTs !== null && oldestLoadedTs <= targetTs) return true;
-        if (!hasMoreHistory) return false;
-        const before = oldestLoadedTs;
-        await loadOlderMessages();
-        // A scroll-triggered load already running makes loadOlderMessages a
-        // no-op; wait for it rather than spinning through the page budget.
-        if (oldestLoadedTs === before) await new Promise(r => setTimeout(r, 120));
-    }
-    return oldestLoadedTs !== null && oldestLoadedTs <= targetTs;
-}
-
-// Open *msgChannel*, bring message *msgId* on screen, and flash it. *ts* is the
-// message's timestamp, which is what tells us how far back to load.
-async function revealMessage(msgChannel, msgId, ts) {
-    const present = () => document.getElementById(`msg-${msgId}`);
-    // Claim the jump before switching: switchChannel() requests a scroll to the
-    // bottom for the incoming channel, which would otherwise land on top of ours.
-    globalThis.pendingJumpMsgId = msgId;
-    try {
-        switchChannel(msgChannel);
-        // The first page is what sets oldestLoadedTs, and paging back needs it.
-        await _waitUntil(
-            () => channel !== msgChannel || present() || oldestLoadedTs !== null,
-            JUMP_RENDER_TIMEOUT_MS,
-        );
-        if (channel !== msgChannel) return;
-
-        if (!present() && Number.isFinite(ts)) {
-            await _loadHistoryBackTo(ts, msgChannel);
-            if (channel !== msgChannel) return;
-        }
-
-        if (present()) {
-            scrollToMsg(msgId);
-            await new Promise(r => setTimeout(r, JUMP_SETTLE_MS));
-        } else {
-            showToast("Couldn't reach that message — it may have been deleted.");
-        }
-    } catch {
-        // Paging back through history failed (offline, or the server refused):
-        // say so, rather than leaving the jump to fail silently.
-        showToast("Couldn't reach that message.");
-    } finally {
-        if (globalThis.pendingJumpMsgId === msgId) globalThis.pendingJumpMsgId = null;
-    }
-}
-
 </script>
 <script src="{{ url_for('static', filename='chat-modals.js') }}"></script>
 <script src="{{ url_for('static', filename='chat-image-viewer.js') }}"></script>
@@ -4036,6 +3942,7 @@ async function revealMessage(msgChannel, msgId, ts) {
 <script src="{{ url_for('static', filename='chat-reactions.js') }}"></script>
 <script src="{{ url_for('static', filename='chat-emojis.js') }}"></script>
 <script src="{{ url_for('static', filename='chat-search.js') }}"></script>
+<script src="{{ url_for('static', filename='chat-links.js') }}"></script>
 <script src="{{ url_for('static', filename='chat-mentions.js') }}"></script>
 <script src="{{ url_for('static', filename='chat-shortcodes.js') }}"></script>
 <script src="{{ url_for('static', filename='chat-pins.js') }}"></script>

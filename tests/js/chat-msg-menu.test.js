@@ -37,6 +37,7 @@ beforeAll(() => {
   global.togglePin = jest.fn();
   global.toggleBookmark = jest.fn();
   global.markUnread = jest.fn();
+  global.copyMessageLink = jest.fn();
   global.openReminderMenu = jest.fn();
   global.closeReminderMenu = jest.fn();
   global.formatReminderTime = () => "tomorrow 9:00 AM";
@@ -63,6 +64,7 @@ describe("items", () => {
       "Pin to channel",
       "Bookmark",
       "Remind me…",
+      "Copy link",
       "Mark unread from here",
     ]);
   });
@@ -80,6 +82,18 @@ describe("items", () => {
     expect(item("pin").textContent).toContain("everyone sees it");
     expect(item("bookmark").textContent).toContain("only you");
     expect(item("remind").textContent).toContain("only you");
+  });
+
+  test.each([
+    ["general", "anyone here"],
+    ["private:3", "members only"],
+    ["dm:alice:bob", "members only"],
+  ])("a link copied from %s says it is for %s", (ch, hint) => {
+    addMessage(1);
+    global.channel = ch;
+    open(1);
+    global.channel = "general";
+    expect(item("link").textContent).toContain(hint);
   });
 
   test("labels follow the current state", () => {
@@ -101,6 +115,7 @@ describe("actions", () => {
   test.each([
     ["pin", () => togglePin],
     ["bookmark", () => toggleBookmark],
+    ["link", () => copyMessageLink],
     ["unread", () => markUnread],
   ])("%s runs and closes the menu", (action, fn) => {
     addMessage(7);

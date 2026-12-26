@@ -26,11 +26,8 @@ function openMeetingsModal() {
   title.value = `${CURRENT_USER}'s meeting`;
   document.getElementById("meeting-error").textContent = "";
   // On the server's own machine the link would name that machine to itself.
-  document.getElementById("meeting-local-warning").hidden = ![
-    "localhost",
-    "127.0.0.1",
-    "[::1]",
-  ].includes(globalThis.location.hostname);
+  document.getElementById("meeting-local-warning").hidden =
+    !isLocalOnlyAddress();
   openModal(meetingsModal, { focus: title });
   title.select();
   void loadMeetings();
