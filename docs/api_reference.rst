@@ -273,7 +273,9 @@ Messages
 .. http:get:: /m/(msg_id)
 
    Open the app at one message. This is the address **Copy link** gives. The ID
-   grants nothing: access is checked each time.
+   grants nothing: access is checked each time. A signed-out visitor is sent to
+   ``/login`` and returned here after signing in or signing up, provided that
+   takes less than 15 minutes.
 
    **Requires authentication.**
 

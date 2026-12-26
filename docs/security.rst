@@ -349,8 +349,13 @@ What to be aware of:
 - **Tokens are stored in plaintext** in ``presence.db``, so that a creator can
   copy a link again, as password reset tokens are in ``auth.db``.
 
-A signed-out visitor's destination is kept in the signed session cookie, never
-in a ``next`` parameter, and only a ``/meet/<token>`` path is ever stored, so it
+**Message links** (``/m/<id>``) are different: message IDs are sequential and
+easy to guess, so the link grants nothing. Each open is checked like any other
+read, and a message that is missing, deleted or not the caller's to read gets
+the same 404 page.
+
+For both kinds, a signed-out visitor's destination is kept in the signed session cookie, never
+in a ``next`` parameter, and only a ``/meet/<token>`` or ``/m/<id>`` path is ever stored, so it
 cannot be turned into an open redirect.
 
 Audit logging
