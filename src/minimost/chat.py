@@ -147,11 +147,14 @@ def _max_emoji_size_bytes() -> int:
 _WAL = "PRAGMA journal_mode=WAL"
 _SQL_AVATAR = "SELECT avatar_file FROM user_settings WHERE username = ?"
 _SQL_ENSURE_SETTINGS = "INSERT OR IGNORE INTO user_settings (username) VALUES (?)"
-# Fields the edit / delete / react routes all need to decide whether the caller
-# may act on a message and whether it is still actionable at all.
+# Fields the edit and delete routes need to decide whether the caller may act on
+# a message. They admit only its sender; every other route that takes a message
+# ID uses _readable_message().
 _MSG_LOOKUP_SQL = (
     "SELECT channel, sender, ts, filename, deleted FROM messages WHERE id = ?"
 )
+# Largest integer SQLite can store; binding a bigger one raises OverflowError.
+_MAX_ROWID = 2**63 - 1
 # Identifier prefix for private channels (``"private:<id>"``); see module docstring.
 PRIVATE_CHANNEL_PREFIX = "private:"
 # Reused JSON error body for missing-message responses.
@@ -431,6 +434,47 @@ def _history_start(channel: str, user: str):
     ).fetchone()
     pdb.close()
     return row["history_start_ts"] if row else None
+
+
+def _can_read_since(channel: str, ts: float, user: str) -> bool:
+    """Return ``True`` if *user* may read a message sent to *channel* at *ts*.
+
+    Combines the two halves of read access: being allowed into the channel, and
+    the message not predating a late joiner's :func:`_history_start`.
+    """
+    if not is_valid_channel(channel, user):
+        return False
+    start = _history_start(channel, user)
+    return start is None or ts >= start
+
+
+def _readable_message(db, msg_id: int, user: str, include_deleted: bool = False):
+    """Return message *msg_id* if *user* may read it, else ``None``.
+
+    Every route that takes a message ID from the client must look it up here.
+    IDs are sequential and so easy to guess, and all messages share one table,
+    so nothing else stands between an ID and a conversation the caller is not
+    in.  Callers answer ``None`` with one 404 whatever the reason, so that
+    guessing IDs reveals nothing about which messages exist.
+
+    :param db: Open connection to the message database.
+    :param msg_id: The message's primary key, unchecked.
+    :param user: The requesting username.
+    :param include_deleted: Also return a soft-deleted message.
+    :returns: The row, or ``None`` if the message is missing, deleted, or not
+        the caller's to read.
+    :rtype: sqlite3.Row or None
+    """
+    if not 0 < msg_id <= _MAX_ROWID:
+        return None
+    row = db.execute(
+        "SELECT id, channel, sender, content, filename, ts, deleted"
+        " FROM messages WHERE id = ?",
+        (msg_id,),
+    ).fetchone()
+    if not row or (row["deleted"] and not include_deleted):
+        return None
+    return row if _can_read_since(row["channel"], row["ts"], user) else None
 
 
 # SQL ``LIKE`` treats ``_`` as a single-character wildcard and ``%`` as a
@@ -2207,9 +2251,8 @@ def get_message(msg_id):
     message when rendering a reply thread, since the ``reply_to_id`` column
     stores only the ID rather than the full message content.
 
-    The message is looked up by ``id`` in the shared database; access is then
-    gated on whether the caller may see its channel, so a 404 is returned both
-    when the message does not exist and when the caller cannot access it.
+    A 404 is returned both when the message does not exist and when the caller
+    may not read it (see :func:`_readable_message`).
 
     :param msg_id: The integer primary key of the message to retrieve.
     :type msg_id: int
@@ -2218,26 +2261,17 @@ def get_message(msg_id):
     :rtype: flask.Response (application/json)
 
     :raises: ``404 not found`` — if no message with *msg_id* exists, or the
-        caller may not access its channel.
+        caller may not read it.
     """
     user = session["user"]
     db = get_db()
-    row = db.execute(
-        "SELECT id, channel, sender, content, filename, deleted FROM messages WHERE id = ?",
-        (msg_id,),
-    ).fetchone()
+    # Deleted ones are included: a reply quotes its parent as "[deleted message]".
+    row = _readable_message(db, msg_id, user, include_deleted=True)
     db.close()
     if not row:
         return _NOT_FOUND, 404
-    # With one shared message table the per-user-DB scoping that used to bound
-    # this lookup is gone, so gate on channel visibility explicitly — otherwise
-    # any id could read messages from private channels/DMs the caller isn't in.
-    # Return 404 (not 403) so the endpoint doesn't confirm a message exists.
-    if not is_valid_channel(row["channel"], user):
-        return _NOT_FOUND, 404
-    result = dict(row)
-    result.pop("channel", None)
-    return jsonify(result)
+    fields = ("id", "sender", "content", "filename", "deleted")
+    return jsonify({field: row[field] for field in fields})
 
 
 def _can_access_file(filename: str, user: str) -> bool:
@@ -2248,7 +2282,8 @@ def _can_access_file(filename: str, user: str) -> bool:
     account is the 32-char UUID in its name — an attachment posted to a private
     channel or DM stayed readable by anyone who came across the URL (browser
     history, a pasted link, a proxy log).  Attachments inherit the visibility of
-    the messages that carry them, exactly as ``/message/<id>`` does.
+    the messages that carry them, exactly as ``/message/<id>`` does, including
+    the cutoff for late joiners to a private channel.
 
     :param filename: The stored upload name, as it appears in ``messages``.
     :param user: The requesting username.
@@ -2256,11 +2291,12 @@ def _can_access_file(filename: str, user: str) -> bool:
     """
     db = get_db()
     rows = db.execute(
-        "SELECT DISTINCT channel FROM messages WHERE filename = ?",
+        "SELECT channel, MAX(ts) AS ts FROM messages WHERE filename = ?"
+        " GROUP BY channel",
         (filename,),
     ).fetchall()
     db.close()
-    return any(is_valid_channel(r["channel"], user) for r in rows)
+    return any(_can_read_since(r["channel"], r["ts"], user) for r in rows)
 
 
 @chat_bp.route("/files/<path:filename>", methods=["GET"])
@@ -3195,19 +3231,10 @@ def react(msg_id):
         return "invalid reaction", 400
 
     db = get_db()
-    row = db.execute(_MSG_LOOKUP_SQL, (msg_id,)).fetchone()
-
     # A deleted message is a 404 too: the row survives as a tombstone, but from
     # every caller's point of view the message is gone, and a reaction on one
     # would only ever be visible to whoever raced the delete.
-    if not row or row["deleted"]:
-        db.close()
-        return _NOT_FOUND, 404
-
-    # The message lives in the shared table, so confirm the caller can actually
-    # see its channel before letting them react — otherwise they could react to
-    # (and thereby probe/intrude on) private channels and DMs they're not in.
-    if not is_valid_channel(row["channel"], user):
+    if not _readable_message(db, msg_id, user):
         db.close()
         return _NOT_FOUND, 404
 
@@ -3488,8 +3515,12 @@ def custom_emoji_file(filename):
     return send_from_directory(EMOJI_DIR, filename, max_age=7 * 24 * 3600)
 
 
-def _pins_for_channel(db, channel):
-    """Return *channel*'s pinned messages, most recently pinned first.
+def _pins_for_channel(db, channel, user):
+    """Return the pinned messages of *channel* that *user* may read.
+
+    Most recently pinned first.  Somebody who joined a private channel late does
+    not see pins on messages from before then, just as they do not see those
+    messages in its history.
 
     Shared by the :func:`channel_pins` route and the :func:`pin` toggle (which
     answers with the resulting list so the caller need not re-fetch). Takes an
@@ -3504,10 +3535,10 @@ def _pins_for_channel(db, channel):
         "SELECT m.id, m.channel, m.sender, m.content, m.filename, m.ts, "
         "p.pinned_by, p.pinned_ts "
         "FROM pins p JOIN messages m ON m.id = p.message_id "
-        "WHERE p.channel = ? AND m.deleted = 0 "
+        "WHERE p.channel = ? AND m.deleted = 0 AND m.ts >= ? "
         "ORDER BY p.pinned_ts DESC "
         "LIMIT ?",
-        (channel, MAX_PINS_PER_CHANNEL),
+        (channel, _history_start(channel, user) or 0, MAX_PINS_PER_CHANNEL),
     ).fetchall()
     return [
         {
@@ -3544,7 +3575,8 @@ def channel_pins(channel):
 
     Requires authentication and that the caller may read the channel.  Pins
     belong to the channel rather than to a user, so every member sees the same
-    list.  Also pushed on the SSE stream as the ``pins`` event, so the client
+    list, except that late joiners to a private channel do not see pins on
+    messages from before they joined.  Also pushed on the SSE stream as the ``pins`` event, so the client
     only calls this directly for its first paint.
 
     Message ``content`` is truncated to :data:`PIN_PREVIEW_CHARS`; the panel
@@ -3562,7 +3594,7 @@ def channel_pins(channel):
     if not is_valid_channel(channel, user):
         return "forbidden", 403
     db = get_db()
-    pins = _pins_for_channel(db, channel)
+    pins = _pins_for_channel(db, channel, user)
     db.close()
     return jsonify(pins)
 
@@ -3603,22 +3635,11 @@ def pin(msg_id):
     user = session["user"]
 
     db = get_db()
-    row = db.execute(_MSG_LOOKUP_SQL, (msg_id,)).fetchone()
-
-    # A deleted message is a 404 for the same reason it is one in react(): the
-    # row survives as a tombstone, but the message is gone from every caller's
-    # point of view.
-    if not row or row["deleted"]:
+    row = _readable_message(db, msg_id, user)
+    if not row:
         db.close()
         return _NOT_FOUND, 404
-
     channel = row["channel"]
-    # Messages live in one shared table, so confirm the caller can actually see
-    # the channel — otherwise pinning would be a way to probe private channels
-    # and DMs they are not in.
-    if not is_valid_channel(channel, user):
-        db.close()
-        return _NOT_FOUND, 404
 
     existing = db.execute(
         "SELECT 1 FROM pins WHERE message_id = ?", (msg_id,)
@@ -3641,7 +3662,7 @@ def pin(msg_id):
             (msg_id, channel, user, time()),
         )
 
-    pins = _pins_for_channel(db, channel)
+    pins = _pins_for_channel(db, channel, user)
     db.commit()
     db.close()
 
@@ -3738,10 +3759,7 @@ def bookmark(msg_id):
     user = session["user"]
 
     db = get_db()
-    row = db.execute(_MSG_LOOKUP_SQL, (msg_id,)).fetchone()
-    # Same 404 for "missing", "deleted" and "not yours to read": bookmarking
-    # must not become a way to probe channels the caller cannot see.
-    if not row or row["deleted"] or not is_valid_channel(row["channel"], user):
+    if not _readable_message(db, msg_id, user):
         db.close()
         return _NOT_FOUND, 404
 
@@ -3864,10 +3882,7 @@ def set_reminder():
 
     db = get_db()
     try:
-        row = db.execute(_MSG_LOOKUP_SQL, (msg_id,)).fetchone()
-        # Same 404 for "missing", "deleted" and "not yours to read", as for
-        # bookmarks: a reminder must not become a way to probe channels.
-        if not row or row["deleted"] or not is_valid_channel(row["channel"], user):
+        if not _readable_message(db, msg_id, user):
             return _NOT_FOUND, 404
         moved = db.execute(
             "UPDATE reminders SET remind_at = ?, created_ts = ?"
@@ -4043,19 +4058,15 @@ def mark_unread(msg_id):
 
     :param msg_id: The message to mark unread from.
     :returns: JSON ``{"channel": str, "last_read_ts": float}``.
-    :raises: ``404`` — no such message, or it was deleted.
-    :raises: ``403`` — the user cannot read the message's channel.
+    :raises: ``404`` — no such message, it was deleted, or the user cannot read
+        it.
     """
     user = session["user"]
     db = get_db()
     try:
-        row = db.execute(
-            "SELECT channel, ts, deleted FROM messages WHERE id = ?", (msg_id,)
-        ).fetchone()
-        if not row or row["deleted"]:
-            return "not found", 404
-        if not is_valid_channel(row["channel"], user):
-            return "forbidden", 403
+        row = _readable_message(db, msg_id, user)
+        if not row:
+            return _NOT_FOUND, 404
         prev = db.execute(
             "SELECT MAX(ts) FROM messages WHERE channel = ? AND ts < ?",
             (row["channel"], row["ts"]),

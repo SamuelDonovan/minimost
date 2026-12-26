@@ -254,7 +254,8 @@ Messages
    :>json string content: Message text.
    :>json string filename: Image filename or null.
    :>json integer deleted: Soft-delete flag.
-   :status 404: Message not found.
+   :status 404: No such message, or the caller may not read it. That includes
+       private-channel messages from before they joined.
 
 .. http:post:: /edit/(msg_id)
 
@@ -697,8 +698,7 @@ Read Receipts
    :param msg_id: Integer message ID.
    :>json string channel: The message's channel.
    :>json number last_read_ts: The new watermark (epoch seconds).
-   :status 403: Caller cannot read the message's channel.
-   :status 404: Message not found or deleted.
+   :status 404: Message not found, deleted, or not the caller's to read.
 
 .. http:get:: /read_receipts/(channel)
 

@@ -314,7 +314,9 @@ before touching the database:
 
 This guard is applied consistently to the polling endpoint
 (:func:`minimost.chat.messages`), to ``search_messages`` (which additionally
-confines results to the set of channels the caller may read), and to
+confines results to the set of channels the caller may read), to every route
+that takes a message ID (which also applies the late-joiner cutoff, and answers
+one identical ``404`` for a missing, deleted or unreadable message), and to
 ``channel_members``, so a crafted channel name cannot surface another user's
 DMs or a private channel they don't belong to. All queries are parameterised, so
 the channel identifier is never interpolated into SQL.

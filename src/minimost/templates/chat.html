@@ -3875,7 +3875,9 @@ function loadQuotedMsg(msgId, replyToId) {
     fetch(`/message/${replyToId}`)
         .then(r => r.ok ? r.json() : null)
         .then(data => {
-            if (!data) return;
+            // Refused, for example when the parent is from before the viewer
+            // joined this private channel: handled like a failed request below.
+            if (!data) throw new Error("quoted message unavailable");
             quotedMsgCache[replyToId] = data;
             renderQuotedBlock(containerId, data);
         })
