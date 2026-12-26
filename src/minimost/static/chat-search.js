@@ -315,16 +315,27 @@ function _trimUrlPunctuation(url) {
   return url;
 }
 
+// True when *href* is a MiniMost meeting link (chat-meetings.js), whichever
+// address of the server it was copied from.
+function isMeetingUrl(href) {
+  return /^https?:\/\/[^/?#]+\/meet\/[\w-]+$/i.test(href);
+}
+
 // Wrap every URL in already-escaped *safe* HTML in an anchor.
 //
 // A bare `www.example.com` has no scheme, so using the matched text as the
 // href made it a *relative* URL: the browser resolved it against the app's own
 // origin and the link led to a 404 on MiniMost instead of to the site.
+//
+// One of this server's meeting links opens in the current tab: a second tab
+// would put the same person in the call twice, competing for its signals.
 function _linkifyEscaped(safe) {
   return safe.replace(_URL_REGEX, (match) => {
     const url = _trimUrlPunctuation(match);
     const href = /^www\./i.test(url) ? `https://${url}` : url;
     const trailing = match.slice(url.length);
+    if (isMeetingUrl(href) && href.startsWith(`${globalThis.location.origin}/`))
+      return `<a href="${href}" class="meeting-link">${url}</a>${trailing}`;
     return `<a href="${href}" target="_blank" rel="noopener noreferrer">${url}</a>${trailing}`;
   });
 }
@@ -860,6 +871,8 @@ function closeAllModalsAndFocusChat() {
   closeSettings();
   if (typeof closeAccount === "function") closeAccount();
   if (typeof closeStatusEditor === "function") closeStatusEditor();
+  if (typeof closeMeetingsModal === "function") closeMeetingsModal();
+  if (typeof closeMeetingPrompt === "function") closeMeetingPrompt();
 
   // Reset DM input state
   if (dmUsersInput) {
@@ -1724,8 +1737,11 @@ async function attachPreview(msgEl) {
   msgEl.dataset.previewLoading = "1";
   try {
     // Priority 1: HTTP link in message text (Bitbucket file or pull request /
-    // text file / OG)
-    const firstLink = msgEl.querySelector(".text a[href^='http']");
+    // text file / OG). A meeting link has nothing to preview: fetched by the
+    // server, it is only ever the login page.
+    const firstLink = [...msgEl.querySelectorAll(".text a[href^='http']")].find(
+      (a) => !isMeetingUrl(a.href),
+    );
     if (firstLink) {
       let data;
       try {

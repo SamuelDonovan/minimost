@@ -50,8 +50,8 @@ Requires:       python3-flask
 
 %description
 MiniMost is a small, self-hosted team chat server: channels, direct messages,
-file sharing, reactions, message search, and one-to-one voice/video calling
-over WebRTC. It depends only on Flask at runtime, stores everything in SQLite,
+file sharing, reactions, message search, and voice calls, screen sharing and
+meeting links over WebRTC. It depends only on Flask at runtime, stores everything in SQLite,
 and serves a dependency-free vanilla-JavaScript web client. A bundled pure-Python
 STUN server and an auto-provisioned local TLS certificate make LAN calling work
 with no external services.

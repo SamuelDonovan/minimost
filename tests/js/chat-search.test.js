@@ -200,6 +200,40 @@ describe("formatText()", () => {
     expect(result).toContain('<a href="https://example.com"');
     expect(result).toContain('target="_blank"');
   });
+  test("this server's meeting links open in the current tab", () => {
+    const result = formatText(`join ${location.origin}/meet/aB_c-1.`);
+    expect(result).toContain(
+      `<a href="${location.origin}/meet/aB_c-1" class="meeting-link">`,
+    );
+    expect(result).not.toContain("_blank");
+  });
+  test("a meeting link to another address opens a new tab", () => {
+    const result = formatText("join https://other.example/meet/abc");
+    expect(result).toContain('target="_blank"');
+  });
+  test("only a bare /meet/<token> address is a meeting link", () => {
+    expect(isMeetingUrl("https://a.example/meet/abc")).toBe(true);
+    expect(isMeetingUrl("https://a.example/meet/")).toBe(false);
+    expect(isMeetingUrl("https://a.example/x/meet/abc")).toBe(false);
+    expect(isMeetingUrl("https://a.example/meet/abc/join")).toBe(false);
+  });
+  test("a meeting link is not previewed, but the next link is", async () => {
+    const msg = document.createElement("div");
+    msg.innerHTML =
+      '<div class="text"><a href="https://a.example/meet/abc">m</a></div>';
+    fetch.mockClear();
+    await attachPreview(msg);
+    expect(fetch).not.toHaveBeenCalled();
+
+    const both = document.createElement("div");
+    both.innerHTML =
+      '<div class="text"><a href="https://a.example/meet/abc">m</a>' +
+      '<a href="https://b.example/">b</a></div>';
+    await attachPreview(both);
+    expect(fetch).toHaveBeenCalledWith(
+      `/link_preview?url=${encodeURIComponent("https://b.example/")}`,
+    );
+  });
   test("plain text passes through untransformed", () => {
     expect(formatText("no markup")).toBe("no markup");
   });

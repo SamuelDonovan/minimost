@@ -42,7 +42,6 @@ from flask import (
     current_app,
     g,
     jsonify,
-    redirect,
     render_template,
     request,
     send_file,
@@ -62,6 +61,7 @@ from .auth import auth_bp
 from .calls import calls_bp
 from .chat import chat_bp
 from .events import events_bp
+from .meetings import meetings_bp
 from .paths import data_dir, settings_file
 from .presence import presence_bp
 
@@ -397,7 +397,7 @@ def _enforce_idle_timeout():
         # Mirror login_required's behaviour: send the caller to /login. A
         # fetch() poll follows the redirect, sees the login page, and the
         # frontend navigates there — the same path as any invalid session.
-        return redirect("/login")
+        return auth_mod.redirect_to_login()
     if request.endpoint not in _PASSIVE_ENDPOINTS:
         session["_last_active"] = now
 
@@ -416,7 +416,7 @@ def _enforce_session_epoch():
         return None
     session.clear()
     audit.session_revoked(user)
-    return redirect("/login")
+    return auth_mod.redirect_to_login()
 
 
 def _enforce_csrf():
@@ -525,7 +525,7 @@ def _signal_state_change(response):
     if (
         request.method in ("POST", "PUT", "PATCH", "DELETE")
         and response.status_code < 400
-        and request.blueprint in ("chat", "presence", "calls")
+        and request.blueprint in ("chat", "presence", "calls", "meetings")
         and not g.get("skip_event_signal")
     ):
         presence.bump_event_signal()
@@ -645,7 +645,8 @@ def create_app():
     5. **Register blueprints** — :data:`auth_bp <minimost.auth.auth_bp>`,
        :data:`calls_bp <minimost.calls.calls_bp>`,
        :data:`chat_bp <minimost.chat.chat_bp>`,
-       :data:`events_bp <minimost.events.events_bp>`, and
+       :data:`events_bp <minimost.events.events_bp>`,
+       :data:`meetings_bp <minimost.meetings.meetings_bp>`, and
        :data:`presence_bp <minimost.presence.presence_bp>`.
 
     The ``auth.db`` and ``presence.db`` databases are also initialised as a
@@ -737,6 +738,7 @@ def create_app():
     app.register_blueprint(calls_bp)
     app.register_blueprint(chat_bp)
     app.register_blueprint(events_bp)
+    app.register_blueprint(meetings_bp)
     app.register_blueprint(presence_bp)
 
     presence.reset_all_offline()

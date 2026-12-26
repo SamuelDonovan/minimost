@@ -30,6 +30,8 @@ Example (showing all available keys with their defaults)::
         "max_avatar_size_mb": 5,
         "max_emoji_size_kb": 512,
         "stun_port": 3478,
+        "meetings_enabled": true,
+        "meeting_max_participants": 10,
         "max_login_attempts": 5,
         "lockout_duration_minutes": 15,
         "password_min_length": 15,
@@ -46,7 +48,8 @@ Example (showing all available keys with their defaults)::
             "send": [240, 60],
             "avatar": [60, 3600],
             "emoji": [60, 3600],
-            "create_channel": [60, 3600]
+            "create_channel": [60, 3600],
+            "create_meeting": [60, 3600]
         }
     }
 
@@ -161,6 +164,22 @@ content. The two are independent, so you can cap by age, by size, or both.
     IANA-assigned STUN port). Avoid the OS ephemeral range
     (typically ``32768``–``60999`` on Linux) to prevent bind collisions.
     Changes require a **server restart** to take effect.
+
+``meetings_enabled``
+    Whether meeting links (:mod:`minimost.meetings`) can be created and used.
+    Defaults to ``true``. ``false`` hides the **New meeting** button from pages
+    loaded afterwards and makes every existing link answer ``404``; people
+    already in a meeting stay in it. Read fresh on each request, so changes take
+    effect without a restart.
+
+``meeting_max_participants``
+    The most people who may be in one meeting at once. Must be an integer of at
+    least ``2``; anything else falls back to the default of ``10``. Every
+    participant holds a direct connection to every other one, and a shared
+    screen is sent separately to each viewer at up to 6 Mbps, so sharing to nine
+    people can need about 54 Mbps of upload. Raise it only on a network that can
+    carry that. Read fresh on each request, so changes take effect without a
+    restart.
 
 ``max_login_attempts``
     Number of **consecutive failed login attempts** allowed against an existing
@@ -299,9 +318,10 @@ content. The two are independent, so you can cap by age, by size, or both.
     - ``avatar`` — ``[60, 3600]`` (60/hour per user)
     - ``emoji`` — ``[60, 3600]`` (60/hour per user — custom emoji uploads)
     - ``create_channel`` — ``[60, 3600]`` (60/hour per user)
+    - ``create_meeting`` — ``[60, 3600]`` (60/hour per user)
 
     Login, signup, and password-reset are keyed by client IP; send, avatar,
-    emoji, and create_channel by the logged-in user. Read fresh on each request (cached by
+    emoji, create_channel, and create_meeting by the logged-in user. Read fresh on each request (cached by
     file mtime), so changes take effect without a restart.
 
     .. note::

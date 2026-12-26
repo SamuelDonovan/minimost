@@ -29,6 +29,8 @@
     const CSRF_TOKEN = "{{ csrf_token() }}";
     const INITIAL_CUSTOM_EMOJIS = {{ custom_emojis | tojson }};
     const SERVER_PREFERENCES = {{ preferences | tojson }};
+    // Set when the page was opened from a meeting link; see chat-meetings.js.
+    const PENDING_MEETING = {{ meeting | tojson }};
 </script>
 
 <button id="sidebar-backdrop" aria-label="Close sidebar" onclick="closeSidebar()"></button>
@@ -45,6 +47,16 @@
             </svg>
         </button>
     </div>
+
+    {% if meetings_enabled %}
+    <button type="button" id="new-meeting-btn" class="icon-btn">
+        <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
+            <path d="M4.715 6.542 3.343 7.914a3 3 0 1 0 4.243 4.243l1.828-1.829A3 3 0 0 0 8.586 5.5L8 6.086a1 1 0 0 0-.154.199 2 2 0 0 1 .861 3.337L6.88 11.45a2 2 0 1 1-2.83-2.83l.793-.792a4 4 0 0 1-.128-1.287z"/>
+            <path d="M6.586 4.672A3 3 0 0 0 7.414 9.5l.775-.776a2 2 0 0 1-.896-3.346L9.12 3.55a2 2 0 1 1 2.83 2.83l-.793.792c.112.42.155.855.128 1.287l1.372-1.372a3 3 0 1 0-4.243-4.243z"/>
+        </svg>
+        <span class="icon-text">New meeting</span>
+    </button>
+    {% endif %}
 
     <div id="sidebar-dynamic"></div>
 
@@ -523,6 +535,47 @@
     </dialog>
 </div>
 
+<!-- Meetings: create a link, and the list of your live ones -->
+<div id="meetings-modal" class="modal">
+    <dialog open class="modal-content" aria-modal="true" aria-labelledby="meetings-title">
+        <div class="modal-header">
+            <h3 id="meetings-title">New meeting</h3>
+            <button class="modal-close-x" onclick="closeMeetingsModal()" title="Close" aria-label="Close">&#x2715;</button>
+        </div>
+        <p class="settings-hint">Anyone with an account here can join from the link, by voice and screen share.</p>
+        <p id="meeting-local-warning" class="meeting-warning" hidden>You have MiniMost open at an address that only works on this computer, so a link copied from here will not work for anyone else. Open it at the server's network address first.</p>
+        <form id="meeting-form">
+            <label for="meeting-title">Title</label>
+            <input type="text" id="meeting-title" maxlength="80" autocomplete="off">
+            <label for="meeting-expiry">Link works for</label>
+            <select id="meeting-expiry">
+                <option value="1">1 hour</option>
+                <option value="24" selected>24 hours</option>
+                <option value="168">7 days</option>
+            </select>
+            <div id="meeting-error" class="meeting-error" role="alert"></div>
+            <button type="submit" id="meeting-create-btn" class="meeting-primary">Create link</button>
+        </form>
+        <h4 id="meeting-list-head" hidden>Your meetings</h4>
+        <ul id="meeting-list"></ul>
+    </dialog>
+</div>
+
+<!-- Join prompt, opened by a meeting link -->
+<div id="meeting-join-modal" class="modal">
+    <dialog open class="modal-content" aria-modal="true" aria-labelledby="meeting-join-title">
+        <div class="modal-header">
+            <h3 id="meeting-join-title"></h3>
+            <button class="modal-close-x" onclick="closeMeetingPrompt()" title="Close" aria-label="Close">&#x2715;</button>
+        </div>
+        <p>You will join this meeting as <b id="meeting-join-user"></b>.</p>
+        <div class="modal-actions">
+            <button type="button" id="meeting-join-btn" class="meeting-primary">Join</button>
+            <button type="button" onclick="closeMeetingPrompt()">Not now</button>
+        </div>
+    </dialog>
+</div>
+
 <!-- Create Private Channel Modal -->
 <div id="create-private-ch-modal" class="modal">
     <dialog open class="modal-content" aria-modal="true" aria-labelledby="create-private-ch-title">
@@ -994,6 +1047,19 @@
             <li><kbd>V</kbd> – Switch layout · <kbd>F</kbd> – Fullscreen · <kbd>Esc</kbd> – Minimize</li>
         </ul>
         </section>
+
+        {% if meetings_enabled %}
+        <section class="help-sect">
+        <h3 class="help-section">Meetings</h3>
+        <ul>
+            <li>Click <b>New meeting</b> at the top of the sidebar to create a link, then copy it to whoever should join</li>
+            <li>Anyone with an account can join from the link, by voice and screen share; people without one can sign up on the way</li>
+            <li>You can join first and wait: a meeting stays open until the last person leaves, and the link works again after that</li>
+            <li>A link lasts 1 hour, 24 hours or 7 days. <b>Revoke</b> stops anybody else joining, but people already in the meeting stay</li>
+            <li>If you refresh or drop out, open the same link to rejoin</li>
+        </ul>
+        </section>
+        {% endif %}
 
         <section class="help-sect">
         <h3 class="help-section">Channels &amp; DMs</h3>
@@ -3976,6 +4042,7 @@ async function revealMessage(msgChannel, msgId, ts) {
 <script src="{{ url_for('static', filename='chat-notify.js') }}"></script>
 <script src="{{ url_for('static', filename='chat-status.js') }}"></script>
 <script src="{{ url_for('static', filename='chat-calls.js') }}"></script>
+<script src="{{ url_for('static', filename='chat-meetings.js') }}"></script>
 <script src="{{ url_for('static', filename='chat-events.js') }}"></script>
 <script src="{{ url_for('static', filename='auth-password-rules.js') }}"></script>
 <script src="{{ url_for('static', filename='auth-password-field.js') }}"></script>

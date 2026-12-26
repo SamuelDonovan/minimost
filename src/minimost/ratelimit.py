@@ -68,6 +68,7 @@ from .paths import settings_file
 #   send          240/min  per user — message + attachment flood (4/s sustained).
 #   avatar         60/hour per user — avatar upload churn.
 #   create_channel 60/hour per user — private-channel creation spam.
+#   create_meeting 60/hour per user — meeting-link creation spam.
 DEFAULT_LIMITS = {
     "login": (60, 60),
     "signup": (20, 3600),
@@ -76,6 +77,7 @@ DEFAULT_LIMITS = {
     "avatar": (60, 3600),
     "emoji": (60, 3600),
     "create_channel": (60, 3600),
+    "create_meeting": (60, 3600),
 }
 
 # Default cap on concurrently-open /events SSE streams per user. A browser holds

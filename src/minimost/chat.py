@@ -1683,6 +1683,7 @@ def delete_account():
     pdb.execute("DELETE FROM typing WHERE user = ?", (user,))
     pdb.execute("DELETE FROM private_channel_members WHERE username = ?", (user,))
     pdb.execute("DELETE FROM call_participants WHERE username = ?", (user,))
+    pdb.execute("DELETE FROM meetings WHERE created_by = ?", (user,))
     pdb.commit()
     pdb.close()
 
@@ -4504,6 +4505,27 @@ def _load_notification_sounds(path: Path = NOTIFICATION_SOUND_INDEX) -> List[dic
 NOTIFICATION_SOUNDS = _load_notification_sounds()
 
 
+def render_app(meeting=None):
+    """Render ``chat.html``, the single-page app, for the current user.
+
+    :param meeting: The ``token`` and ``title`` of a meeting to open the page
+        with a prompt to join, from ``GET /meet/<token>``.
+    :type meeting: dict or None
+    :returns: The rendered page.
+    :rtype: str
+    """
+    from .meetings import meetings_enabled
+
+    return render_template(
+        "chat.html",
+        notif_sounds=NOTIFICATION_SOUNDS,
+        custom_emojis=custom_emoji_list(),
+        preferences=load_preferences(session["user"]),
+        meeting=meeting,
+        meetings_enabled=meetings_enabled(),
+    )
+
+
 @chat_bp.route("/", methods=["GET"])
 @auth.login_required
 def index():
@@ -4519,9 +4541,4 @@ def index():
     :returns: A rendered HTML response.
     :rtype: flask.Response (text/html)
     """
-    return render_template(
-        "chat.html",
-        notif_sounds=NOTIFICATION_SOUNDS,
-        custom_emojis=custom_emoji_list(),
-        preferences=load_preferences(session["user"]),
-    )
+    return render_app()

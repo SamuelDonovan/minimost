@@ -889,6 +889,70 @@ Private Channels
    :status 200: Returns ``"ok"``; user removed from channel.
    :status 403: User is not a member of the channel.
 
+Meetings
+--------
+
+A meeting is a link that anyone with an account can join by. The link lasts
+until it expires or is revoked; the call held there is an ordinary call whose
+channel is ``meeting:<id>``. Unknown, expired and revoked tokens all return the
+same ``404``, as does every link while ``meetings_enabled`` is ``false``.
+
+.. http:post:: /meetings
+
+   Create a meeting. Rate limited per user (``create_meeting``).
+
+   **Requires authentication.**
+
+   :<json string title: Up to 80 characters.
+   :<json int expires_in_hours: ``1``, ``24`` (the default) or ``168``.
+   :>json int id: Meeting ID.
+   :>json string token: The link is ``<origin>/meet/<token>``.
+   :>json string title: The title, with runs of whitespace collapsed.
+   :>json float created_ts: Unix timestamp.
+   :>json float expires_ts: Unix timestamp.
+   :status 400: Missing or invalid ``title`` or ``expires_in_hours``.
+   :status 404: Meetings are turned off.
+   :status 429: Too many meetings created.
+
+.. http:get:: /meetings
+
+   List the caller's own meetings that can still be joined, newest first.
+
+   **Requires authentication.**
+
+   :>json array: Meetings, as ``POST /meetings`` returns them.
+
+.. http:post:: /meetings/(int:meeting_id)/revoke
+
+   Stop the link from admitting anybody else. People already in the call stay.
+
+   **Requires authentication.**
+
+   :status 403: The caller did not create the meeting.
+   :status 404: No such meeting.
+
+.. http:get:: /meet/(token)
+
+   Open the app with a prompt to join. Changes nothing. A signed-out visitor is
+   sent to ``/login`` and returned here after signing in or signing up, provided
+   that takes less than 15 minutes.
+
+   :status 404: The link is not valid.
+
+.. http:post:: /meet/(token)/join
+
+   Join the meeting's call, starting one if nobody is there. Nothing rings.
+
+   **Requires authentication.**
+
+   :>json string call_id: UUID of the call.
+   :>json string channel: ``meeting:<id>``.
+   :>json string title: The meeting's title.
+   :>json array participants: Usernames now on the call.
+   :>json int last_signal_id: Where to start polling for signals.
+   :status 404: The link is not valid.
+   :status 409: The meeting is full (``meeting_max_participants``).
+
 Files
 -----
 

@@ -93,7 +93,8 @@ _Full-text message search with highlighted results._
 - ⏰ **Reminders** — choose **⋯ → Remind me…** on any message to be reminded about it later: in 20 minutes, in an hour, tomorrow morning, next week, or any date and time you pick. When the time comes you get a notification that jumps straight to the message. Only you are reminded; nobody else is told.
 - 👀 **Presence, status & @mentions** — see who's online, watch the typing dots, and ping the right person with an @mention (or `@everyone` / `@here` for the whole channel). Set a status message with an emoji ("In a meeting", "Out sick") that clears itself after a time you choose. Mentions alert you with a sound and desktop notification even while the tab is focused, and read receipts show who's seen your messages.
 - 📬 **Unread tracking** — channels with new messages stand out in the sidebar, and you can mark a message unread to come back to it later.
-- 📞 **Voice, video & screen sharing** — jump on a call or share your screen right from the chat in any DM or private channel. Calls grow into group calls with the in-call "Add person" button, and participant tiles reflow automatically with live speaking indicators.
+- 📞 **Voice & screen sharing** — jump on a call or share your screen right from the chat in any DM or private channel. Calls grow into group calls with the in-call "Add person" button, and participant tiles reflow automatically with live speaking indicators.
+- 🔗 **Meeting links** — create a link that anyone with an account can use to join a voice and screen-share meeting, even if they have to log in or sign up first. Links last an hour, a day or a week, and can be revoked at any time.
 - 🛡️ **LAN-first, peer-to-peer media** — call and screen-share media is sent directly between participants over WebRTC and never touches the server. A small bundled STUN server means there's nothing external to configure — it even works on fully air-gapped LANs.
 - 🎨 **Make it yours** — upload a profile avatar (or use the default initials), pick a display-name colour and a dark, light or high-contrast theme, and hide DM threads you're done with (they reappear if a new message arrives).
 - 🔔 **Notifications, your way** — choose per channel whether to be notified of every message, only mentions, or nothing, and mute noisy channels entirely. Desktop and sound alerts can be switched off with one click, and you can pick your new-message sound from thirty originals.
@@ -119,18 +120,18 @@ MiniMost is released under the [MIT License](https://github.com/SamuelDonovan/mi
 
 MiniMost trades breadth of features for something most chat platforms can't offer: it's fully open, runs on your own private network with no external services, and installs in one command. Here's how it lines up against common alternatives.
 
-|                              | **MiniMost**                 | **Mattermost**                           | **Cisco Jabber**                  | **Microsoft Teams**        | **Slack**                        | **Skype**¹                               |
-| ---------------------------- | ---------------------------- | ---------------------------------------- | --------------------------------- | -------------------------- | -------------------------------- | ---------------------------------------- |
-| **License**                  | MIT                          | Open core (source-available + paid EE)   | Proprietary                       | Proprietary                | Proprietary                      | Proprietary                              |
-| **Source open & auditable**  | ✅ Fully — every line public | ⚠️ Core only; enterprise features closed | ❌                                | ❌                         | ❌                               | ❌                                       |
-| **Cost**                     | Free, forever                | Free core; paid tiers                    | Paid (Cisco licensing)            | Paid (Microsoft 365 plans) | Freemium; paid per-seat tiers    | Was free                                 |
-| **User / seat limit**        | Unlimited                    | Free Team Ed. capped (≤250 users)        | Per-license                       | Per-license                | Free tier limited; paid per-seat | n/a                                      |
-| **Self-host on private LAN** | ✅                           | ✅                                       | ⚠️ On-prem, needs Cisco UC infra  | ❌ Cloud (SaaS)            | ❌ Cloud (SaaS)                  | ⚠️ Consumer cloud; SfB Server is on-prem |
-| **Works fully air-gapped**   | ✅                           | ⚠️ Possible, with effort                 | ⚠️                                | ❌                         | ❌                               | ❌                                       |
-| **Database**                 | SQLite (bundled, file-based) | PostgreSQL (external, you run it)        | Cisco UC backend                  | Microsoft cloud            | Slack cloud                      | Microsoft cloud                          |
-| **Runtime dependencies**     | Python + Flask               | Go binary + DB + reverse proxy           | CUCM / IM&P servers               | Microsoft 365 tenant       | Internet account                 | Internet account                         |
-| **Ease of setup**            | One `pip`/`dnf` command      | Moderate (DB, config, proxy)             | Heavy (enterprise infrastructure) | Account signup             | Account signup                   | n/a                                      |
-| **Voice / video / screen**   | ✅ P2P WebRTC over LAN       | ⚠️ Via calls plugin / integrations       | ✅                                | ✅                         | ✅                               | ✅                                       |
+|                              | **MiniMost**                                      | **Mattermost**                           | **Cisco Jabber**                  | **Microsoft Teams**        | **Slack**                        | **Skype**¹                               |
+| ---------------------------- | ------------------------------------------------- | ---------------------------------------- | --------------------------------- | -------------------------- | -------------------------------- | ---------------------------------------- |
+| **License**                  | MIT                                               | Open core (source-available + paid EE)   | Proprietary                       | Proprietary                | Proprietary                      | Proprietary                              |
+| **Source open & auditable**  | ✅ Fully — every line public                      | ⚠️ Core only; enterprise features closed | ❌                                | ❌                         | ❌                               | ❌                                       |
+| **Cost**                     | Free, forever                                     | Free core; paid tiers                    | Paid (Cisco licensing)            | Paid (Microsoft 365 plans) | Freemium; paid per-seat tiers    | Was free                                 |
+| **User / seat limit**        | Unlimited                                         | Free Team Ed. capped (≤250 users)        | Per-license                       | Per-license                | Free tier limited; paid per-seat | n/a                                      |
+| **Self-host on private LAN** | ✅                                                | ✅                                       | ⚠️ On-prem, needs Cisco UC infra  | ❌ Cloud (SaaS)            | ❌ Cloud (SaaS)                  | ⚠️ Consumer cloud; SfB Server is on-prem |
+| **Works fully air-gapped**   | ✅                                                | ⚠️ Possible, with effort                 | ⚠️                                | ❌                         | ❌                               | ❌                                       |
+| **Database**                 | SQLite (bundled, file-based)                      | PostgreSQL (external, you run it)        | Cisco UC backend                  | Microsoft cloud            | Slack cloud                      | Microsoft cloud                          |
+| **Runtime dependencies**     | Python + Flask                                    | Go binary + DB + reverse proxy           | CUCM / IM&P servers               | Microsoft 365 tenant       | Internet account                 | Internet account                         |
+| **Ease of setup**            | One `pip`/`dnf` command                           | Moderate (DB, config, proxy)             | Heavy (enterprise infrastructure) | Account signup             | Account signup                   | n/a                                      |
+| **Voice / video / screen**   | ✅ Voice & screen, P2P over LAN (no camera video) | ⚠️ Via calls plugin / integrations       | ✅                                | ✅                         | ✅                               | ✅                                       |
 
 ¹ Consumer Skype retired May 2025; Skype for Business Server is on-prem (end of support Oct 2025).
 
@@ -284,7 +285,7 @@ Set `MINIMOST_DATA_DIR` to use any other folder, for example `MINIMOST_DATA_DIR=
 
 > **Upgrading from 0.0.4 or earlier?** Those releases kept data inside the Python installation, where upgrading Python or uninstalling MiniMost could delete it. MiniMost keeps using that folder if it finds data there, and prints a warning at startup that says where it is and how to move it.
 
-> **Note:** HTTPS is required for voice and video calling (browsers only allow camera/microphone and WebRTC access in secure contexts). The certificate is generated in pure Python (standard library only — no `openssl` binary required), so this works the same on Linux, macOS, and Windows.
+> **Note:** HTTPS is required for voice calling and screen sharing (browsers only allow microphone, screen capture and WebRTC access in secure contexts). The certificate is generated in pure Python (standard library only — no `openssl` binary required), so this works the same on Linux, macOS, and Windows.
 
 > **Note:** Calls and screen shares connect peers directly over WebRTC. For this to work, peers must be on the **same LAN/subnet** and able to reach each other (and the bundled STUN server on UDP `3478`, configurable via `stun_port` in `settings.json`) over UDP. No public STUN/TURN server is used, so calls work on air-gapped networks, but they will not traverse the public internet or connect peers on different subnets.
 
@@ -293,8 +294,8 @@ Set `MINIMOST_DATA_DIR` to use any other folder, for example `MINIMOST_DATA_DIR=
 | Port                                  | Protocol | Open on          | Required for                                            | Notes                                                                                              |
 | ------------------------------------- | -------- | ---------------- | ------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
 | `6767` (Gunicorn) / `5000` (dev)      | TCP      | Server (inbound) | Everything — web UI, chat, file uploads, call signaling | The only port needed for text chat. Set via `--port` or `gunicorn.conf.py`.                        |
-| `3478`                                | UDP      | Server (inbound) | Voice/video calls & screen sharing                      | Bundled STUN server. Set via `stun_port` in `settings.json`.                                       |
-| Ephemeral UDP (Linux `32768`–`60999`) | UDP      | Between clients  | WebRTC media (audio/video/screen)                       | Peer-to-peer, browser-chosen; only matters if clients run host firewalls or sit on segmented LANs. |
+| `3478`                                | UDP      | Server (inbound) | Voice calls & screen sharing                            | Bundled STUN server. Set via `stun_port` in `settings.json`.                                       |
+| Ephemeral UDP (Linux `32768`–`60999`) | UDP      | Between clients  | WebRTC media (audio/screen)                             | Peer-to-peer, browser-chosen; only matters if clients run host firewalls or sit on segmented LANs. |
 
 No outbound internet access is required (no external database, no public STUN/TURN) — MiniMost runs fully air-gapped. There is **no TURN relay**, so peers must be on the same LAN/subnet, and SQLite is file-based so there is no database port. See the [deployment docs](https://github.com/SamuelDonovan/minimost/blob/main/docs/deployment.rst) for an administrator setup checklist plus `firewalld` / `ufw` examples.
 
@@ -333,6 +334,8 @@ The shipped file:
   "max_avatar_size_mb": 5,
   "max_emoji_size_kb": 512,
   "stun_port": 3478,
+  "meetings_enabled": true,
+  "meeting_max_participants": 10,
   "max_login_attempts": 5,
   "lockout_duration_minutes": 15,
   "password_min_length": 15,
@@ -352,7 +355,8 @@ The shipped file:
     "send": [240, 60],
     "avatar": [60, 3600],
     "emoji": [60, 3600],
-    "create_channel": [60, 3600]
+    "create_channel": [60, 3600],
+    "create_meeting": [60, 3600]
   }
 }
 ```
@@ -373,6 +377,8 @@ MiniMost also includes built-in **denial-of-service throttles** (no external dep
 | `max_avatar_size_mb`         | `5`           | Largest profile picture upload, in MB. Restart required.                                                                                   |
 | `max_emoji_size_kb`          | `512`         | Largest custom emoji image, in KB. Restart required.                                                                                       |
 | `stun_port`                  | `3478`        | UDP port of the bundled STUN server used by calls and screen sharing (`1`–`65535`). Restart required.                                      |
+| `meetings_enabled`           | `true`        | Whether meeting links can be created and used. `false` turns them all off. No restart needed.                                              |
+| `meeting_max_participants`   | `10`          | Most people in one meeting (at least 2). Everyone connects to everyone else, so raise it with care. No restart needed.                     |
 | `max_login_attempts`         | `5`           | Failed logins in a row before an account is locked. `0` disables lockout. No restart needed.                                               |
 | `lockout_duration_minutes`   | `15`          | How long a locked account stays locked. No restart needed.                                                                                 |
 | `password_min_length`        | `15`          | Minimum password length. Can be raised, never lowered below 15. No restart needed.                                                         |

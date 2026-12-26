@@ -44,13 +44,15 @@ The factory is responsible for:
 2. Setting the upload-size limit (``MAX_CONTENT_LENGTH``) from
    ``max_upload_size_mb`` in ``settings.json`` (default 25 MiB).
 3. Injecting the version string into the Jinja2 context.
-4. Registering the four Blueprints:
+4. Registering the Blueprints:
 
    - :mod:`minimost.auth` — authentication routes.
    - :mod:`minimost.chat` — messaging routes.
    - :mod:`minimost.presence` — presence, typing, and reaction routes.
-   - :mod:`minimost.calls` — voice/video calling lifecycle and WebRTC
+   - :mod:`minimost.calls` — voice calling lifecycle and WebRTC
      signalling routes.
+   - :mod:`minimost.events` — the Server-Sent Events push stream.
+   - :mod:`minimost.meetings` — meeting links.
 
 5. Resetting all presence records to ``"offline"`` and all in-progress call
    records to ``"ended"`` (and clearing stale signalling rows) so stale state
@@ -190,9 +192,10 @@ Shared State: auth.db and presence.db
 - **Private channels** — ``private_channels`` and ``private_channel_members``
   (the latter carries each member's ``history_start_ts``).
 - **Call state** — ``calls`` and ``call_participants`` track the full
-  lifecycle of every voice/video call; ``call_signals`` relays WebRTC
+  lifecycle of every call; ``call_signals`` relays WebRTC
   offer/answer/ICE-candidate messages between peers during connection setup.
   Media itself flows peer-to-peer over WebRTC and never touches the server.
+- **Meetings** — ``meetings`` holds one row per meeting link.
 - The legacy ``read_receipts`` and ``message_reactions`` tables remain defined
   but are **unused** — read state and reactions now live in ``messages.db``.
 
@@ -220,7 +223,7 @@ event whenever the underlying state changes.
 To avoid turning client polling into per-connection *server* polling, the stream
 is **write-gated**. A single monotonic counter in ``presence.db`` (the
 ``event_signal`` table) is bumped by an ``after_request`` hook after every
-successful state-changing request to the chat/presence/calls blueprints. Each
+successful state-changing request to the chat/presence/calls/meetings blueprints. Each
 tick (~100 ms) the stream reads only that one-row counter; the expensive
 per-user collectors run **only when it has moved**. So an idle stream issues no
 per-user queries at all, and a write becomes a near-immediate push. Because the
@@ -522,6 +525,29 @@ two complementary mechanisms:
      - WebRTC signalling relay: offer/answer/ICE-candidate messages between
        peers, keyed by ``call_id`` (and reused for standalone screen shares,
        keyed by ``share_id``).  Purged when the call/share ends and at startup.
+   * - ``meetings``
+     - One row per meeting link: ``token``, ``title``, ``created_by``, and
+       creation, expiry and revocation timestamps.
+
+**Meetings:**
+
+A meeting is a permanent address, and a call is one session held there.  The
+``meetings`` row is the address; the session is an ordinary ``calls`` row whose
+``channel`` is ``meeting:<id>``, so signalling, screen sharing and the in-call
+heartbeat need nothing of their own.  A call can end and another start while the
+link stays the same.  Meeting calls differ from channel calls in that:
+
+- They are created already ``active`` by ``POST /meet/<token>/join``, so nothing
+  rings.
+- They end when **nobody** is left, where a channel call ends below two people
+  (``_min_live_members()``; ``_isStranded()`` in the client).
+- They post no "Call ended" line, having no channel to post it in.
+- ``POST /calls/<id>/accept`` checks that the meeting is still open and has room,
+  so an old participant row is not a way back in through a revoked link.
+
+Joining runs in one ``BEGIN IMMEDIATE`` transaction: taking the write lock before
+looking for the call is what stops two people arriving together from starting two
+calls, or both taking the last place.
 
 **HTTPS requirement:**
 

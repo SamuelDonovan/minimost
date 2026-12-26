@@ -23,6 +23,9 @@ let activeCallId = null;
 // of minimising the panel is to talk in one place while typing in another, and
 // the header must keep naming the call, not whatever is on screen behind it.
 let activeCallChannel = null;
+// Titles of the meetings this page has met, by channel ("meeting:<id>"). A
+// meeting is not in any channel list, so nothing else could name its call.
+const meetingTitles = {};
 let incomingCallData = null;
 let localStream = null;
 let callTimerInterval = null;
@@ -258,13 +261,26 @@ function _channelLabel(ch) {
       (typeof privateChannelMap !== "undefined" && privateChannelMap[ch]) || ch
     );
   }
+  if (_isMeeting(ch)) return meetingTitles[ch] || "Meeting";
   return "#" + ch;
+}
+
+function _isMeeting(ch) {
+  return !!ch?.startsWith("meeting:");
+}
+
+// Drop a meeting's link from the address bar. Left there once the call is over,
+// a later refresh would ask to join again, or fail if the link had expired.
+function leaveMeetingUrl() {
+  if (globalThis.location.pathname.startsWith("/meet/"))
+    history.replaceState(null, "", "/");
 }
 
 // ── Incoming call UI ──────────────────────────────────────────────────────────
 
 function openIncomingCallUI(callData) {
   incomingCallData = callData;
+  if (callData.title) meetingTitles[callData.channel] = callData.title;
   document.getElementById("call-caller-name").textContent = callData.initiator;
 
   const slot = document.getElementById("call-incoming-avatar-slot");
@@ -276,9 +292,9 @@ function openIncomingCallUI(callData) {
     // A group call is a different decision from a one-to-one call, so say where
     // it is coming from rather than only who started it.
     const label = _channelLabel(callData.channel);
-    ctx.textContent = callData.channel?.startsWith("private:")
-      ? `in ${label}`
-      : "";
+    const named =
+      callData.channel?.startsWith("private:") || _isMeeting(callData.channel);
+    ctx.textContent = named ? `in ${label}` : "";
   }
 
   document.getElementById("call-incoming").style.display = "flex";
@@ -560,6 +576,8 @@ function _callStatusText(specs) {
   const sharing = specs.filter((s) => s.kind === "screen").length;
   if (sharing > 1) return `${sharing} screens shared`;
   if (sharing === 1) return "Screen shared";
+  if (_isMeeting(activeCallChannel) && remoteParticipants.size === 0)
+    return "Waiting for others to join";
   return "Connected";
 }
 
@@ -1287,7 +1305,7 @@ function _handlePeerGone(username) {
   _removeRemoteParticipant(username);
   // Last peer standing: the call is over whatever the server still believes,
   // and endCall() tells it so, which frees the channel for the next call.
-  if (activeCallId && remoteParticipants.size === 0) void endCall();
+  if (activeCallId && _isStranded(remoteParticipants.size)) void endCall();
 }
 
 function _removeAllParticipants() {
@@ -2116,6 +2134,32 @@ async function _handleRingTimeout() {
   setTimeout(_cleanupCall, 2000);
 }
 
+// Take up a call the server has just put this user on: open the microphone and
+// the call window and start the timers and polls that run it. Answering, joining
+// a channel's call and joining a meeting differ only in how they got here.
+//
+// `seedId` is where the signal poll starts — see _startCallSignaling().
+async function _enterCall(callId, callChannel, seedId) {
+  activeCallId = callId;
+  activeCallChannel = callChannel;
+  callState = "active";
+  try {
+    await _acquireLocalAudio();
+    openActiveCallUI();
+    _syncMuteButtonForNoMic();
+    _startCallTimer();
+    _startMicLevelMeter();
+    _startSpeakingPoll();
+    _startCallSignaling(seedId);
+    _startCallStatePolling();
+  } catch (err) {
+    console.error("Entering the call failed:", err);
+    activeCallId = null;
+    await fetch(`/calls/${callId}/end`, { method: "POST" }).catch(() => {});
+    _cleanupCall();
+  }
+}
+
 async function acceptCall() {
   if (!incomingCallData) return;
   if (!_requireSecureContext()) {
@@ -2129,26 +2173,7 @@ async function acceptCall() {
   closeIncomingCallUI();
   if (!resp.ok) return;
   const accepted = await resp.json().catch(() => ({}));
-  activeCallId = call_id;
-  activeCallChannel = callChannel || channel;
-  callState = "active";
-
-  try {
-    await _acquireLocalAudio();
-    openActiveCallUI();
-    _syncMuteButtonForNoMic();
-    _startCallTimer();
-    _startMicLevelMeter();
-    _startSpeakingPoll();
-    _startCallSignaling(accepted.last_signal_id);
-    _startCallStatePolling();
-  } catch (err) {
-    console.error("Call accept failed:", err);
-    const callId = activeCallId;
-    activeCallId = null;
-    await fetch(`/calls/${callId}/end`, { method: "POST" }).catch(() => {});
-    _cleanupCall();
-  }
+  await _enterCall(call_id, callChannel || channel, accepted.last_signal_id);
 }
 
 async function rejectCall() {
@@ -2185,6 +2210,7 @@ function _cleanupCall() {
   if (screenEnabled) _stopInCallScreenShare();
   _removeAllParticipants();
   callState = "ringing";
+  if (_isMeeting(activeCallChannel)) leaveMeetingUrl();
   activeCallChannel = null;
   closeActiveCallUI();
   if (localStream) {
@@ -2239,32 +2265,59 @@ function _handleScreenshareState(sharers) {
   }
 }
 
+// Whether the server's answer means this browser should close the call.
+function _callIsOverForUs(state, participants) {
+  if (state === "ended" || state === "rejected") return true;
+  // The server has taken us off the call while it goes on for everyone else:
+  // this machine slept, or the same account left from another tab. Nobody will
+  // talk to us and our signals are refused, so say so instead of showing a call
+  // we are no longer on.
+  const dropped = participants.some(
+    (p) => p.username === CURRENT_USER && p.state === "left",
+  );
+  if (dropped) showToast("You were disconnected from the call");
+  return dropped;
+}
+
+// Everyone else is gone but the call is still marked active — the other side's
+// browser died without ending it, so no /end will ever arrive. Don't sit in an
+// empty call with the timer running; hanging up locally also releases the
+// channel for the next call. A meeting is different: its link still works, so
+// being alone in one is just waiting for the others.
+function _isStranded(others) {
+  return others === 0 && !_isMeeting(activeCallChannel);
+}
+
+// Somebody answered the call we were placing.
+function _stopRingingOut() {
+  clearTimeout(ringTimeoutId);
+  ringTimeoutId = null;
+  if (callingAudio) {
+    callingAudio.pause();
+    callingAudio = null;
+  }
+  _playCue("call_accepted");
+}
+
 async function _pollCallState() {
   if (!activeCallId) return;
   try {
     const resp = await fetch(`/calls/${activeCallId}/state`);
     if (!resp.ok) return;
     const data = await resp.json();
+    if (!activeCallId) return; // we hung up while this was on its way
     callState = data.state;
 
-    if (data.state === "active" && ringTimeoutId) {
-      clearTimeout(ringTimeoutId);
-      ringTimeoutId = null;
-      if (callingAudio) {
-        callingAudio.pause();
-        callingAudio = null;
-      }
-      _playCue("call_accepted");
-    }
+    if (data.state === "active" && ringTimeoutId) _stopRingingOut();
 
-    if (data.state === "ended" || data.state === "rejected") {
+    const participants = data.participants || [];
+    if (_callIsOverForUs(data.state, participants)) {
       activeCallId = null;
       _playCue("hang_up");
       _cleanupCall();
       return;
     }
 
-    const participants = data.participants || [];
     const accepted = new Set(
       participants
         .filter((p) => p.username !== CURRENT_USER && p.state === "accepted")
@@ -2277,11 +2330,7 @@ async function _pollCallState() {
     }
     _diffParticipants(accepted);
 
-    // Everyone else is gone but the call is still marked active — the other
-    // side's browser died without ending it, so no /end will ever arrive.
-    // Don't sit in an empty call with the timer running; hang up locally,
-    // which also releases the channel for the next call.
-    if (data.state === "active" && accepted.size === 0) {
+    if (data.state === "active" && _isStranded(accepted.size)) {
       await endCall();
       return;
     }
@@ -2481,28 +2530,10 @@ async function joinActiveCall() {
     return;
   }
   const accepted = await resp.json().catch(() => ({}));
-  activeCallId = call.call_id;
-  activeCallChannel = channel;
-  callState = "active";
   _activeChannelCall = null;
+  const entering = _enterCall(call.call_id, channel, accepted.last_signal_id);
   _renderCallJoinBanner();
-
-  try {
-    await _acquireLocalAudio();
-    openActiveCallUI();
-    _syncMuteButtonForNoMic();
-    _startCallTimer();
-    _startMicLevelMeter();
-    _startSpeakingPoll();
-    _startCallSignaling(accepted.last_signal_id);
-    _startCallStatePolling();
-  } catch (err) {
-    console.error("Join failed:", err);
-    const callId = activeCallId;
-    activeCallId = null;
-    await fetch(`/calls/${callId}/end`, { method: "POST" }).catch(() => {});
-    _cleanupCall();
-  }
+  await entering;
 }
 
 // ── Incoming calls ────────────────────────────────────────────────────────────

@@ -76,7 +76,11 @@ _SQL_LIVE_ACCEPTED = (
 # heartbeats before deciding somebody is gone.
 _SQL_LIVE_PARTICIPANT = _SQL_LIVE_ACCEPTED + " AND COALESCE(pr.last_seen, 0) >= ?"
 
-_SQL_CALL_STATE = "SELECT state FROM calls WHERE call_id = ?"
+# A meeting call's channel is ``meeting:<id>``.  No message channel of that name
+# exists: it only ties the call to the meeting whose link people joined by.
+MEETING_PREFIX = "meeting:"
+
+_SQL_CALL_STATE = "SELECT state, channel FROM calls WHERE call_id = ?"
 _SQL_DELETE_SIGNALS = "DELETE FROM call_signals WHERE call_id = ?"
 # Drop every signal one user sent or was sent in a call: their peer
 # connections are gone, so replaying them would renegotiate into a dead end.
@@ -94,6 +98,7 @@ _ERR_NOT_FOUND = "call not found"
 _ERR_CHANNEL_REQUIRED = "channel required"
 _ERR_ACCESS_DENIED = "access denied"
 _ERR_CALL_NOT_ACTIVE = "call is not active"
+_ERR_NOT_PARTICIPANT = "not a participant"
 _ERR_SHARE_NOT_FOUND = "not found"
 
 _SQL_CLEAR_SCREENSHARE = (
@@ -107,6 +112,20 @@ def _db():
     db.row_factory = sqlite3.Row
     db.execute(_WAL)
     return db
+
+
+def _is_meeting(channel: str) -> bool:
+    """Return whether *channel* is a meeting rather than a chat channel."""
+    return channel.startswith(MEETING_PREFIX)
+
+
+def _min_live_members(channel: str) -> int:
+    """Return how many live members a call in *channel* needs to carry on.
+
+    An ordinary call needs two people.  A meeting is somewhere people arrive
+    one at a time, so a single person waiting there is enough.
+    """
+    return 1 if _is_meeting(channel) else 2
 
 
 def _format_duration(seconds: float) -> str:
@@ -167,8 +186,8 @@ def _post_call_notice(call, now: float) -> None:
 def _live_members(db, call_id: str, now: float, exclude: str = "") -> int:
     """Count who could still be talking on *call_id*.
 
-    A call needs two people, and both halves of that count have to mean
-    something.  "On it" is an accepted participant whose in-call heartbeat is
+    A call needs a minimum number of people (:func:`_min_live_members`), and
+    both halves of that count have to mean something.  "On it" is an accepted participant whose in-call heartbeat is
     still fresh — a row left behind by a browser that died is not somebody to
     hold a call open for, because nothing is ever going to POST ``/end`` for
     it, and the channel stays blocked against every later call while it sits
@@ -226,7 +245,8 @@ def _finish_call(db, call_id: str, now: float, state: str = "ended") -> bool:
         "SELECT channel, initiator, answered_ts FROM calls WHERE call_id = ?",
         (call_id,),
     ).fetchone()
-    if call:
+    # A meeting has no channel in which anybody could read the notice.
+    if call and not _is_meeting(call["channel"]):
         _post_call_notice(call, now)
     return True
 
@@ -450,7 +470,8 @@ def incoming_calls():
     for the rest of the call's life.
 
     :returns: JSON array of call objects with ``call_id``, ``channel``,
-        ``initiator``, and ``started_ts``.
+        ``initiator``, ``started_ts``, and ``title``, which names the meeting
+        for an invitation into one and is ``null`` otherwise.
     :rtype: flask.Response (application/json)
     """
     user = session["user"]
@@ -459,9 +480,10 @@ def incoming_calls():
     db = _db()
     rows = db.execute(
         """
-        SELECT c.call_id, c.channel, c.initiator, c.started_ts
+        SELECT c.call_id, c.channel, c.initiator, c.started_ts, m.title
           FROM calls c
           JOIN call_participants cp ON c.call_id = cp.call_id
+          LEFT JOIN meetings m ON c.channel = 'meeting:' || m.id
          WHERE cp.username = ?
            AND cp.state   = 'pending'
            AND c.state IN ('ringing', 'active')
@@ -478,6 +500,7 @@ def incoming_calls():
                 "channel": r["channel"],
                 "initiator": r["initiator"],
                 "started_ts": r["started_ts"],
+                "title": r["title"],
             }
             for r in rows
         ]
@@ -547,6 +570,62 @@ def active_call_for_channel():
     )
 
 
+def admit_participant(db, call_id: str, user: str, now: float) -> dict:
+    """Put *user* on a live call and make the call ``'active'``.
+
+    Shared by :func:`accept_call` and :func:`minimost.meetings.join_meeting`.
+    Whether the user is *allowed* on the call is the caller's to decide first.
+
+    Does not commit — the caller owns the transaction.
+
+    :returns: ``participants``, the usernames now on the call, and
+        ``last_signal_id``, where the client should start its signal poll.
+    :rtype: dict
+    """
+    if not db.execute(_SQL_PARTICIPANT, (call_id, user)).fetchone():
+        db.execute(_SQL_INVITE_PARTICIPANT, (call_id, user, now))
+
+    # `sharing` is reset because a rejoining browser has no share running,
+    # whatever its row said when the last one went away.
+    db.execute(
+        "UPDATE call_participants"
+        " SET state = 'accepted', joined_ts = ?, last_seen_ts = ?, sharing = 0"
+        " WHERE call_id = ? AND username = ?",
+        (now, now, call_id, user),
+    )
+    db.execute(
+        # Every join runs this, so keep the first answer: overwriting it would
+        # make "Call ended" report the time since the last person joined.
+        "UPDATE calls SET state = 'active',"
+        " answered_ts = COALESCE(answered_ts, ?) WHERE call_id = ?",
+        (now, call_id),
+    )
+
+    # Someone being admitted may be *re*-joining a call they earlier left, and
+    # signalling rows live until the whole call ends. Their old offers, answers
+    # and ICE candidates describe peer connections that no longer exist, so drop
+    # everything exchanged with this user before they get a fresh cursor below —
+    # otherwise the replay renegotiates their new connections into a dead end.
+    db.execute(_SQL_DELETE_USER_SIGNALS, (call_id, user, user))
+
+    accepted = db.execute(
+        "SELECT username FROM call_participants"
+        " WHERE call_id = ? AND state = 'accepted'",
+        (call_id,),
+    ).fetchall()
+    # The client starts its signal poll from here. Seeding it with the newest
+    # existing id stops a joiner from replaying the history of a call that has
+    # been running for a while.
+    last_signal_id = db.execute(
+        "SELECT COALESCE(MAX(id), 0) FROM call_signals WHERE call_id = ?",
+        (call_id,),
+    ).fetchone()[0]
+    return {
+        "participants": [r["username"] for r in accepted],
+        "last_signal_id": last_signal_id,
+    }
+
+
 @calls_bp.route("/calls/<call_id>/accept", methods=["POST"])
 @auth.login_required
 def accept_call(call_id):
@@ -555,7 +634,8 @@ def accept_call(call_id):
     Route: ``POST /calls/<call_id>/accept``
 
     Updates the current user's participant record to ``'accepted'`` and
-    transitions the call to ``'active'``.
+    transitions the call to ``'active'``.  A meeting's call can only be entered
+    this way while the meeting itself is open and has room.
 
     :param call_id: UUID of the call.
     :type call_id: str
@@ -563,11 +643,17 @@ def accept_call(call_id):
         usernames).
     :rtype: flask.Response (application/json)
     """
+    # Imported lazily because meetings imports this module at load time.
+    from . import meetings
+
     user = session["user"]
     now = time.time()
 
     db = _db()
     try:
+        # Locked from the first read, so a meeting's last place cannot be given
+        # to two people at once.
+        db.execute("BEGIN IMMEDIATE")
         call = db.execute(_SQL_CALL_STATE, (call_id,)).fetchone()
         if not call:
             return jsonify({"error": _ERR_NOT_FOUND}), 404
@@ -584,64 +670,21 @@ def accept_call(call_id):
             # closed, stepped away, rejected by accident) otherwise locked a
             # member out of their own channel's call until somebody thought to
             # invite them by hand.
-            channel = db.execute(
-                "SELECT channel FROM calls WHERE call_id = ?", (call_id,)
-            ).fetchone()["channel"]
-            if user not in _participants_for_channel(channel):
+            if user not in _participants_for_channel(call["channel"]):
                 return jsonify({"error": "not a participant in this call"}), 403
-            db.execute(
-                _SQL_INVITE_PARTICIPANT,
-                (call_id, user, now),
+        elif _is_meeting(call["channel"]):
+            refusal = meetings.admission_refusal(
+                db, call["channel"], call_id, user, now
             )
+            if refusal:
+                return jsonify({"error": refusal[0]}), refusal[1]
 
-        db.execute(
-            "UPDATE call_participants"
-            " SET state = 'accepted', joined_ts = ?, last_seen_ts = ?"
-            " WHERE call_id = ? AND username = ?",
-            (now, now, call_id, user),
-        )
-        db.execute(
-            "UPDATE calls SET state = 'active', answered_ts = ? WHERE call_id = ?",
-            (now, call_id),
-        )
-
-        # Someone accepting may be *re*-joining a call they earlier left, and
-        # signalling rows live until the whole call ends. Their old offers,
-        # answers and ICE candidates describe peer connections that no longer
-        # exist, so drop everything exchanged with this user before they get a
-        # fresh cursor below — otherwise the replay renegotiates their new
-        # connections into a dead end.
-        db.execute(
-            _SQL_DELETE_USER_SIGNALS,
-            (call_id, user, user),
-        )
-
-        accepted = db.execute(
-            "SELECT username FROM call_participants"
-            " WHERE call_id = ? AND state = 'accepted'",
-            (call_id,),
-        ).fetchall()
-        # The client starts its signal poll from here. Seeding it with the
-        # newest existing id stops a joiner from replaying the history of a
-        # call that has been running for a while.
-        last_signal_id = (
-            db.execute(
-                "SELECT COALESCE(MAX(id), 0) FROM call_signals WHERE call_id = ?",
-                (call_id,),
-            ).fetchone()[0]
-            or 0
-        )
+        admitted = admit_participant(db, call_id, user, now)
         db.commit()
     finally:
         db.close()
 
-    return jsonify(
-        {
-            "status": "ok",
-            "participants": [r["username"] for r in accepted],
-            "last_signal_id": last_signal_id,
-        }
-    )
+    return jsonify(dict(admitted, status="ok"))
 
 
 @calls_bp.route("/calls/<call_id>/reject", methods=["POST"])
@@ -653,7 +696,8 @@ def reject_call(call_id):
 
     Marks the current user's participant record as ``'rejected'``.  When all
     non-initiator participants have rejected, the call transitions to
-    ``'rejected'``.
+    ``'rejected'`` — unless it is a meeting, which declining an invitation
+    never ends: whoever opened it may be waiting there for somebody else.
 
     :param call_id: UUID of the call.
     :type call_id: str
@@ -666,7 +710,7 @@ def reject_call(call_id):
     db = _db()
     try:
         call = db.execute(
-            "SELECT state, initiator FROM calls WHERE call_id = ?", (call_id,)
+            "SELECT state, channel, initiator FROM calls WHERE call_id = ?", (call_id,)
         ).fetchone()
         if not call:
             return jsonify({"error": _ERR_NOT_FOUND}), 404
@@ -689,7 +733,11 @@ def reject_call(call_id):
             (call_id, call["initiator"]),
         ).fetchone()[0]
 
-        if pending_count == 0 and accepted_others == 0:
+        if (
+            pending_count == 0
+            and accepted_others == 0
+            and not _is_meeting(call["channel"])
+        ):
             _finish_call(db, call_id, now, state="rejected")
 
         db.commit()
@@ -709,7 +757,8 @@ def end_call(call_id):
     Marks the current user's participant record as ``'left'``.  The call
     itself ends only once fewer than two participants remain who are on it or
     could still join it — so leaving a two-person call ends it, while leaving
-    a larger one lets the rest carry on.  Any other participants see the
+    a larger one lets the rest carry on.  A meeting ends only when nobody at
+    all is left.  Any other participants see the
     result on their next state poll.
 
     :param call_id: UUID of the call.
@@ -748,7 +797,8 @@ def end_call(call_id):
             (call_id, user, user),
         )
 
-        if _live_members(db, call_id, now, exclude=user) < 2:
+        remaining = _live_members(db, call_id, now, exclude=user)
+        if remaining < _min_live_members(call["channel"]):
             _finish_call(db, call_id, now)
 
         db.commit()
@@ -798,7 +848,7 @@ def report_participant_gone(call_id):
     try:
         reporter = db.execute(_SQL_PARTICIPANT, (call_id, user)).fetchone()
         if not reporter or reporter["state"] != "accepted":
-            return jsonify({"error": "not a participant"}), 403
+            return jsonify({"error": _ERR_NOT_PARTICIPANT}), 403
 
         removed = db.execute(
             "UPDATE call_participants SET state = 'left', left_ts = ?"
@@ -815,7 +865,8 @@ def report_participant_gone(call_id):
             _SQL_DELETE_USER_SIGNALS,
             (call_id, target, target),
         )
-        if _live_members(db, call_id, now) < 2:
+        channel = db.execute(_SQL_CALL_STATE, (call_id,)).fetchone()["channel"]
+        if _live_members(db, call_id, now) < _min_live_members(channel):
             _finish_call(db, call_id, now)
         db.commit()
     finally:
@@ -862,7 +913,7 @@ def invite_to_call(call_id):
 
         caller_p = db.execute(_SQL_PARTICIPANT, (call_id, user)).fetchone()
         if not caller_p or caller_p["state"] != "accepted":
-            return jsonify({"error": "not a participant"}), 403
+            return jsonify({"error": _ERR_NOT_PARTICIPANT}), 403
 
         # Verify target user exists
         auth_db = sqlite3.connect(auth.AUTH_DB)
@@ -910,6 +961,13 @@ def send_signal(call_id):
     The recipient retrieves pending signals by polling
     ``GET /calls/<call_id>/signals``.
 
+    Both ends must be on the call.  A sender who is not is refused with 403:
+    an SDP offer from somebody outside the call would otherwise be answered by
+    the recipient's browser, which connects them to its microphone.  A
+    recipient who is not gets a 409 instead, because that happens in ordinary
+    use — somebody leaves while others are still negotiating with them — and a
+    403 would fill the audit log with denials that are nothing of the sort.
+
     Request body (JSON):
         **to** (str): Recipient username.
         **type** (str): ``"offer"``, ``"answer"``, or ``"ice_candidate"``.
@@ -948,6 +1006,13 @@ def send_signal(call_id):
             return jsonify({"error": _ERR_NOT_FOUND}), 404
         if call["state"] == "ended":
             return jsonify({"error": "call has ended"}), 409
+
+        sender = db.execute(_SQL_PARTICIPANT, (call_id, user)).fetchone()
+        if not sender or sender["state"] != "accepted":
+            return jsonify({"error": _ERR_NOT_PARTICIPANT}), 403
+        recipient = db.execute(_SQL_PARTICIPANT, (call_id, to_user)).fetchone()
+        if not recipient or recipient["state"] != "accepted":
+            return jsonify({"error": "recipient is not on the call"}), 409
 
         db.execute(
             "INSERT INTO call_signals"
@@ -1080,6 +1145,9 @@ def call_state(call_id):
     people joining or leaving, screen shares starting or stopping, and other
     state transitions (``'ended'``, ``'rejected'``).
 
+    Only somebody with a participant row — on the call, invited to it, or
+    since departed — may read it; anyone else is refused with 403.
+
     :param call_id: UUID of the call.
     :type call_id: str
     :returns: JSON object with call metadata, a ``participants`` list (each
@@ -1097,6 +1165,9 @@ def call_state(call_id):
     if not call:
         db.close()
         return jsonify({"error": _ERR_NOT_FOUND}), 404
+    if not db.execute(_SQL_PARTICIPANT, (call_id, session["user"])).fetchone():
+        db.close()
+        return jsonify({"error": _ERR_NOT_PARTICIPANT}), 403
 
     # This poll *is* the in-call heartbeat.  Every participant runs it every few
     # seconds for as long as they are on the call and stops the moment they are

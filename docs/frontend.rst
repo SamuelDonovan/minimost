@@ -1149,6 +1149,28 @@ All call audio respects the notification mute toggle.
      - One entry per standalone share being watched (peer connection, tile and
        signalling cursor), and which of them is on the viewer's stage.  Empty
        when not viewing.
+   * - ``meetingTitles``
+     - Titles of the meetings this page has met, by ``meeting:<id>`` channel, for
+       the call header and the incoming-call card.
+
+Meetings
+--------
+
+``chat-meetings.js`` owns the two dialogs around a meeting link.  **New meeting**
+in the sidebar opens the list of your live meetings, with a form to create one.
+The link is built from ``location.origin``, and the dialog warns when that is
+``localhost``, since such a link works for nobody else.
+
+``GET /meet/<token>`` serves the normal page with ``PENDING_MEETING`` set, and
+the join prompt opens on load.  Joining always takes a click, so following a link
+never puts anyone on a call, and the click lets the browser play audio.
+``joinMeeting()`` then hands over to ``_enterCall()`` in ``chat-calls.js``, which
+answering a call and joining a channel's call also use.  The address bar stays on
+the link for as long as the call lasts, so a refresh offers the way back in.
+
+A link to this server's own ``/meet/`` in a message opens in the current tab, as
+a second tab would put the same person in the call twice; while a call is running
+the click is refused instead of dropping it.  Meeting links are not previewed.
 
 Mobile Support
 --------------

@@ -93,6 +93,13 @@ _DEFAULT_PASSWORD_MAX_AGE_DAYS = 60  # APSC-DV-002000
 # scales with input length).
 _MAX_PASSWORD_LEN = 1024
 
+# Where a signed-out visitor to a meeting link is sent once they are signed in.
+# Only a path of exactly this shape is ever remembered, so what is stored can
+# never lead off the site.
+_PENDING_KEY = "_pending_path"
+_PENDING_PATH_RE = re.compile(r"/meet/[A-Za-z0-9_\-]{1,128}")
+_PENDING_SECONDS = 15 * 60
+
 auth_bp = Blueprint("auth", __name__)
 
 
@@ -341,6 +348,39 @@ def _seed_channel_history(_new_user: str) -> None:
     """
 
 
+def redirect_to_login():
+    """Send a visitor without a valid session to ``/login``.
+
+    When they were opening a meeting link, the path is kept in the signed
+    session so that :func:`_take_pending_path` can return them to it.  A
+    ``next`` query parameter would have to be checked against open redirects
+    and would be lost when somebody follows the link from the login page to
+    signup; the session has neither problem.
+
+    Callers ending an old session must clear it *before* calling this.
+
+    :returns: A redirect to ``/login``.
+    :rtype: flask.Response
+    """
+    if request.method == "GET" and _PENDING_PATH_RE.fullmatch(request.path):
+        session[_PENDING_KEY] = [request.path, time.time()]
+    return redirect("/login")
+
+
+def _take_pending_path() -> str:
+    """Return where to go after signing in, and forget it.
+
+    Must run before :func:`_start_authenticated_session`, which clears the
+    session.
+
+    :returns: The meeting path saved by :func:`redirect_to_login` within the
+        last 15 minutes, or ``"/"``.
+    :rtype: str
+    """
+    path, saved_ts = session.pop(_PENDING_KEY, None) or ("/", 0)
+    return path if time.time() - saved_ts <= _PENDING_SECONDS else "/"
+
+
 def login_required(fn):
     """Decorator that enforces an authenticated Flask session.
 
@@ -370,7 +410,7 @@ def login_required(fn):
     @wraps(fn)
     def wrapper(*args, **kwargs):
         if "user" not in session:
-            return redirect("/login")
+            return redirect_to_login()
         return fn(*args, **kwargs)
 
     return wrapper
@@ -490,7 +530,8 @@ def login_post():
     * Sets ``session["user"]`` to the authenticated username.
     * Calls :func:`minimost.common.init_user_db` to ensure the user's
       database exists (relevant after a manual ``users/`` directory wipe).
-    * Redirects to ``/`` (the main chat interface).
+    * Redirects to ``/`` (the main chat interface), or to the meeting link
+      the visitor was opening (see :func:`redirect_to_login`).
 
     On failure:
 
@@ -597,11 +638,12 @@ def login_post():
 
     # Establish a fresh session (regenerating the session identifier defeats
     # session fixation) and seed the inactivity clock.
+    destination = _take_pending_path()
     _start_authenticated_session(canonical)
     common.init_user_db(canonical)
     presence.update_presence(canonical, "active")
     audit.login_success(canonical)
-    return redirect("/")
+    return redirect(destination)
 
 
 @auth_bp.route("/logout", methods=["GET"])
@@ -920,7 +962,8 @@ def signup_post():
     3. Calls :func:`_seed_channel_history` to populate public channel history.
     4. Calls :func:`minimost.chat.post_welcome_message` to greet the new user
        in the first public channel under the MiniMost identity.
-    5. Sets ``session["user"]`` and redirects to ``/``.
+    5. Sets ``session["user"]`` and redirects to ``/``, or to the meeting link
+       the visitor was opening (see :func:`redirect_to_login`).
 
     On failure:
 
@@ -1003,11 +1046,12 @@ def signup_post():
     chat.seed_read_state(username, now)
     chat.post_welcome_message(username)
 
+    destination = _take_pending_path()
     _start_authenticated_session(username)
     presence.update_presence(username, "active")
     audit.account_created(username)
     audit.login_success(username)
-    return redirect("/")
+    return redirect(destination)
 
 
 def _validate_password_reset(password: str, confirm: str):

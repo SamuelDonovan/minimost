@@ -319,6 +319,38 @@ confines results to the set of channels the caller may read), and to
 DMs or a private channel they don't belong to. All queries are parameterised, so
 the channel identifier is never interpolated into SQL.
 
+Calls and meeting links
+-----------------------
+
+Only somebody on a call may send signaling messages into it, and only to
+somebody else on it. Without that rule any signed-in user who learned a call ID
+could send an offer that a participant's browser would answer with live audio.
+Reading a call's state likewise requires having been on it or invited to it.
+
+A meeting link admits **anyone with an account who holds it**, and on a server
+with open registration that means anyone who can reach the server. What limits a
+leaked link:
+
+- Tokens are 256-bit random values (``secrets.token_urlsafe(32)``), so they
+  cannot be guessed. Unknown, expired and revoked ones return an identical 404.
+- Links expire after 24 hours by default, or 1 hour or 7 days if chosen, and
+  their creator can revoke them. Both stop new joins and rejoins.
+- The link is useless without an account, and the join prompt and the call show
+  each participant's username.
+
+What to be aware of:
+
+- **Nobody can be removed.** Someone who joined with a leaked link stays until
+  they leave; expiring or revoking it does not disconnect them.
+- **The token is part of the URL**, so an access log or reverse proxy records it.
+  MiniMost's own audit log does not.
+- **Tokens are stored in plaintext** in ``presence.db``, so that a creator can
+  copy a link again, as password reset tokens are in ``auth.db``.
+
+A signed-out visitor's destination is kept in the signed session cookie, never
+in a ``next`` parameter, and only a ``/meet/<token>`` path is ever stored, so it
+cannot be turned into an open redirect.
+
 Audit logging
 -------------
 
@@ -337,6 +369,8 @@ The following security-relevant events are recorded:
   non-existent account and against a locked account), logout, signing out
   everywhere (``logout_everywhere``), and a request from a session that was
   revoked by it (``session_revoked``);
+- meeting links: creation (``meeting_create``) and revocation
+  (``meeting_revoke``), identified by meeting ID and never by token;
 - account lifecycle: account creation, account removal (soft/hard), and an
   account being locked after consecutive failed logins;
 - credential changes: password change and password reset (success and failure);
@@ -510,7 +544,7 @@ CSRF tokens are enforced on every state-changing request to the **auth**
 blueprint — ``/login``, ``/signup``, ``/reset-password/<token>`` and
 ``/change-password`` — via a session-stored token (rendered as a hidden
 ``<input>`` in each form, or sent by ``fetch``) validated in a
-``before_request`` hook. The chat, presence, and calls API endpoints rely on
+``before_request`` hook. The chat, presence, calls, and meetings API endpoints rely on
 Flask's signed, ``SameSite=Lax`` session cookie for authentication; these
 endpoints do not require CSRF tokens as they are not reachable via cross-origin
 HTML forms.
@@ -526,8 +560,8 @@ the ``/signup`` route.
 
 **TLS / HTTPS**
 
-Voice and video calling requires a secure context — browsers refuse to grant
-microphone, camera, and WebRTC access over plain HTTP.  MiniMost automatically
+Calls, meetings and screen sharing require a secure context — browsers refuse to
+grant microphone and screen-capture access over plain HTTP.  MiniMost automatically
 generates a self-signed TLS certificate on first run in pure Python (standard
 library only — no ``openssl`` binary; see :doc:`deployment`).  This certificate
 is suitable for LAN use; replace it with a CA-signed certificate for

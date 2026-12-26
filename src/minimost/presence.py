@@ -122,6 +122,7 @@ def _init_tables():
       and creation timestamp.
     * ``private_channel_members`` — one row per (channel_id, username) pair
       recording membership and join timestamp.
+    * ``meetings`` — one row per meeting link (see :mod:`minimost.meetings`).
 
     :returns: None
     """
@@ -267,6 +268,20 @@ def _init_tables():
             state      TEXT NOT NULL DEFAULT 'active',
             started_ts REAL NOT NULL,
             ended_ts   REAL
+        )
+    """)
+    # Kept beside the call tables so that joining can check the meeting and
+    # create its call in one transaction.  AUTOINCREMENT matters: calls refer to
+    # a meeting as "meeting:<id>", so an ID must never be used again.
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS meetings (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            token      TEXT NOT NULL UNIQUE,
+            title      TEXT NOT NULL,
+            created_by TEXT NOT NULL,
+            created_ts REAL NOT NULL,
+            expires_ts REAL NOT NULL,
+            revoked_ts REAL
         )
     """)
     # A single monotonic counter bumped on every state-changing write. The SSE

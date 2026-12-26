@@ -27,7 +27,7 @@ directly between the participating clients and never touches the server.
      - UDP
      - Inbound on the **server**
      - The bundled STUN server, used by WebRTC to discover each peer's real LAN
-       IP. Required for voice/video calls and screen sharing. Change it with
+       IP. Required for voice calls and screen sharing. Change it with
        ``stun_port`` in ``settings.json`` (must be ``1``–``65535``; avoid the OS
        ephemeral range).
    * - Ephemeral UDP (Linux default ``32768``–``60999``)
@@ -100,8 +100,8 @@ A complete first-time setup on a fresh host:
 TLS Certificates
 ----------------
 
-Voice and video calling requires a **secure context** — browsers will not
-grant microphone or camera access over plain HTTP.  MiniMost handles this
+Calls and screen sharing require a **secure context** — browsers will not
+grant microphone or screen-capture access over plain HTTP.  MiniMost handles this
 automatically by generating its own certificate authority and a server
 certificate signed by it:
 
@@ -511,8 +511,8 @@ Before exposing MiniMost to a network:
 1. **Use HTTPS** — MiniMost generates its own CA and certificate automatically;
    have clients trust the CA (see `Trusting the Certificate`_), or replace the
    certificate with one from your organisation's CA (see
-   `Using a public CA instead`_).  HTTPS is also required for voice and video
-   calling.
+   `Using a public CA instead`_).  HTTPS is also required for calls and
+   screen sharing.
 2. **Run as a non-root user** — the RPM's unit uses a ``DynamicUser``;
    otherwise create a dedicated ``minimost`` account.
 3. **Restrict filesystem permissions** — only the account MiniMost runs as

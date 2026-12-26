@@ -85,12 +85,16 @@ Real-time Interaction
   the server.  Unanswered calls time out and cancel automatically.
 - **Group calling** — any participant in an active call can invite additional
   registered users via an in-call "Add person" button with fuzzy-search.
-  Participants join or leave independently; the call ends only when the last
-  person leaves.  Group calls form a WebRTC **full mesh** (one peer connection
+  Participants join or leave independently; the call ends once fewer than two
+  people remain.  Group calls form a WebRTC **full mesh** (one peer connection
   per pair).  Avatar tiles reflow dynamically: one caller fills the panel,
   two split 50/50, three or more tile in a grid.  Each tile shows an
   independent speaking-ring animation driven by per-participant voice activity
   detection, and your own microphone button shows a live input-level meter.
+- **Meeting links** — create a link that anyone with an account can use to join
+  a voice and screen-share meeting, logging in or signing up on the way if they
+  need to.  One person can wait there for the rest, and the link keeps working
+  after a call ends.  Links last an hour, a day or a week and can be revoked.
 - **Screen sharing** — share your screen peer-to-peer over WebRTC, either
   during a call or standalone in any DM/private channel.  Standalone shares are
   viewer-initiated (each viewer offers, the sharer answers with its screen
@@ -230,7 +234,8 @@ Project Structure
         ├── __main__.py             # CLI entry point
         ├── settings.json           # Bundled configuration (channels, limits, …)
         ├── auth.py                 # Authentication routes & utilities
-        ├── calls.py                # Voice/video calling: lifecycle + WebRTC signalling
+        ├── calls.py                # Voice calling: lifecycle + WebRTC signalling
+        ├── meetings.py             # Meeting links: create, revoke, join
         ├── events.py               # Server-Sent Events push stream (GET /events)
         ├── stun.py                 # Bundled stdlib STUN server for LAN WebRTC
         ├── chat.py                 # Messaging routes & channel logic

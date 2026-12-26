@@ -6285,3 +6285,108 @@ a {
     font-size: 16px !important;
   }
 }
+
+/* ── Meetings ──────────────────────────────────────────────────────────────── */
+#sidebar #new-meeting-btn {
+  flex-shrink: 0;
+  justify-content: flex-start;
+  gap: 8px;
+  margin: 8px 10px 0;
+  padding: 6px 8px;
+  border-radius: 6px;
+  color: var(--fg-soft);
+}
+#sidebar #new-meeting-btn:hover,
+#sidebar #new-meeting-btn:focus-visible {
+  background: var(--bg-hover);
+  color: var(--fg-strong);
+}
+#meetings-modal .modal-content {
+  max-width: 480px;
+}
+#meeting-form {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 10px 12px;
+  margin-top: 14px;
+}
+.meeting-error {
+  grid-column: 1 / -1;
+  color: var(--fg-danger);
+  font-size: 0.82em;
+}
+.meeting-error:empty {
+  display: none;
+}
+#meeting-create-btn {
+  grid-column: 1 / -1;
+  justify-self: end;
+}
+.meeting-primary,
+.meeting-row-actions button {
+  padding: 7px 14px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.meeting-primary {
+  background: var(--accent);
+  color: var(--on-accent);
+  border: 1px solid var(--accent);
+}
+.meeting-primary:hover {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+.meeting-warning {
+  margin: 12px 0 0;
+  padding: 8px 10px;
+  border-left: 3px solid var(--warn);
+  background: var(--bg-raised);
+  font-size: 13px;
+}
+#meeting-list-head {
+  margin: 20px 0 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--line-faint);
+}
+#meeting-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 40vh;
+  overflow-y: auto;
+}
+.meeting-row {
+  padding: 12px 0;
+}
+.meeting-row + .meeting-row {
+  border-top: 1px solid var(--line-faint);
+}
+.meeting-row-title {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.meeting-row-meta {
+  color: var(--fg-dim);
+  font-size: 12px;
+}
+.meeting-row input {
+  width: 100%;
+  margin: 8px 0;
+  font-size: 12px;
+}
+.meeting-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.meeting-row-actions .confirming {
+  color: var(--fg-danger);
+  border-color: var(--fg-danger);
+}
+#meeting-join-title {
+  overflow-wrap: anywhere;
+}

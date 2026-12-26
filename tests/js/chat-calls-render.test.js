@@ -2562,6 +2562,86 @@ describe("_pollCallState()", () => {
   });
 });
 
+describe("being alone in a meeting", () => {
+  const me = (state) => ({ username: CURRENT_USER, state });
+
+  beforeEach(() => {
+    global.activeCallId = "c1";
+    global.activeCallChannel = "meeting:12";
+    global.callState = "active";
+    meetingTitles["meeting:12"] = "Standup";
+  });
+
+  afterEach(() => {
+    global.activeCallChannel = null;
+    delete meetingTitles["meeting:12"];
+  });
+
+  function serverSays(participants) {
+    fetch.mockResolvedValueOnce({
+      ok: true,
+      json: () => Promise.resolve({ state: "active", participants }),
+    });
+    return _pollCallState();
+  }
+
+  test("keeps waiting, and says so under the meeting's title", async () => {
+    await serverSays([me("accepted")]);
+    expect(activeCallId).toBe("c1");
+    expect(document.getElementById("call-status-text").textContent).toBe(
+      "Waiting for others to join",
+    );
+    expect(document.getElementById("call-header-title").textContent).toBe(
+      "Standup",
+    );
+  });
+
+  test("keeps waiting when the last peer drops", () => {
+    addPeer("bob");
+    _handlePeerGone("bob");
+    expect(activeCallId).toBe("c1");
+    expect(remoteParticipants.size).toBe(0);
+  });
+
+  test("closes the call once the server has taken us off it", async () => {
+    await serverSays([me("left"), { username: "bob", state: "accepted" }]);
+    expect(activeCallId).toBeNull();
+    expect(showToast).toHaveBeenCalledWith(
+      "You were disconnected from the call",
+    );
+  });
+
+  test("ignores an answer that arrives after hanging up", async () => {
+    const poll = serverSays([me("left")]);
+    global.activeCallId = null;
+    await poll;
+    expect(showToast).not.toHaveBeenCalled();
+  });
+
+  test("falls back to a generic name for an unknown meeting", () => {
+    expect(_channelLabel("meeting:99")).toBe("Meeting");
+  });
+
+  test("leaving clears the link from the address bar", () => {
+    history.replaceState(null, "", "/meet/abc");
+    _cleanupCall();
+    expect(location.pathname).toBe("/");
+  });
+
+  test("an invitation says which meeting it is for", () => {
+    openIncomingCallUI({
+      call_id: "c2",
+      channel: "meeting:13",
+      initiator: "bob",
+      title: "Retro",
+    });
+    expect(document.getElementById("call-incoming-context").textContent).toBe(
+      "in Retro",
+    );
+    closeIncomingCallUI();
+  });
+});
+
 describe("_handlePeerGone()", () => {
   test("ignores a peer that already left", () => {
     expect(() => _handlePeerGone("ghost")).not.toThrow();

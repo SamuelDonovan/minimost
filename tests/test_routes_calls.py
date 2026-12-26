@@ -5,6 +5,8 @@ import sqlite3
 import time
 import uuid
 
+import pytest
+
 import minimost.presence as presence_mod
 
 # ── fixtures ─────────────────────────────────────────────────────────────────
@@ -299,6 +301,25 @@ def test_accept_updates_participant_and_call_state(alice_and_bob, app):
     bob_p = _get_participant(call_id, "bob")
     assert bob_p["state"] == "accepted"
     assert bob_p["joined_ts"] is not None
+
+
+def test_accept_by_a_later_joiner_keeps_the_answer_time(alice_and_bob):
+    """A call's length runs from the first answer, not the latest join."""
+    call_id = str(uuid.uuid4())
+    answered = time.time() - 300
+    _insert_call(call_id, "dm:alice:bob:carol", "bob", state="active")
+    _insert_participant(call_id, "bob", role="initiator", state="accepted")
+    _insert_participant(call_id, "carol", state="accepted")
+    _insert_participant(call_id, "alice", state="pending")
+    db = sqlite3.connect(presence_mod.PRESENCE_DB)
+    db.execute(
+        "UPDATE calls SET answered_ts = ? WHERE call_id = ?", (answered, call_id)
+    )
+    db.commit()
+    db.close()
+
+    assert alice_and_bob.post(f"/calls/{call_id}/accept").status_code == 200
+    assert _get_call(call_id)["answered_ts"] == answered
 
 
 def test_accept_seeds_signal_cursor_and_drops_stale_signals(alice_and_bob, app):
@@ -962,6 +983,56 @@ def test_end_ringing_call_cancels_it(alice_and_bob):
     assert call["state"] == "ended"
 
 
+# ── meetings may last with one person ────────────────────────────────────────
+
+
+def _insert_meeting_call(*accepted, **states):
+    """An active meeting call: *accepted* are on it, *states* are otherwise."""
+    call_id = str(uuid.uuid4())
+    _insert_call(call_id, "meeting:1", accepted[0], state="active")
+    for name in accepted:
+        _insert_participant(call_id, name, state="accepted")
+    for name, state in states.items():
+        _insert_participant(call_id, name, state=state)
+    return call_id
+
+
+def _client_for(app, username):
+    other = app.test_client()
+    with other.session_transaction() as sess:
+        sess["user"] = username
+    return other
+
+
+def test_leaving_a_two_person_meeting_keeps_it_active(alice_and_bob):
+    call_id = _insert_meeting_call("alice", "bob")
+    assert alice_and_bob.post(f"/calls/{call_id}/end").status_code == 200
+    assert _get_call(call_id)["state"] == "active"
+
+
+def test_last_person_leaving_a_meeting_ends_it_without_a_notice(alice_and_bob):
+    call_id = _insert_meeting_call("alice", bob="left")
+    alice_and_bob.post(f"/calls/{call_id}/end")
+    assert _get_call(call_id)["state"] == "ended"
+    # There is no channel called "meeting:1" in which to read one.
+    assert _channel_notices("meeting:1") == []
+
+
+def test_gone_report_leaves_the_reporter_waiting_in_a_meeting(alice_and_bob):
+    call_id = _insert_meeting_call("alice")
+    _insert_participant(call_id, "bob", state="accepted", last_seen_ts=time.time() - 60)
+    resp = alice_and_bob.post(f"/calls/{call_id}/gone", json={"username": "bob"})
+    assert resp.get_json()["status"] == "removed"
+    assert _get_call(call_id)["state"] == "active"
+
+
+def test_declining_a_meeting_invitation_never_ends_it(alice_and_bob, app):
+    call_id = _insert_meeting_call("alice", bob="pending")
+    _client_for(app, "bob").post(f"/calls/{call_id}/reject")
+    assert _get_participant(call_id, "bob")["state"] == "rejected"
+    assert _get_call(call_id)["state"] == "active"
+
+
 # ── POST /calls/<id>/invite ──────────────────────────────────────────────────
 
 
@@ -1106,6 +1177,8 @@ def test_signal_on_ended_call_returns_409(alice_and_bob):
 def test_signal_stores_record(alice_and_bob):
     call_id = str(uuid.uuid4())
     _insert_call(call_id, "dm:alice:bob", "alice", state="active")
+    _insert_participant(call_id, "alice", role="initiator", state="accepted")
+    _insert_participant(call_id, "bob", state="accepted")
 
     payload = {"type": "offer", "sdp": "v=0\r\no=alice..."}
     resp = alice_and_bob.post(
@@ -1128,6 +1201,8 @@ def test_signal_stores_record(alice_and_bob):
 def test_signal_each_valid_type(alice_and_bob):
     call_id = str(uuid.uuid4())
     _insert_call(call_id, "dm:alice:bob", "alice", state="active")
+    _insert_participant(call_id, "alice", role="initiator", state="accepted")
+    _insert_participant(call_id, "bob", state="accepted")
 
     for sig_type in ("offer", "answer", "ice_candidate"):
         resp = alice_and_bob.post(
@@ -1135,6 +1210,49 @@ def test_signal_each_valid_type(alice_and_bob):
             json={"to": "bob", "type": sig_type, "payload": {"data": sig_type}},
         )
         assert resp.status_code == 200, f"signal type '{sig_type}' should be accepted"
+
+
+def _signal_count(call_id):
+    db = sqlite3.connect(presence_mod.PRESENCE_DB)
+    count = db.execute(
+        "SELECT COUNT(*) FROM call_signals WHERE call_id = ?", (call_id,)
+    ).fetchone()[0]
+    db.close()
+    return count
+
+
+@pytest.mark.parametrize("sender_state", [None, "pending", "left", "rejected"])
+def test_signal_refuses_a_sender_who_is_not_on_the_call(alice_and_bob, sender_state):
+    """An offer from outside the call would be answered with live audio."""
+    call_id = str(uuid.uuid4())
+    _insert_call(call_id, "dm:bob:carol", "bob", state="active")
+    _insert_participant(call_id, "bob", role="initiator", state="accepted")
+    if sender_state:
+        _insert_participant(call_id, "alice", state=sender_state)
+
+    resp = alice_and_bob.post(
+        f"/calls/{call_id}/signal",
+        json={"to": "bob", "type": "offer", "payload": {"sdp": "v=0"}},
+    )
+    assert resp.status_code == 403
+    assert _signal_count(call_id) == 0
+
+
+@pytest.mark.parametrize("recipient_state", [None, "pending", "left"])
+def test_signal_to_someone_not_on_the_call_returns_409(alice_and_bob, recipient_state):
+    """Someone leaving mid-negotiation is routine, not an access denial."""
+    call_id = str(uuid.uuid4())
+    _insert_call(call_id, "dm:alice:bob", "alice", state="active")
+    _insert_participant(call_id, "alice", role="initiator", state="accepted")
+    if recipient_state:
+        _insert_participant(call_id, "bob", state=recipient_state)
+
+    resp = alice_and_bob.post(
+        f"/calls/{call_id}/signal",
+        json={"to": "bob", "type": "offer", "payload": {"sdp": "v=0"}},
+    )
+    assert resp.status_code == 409
+    assert _signal_count(call_id) == 0
 
 
 # ── GET /calls/<id>/signals ───────────────────────────────────────────────────
@@ -1271,9 +1389,21 @@ def test_call_state_ringing(alice_and_bob):
     assert pending[0]["state"] == "pending"
 
 
+def test_call_state_refuses_an_outsider(alice_and_bob):
+    """Knowing a call ID is not enough to read who is on the call."""
+    call_id = str(uuid.uuid4())
+    _insert_call(call_id, "dm:bob:carol", "bob", state="active")
+    _insert_participant(call_id, "bob", role="initiator", state="accepted")
+
+    resp = alice_and_bob.get(f"/calls/{call_id}/state")
+    assert resp.status_code == 403
+    assert "participants" not in resp.get_json()
+
+
 def test_call_state_ended(alice_and_bob):
     call_id = str(uuid.uuid4())
     _insert_call(call_id, "dm:alice:bob", "alice", state="ended")
+    _insert_participant(call_id, "alice", role="initiator", state="left")
 
     data = alice_and_bob.get(f"/calls/{call_id}/state").get_json()
     assert data["state"] == "ended"
