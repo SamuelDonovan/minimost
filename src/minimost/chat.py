@@ -2274,6 +2274,63 @@ def get_message(msg_id):
     return jsonify({field: row[field] for field in fields})
 
 
+def _message_location(msg_id: int, user: str):
+    """Return where message *msg_id* is, for a client about to jump to it.
+
+    :returns: The message's ``id``, ``channel`` and ``ts``, or ``None`` if it is
+        missing, deleted, or not *user*'s to read.
+    :rtype: dict or None
+    """
+    db = get_db()
+    row = _readable_message(db, msg_id, user)
+    db.close()
+    return row and {"id": row["id"], "channel": row["channel"], "ts": row["ts"]}
+
+
+@chat_bp.route("/message/<int:msg_id>/location", methods=["GET"])
+@auth.login_required
+def message_location(msg_id):
+    """Say where a message is, for a message link clicked inside the app.
+
+    Route: ``GET /message/<msg_id>/location``
+
+    :param msg_id: The message's ID, from the link.
+    :type msg_id: int
+    :returns: JSON object with keys ``id``, ``channel`` and ``ts``.
+    :rtype: flask.Response (application/json)
+
+    :raises: ``404`` with an ``error``, the same one whether the message is
+        missing, deleted, or not the caller's to read.
+    """
+    location = _message_location(msg_id, session["user"])
+    if not location:
+        return jsonify({"error": _ERR_MESSAGE_LINK}), 404
+    return jsonify(location)
+
+
+@chat_bp.route("/m/<int:msg_id>", methods=["GET"])
+@auth.login_required
+def open_message(msg_id):
+    """Open the app at one message.
+
+    Route: ``GET /m/<msg_id>``
+
+    The link grants nothing by itself: IDs are easy to guess, so access is
+    checked on every open.  A message that cannot be opened still gets the app,
+    which explains, with status 404 (a 403 would also fill the audit log with
+    routine misses).
+
+    :param msg_id: The message's ID.
+    :type msg_id: int
+    :returns: The chat page.
+    :rtype: flask.Response (text/html)
+    """
+    location = _message_location(msg_id, session["user"])
+    if not location:
+        return render_app(message={"error": _ERR_MESSAGE_LINK}), 404
+    return render_app(message=location)
+
+
 def _can_access_file(filename: str, user: str) -> bool:
     """Return ``True`` if *user* can see any message carrying *filename*.
 
@@ -4516,12 +4573,19 @@ def _load_notification_sounds(path: Path = NOTIFICATION_SOUND_INDEX) -> List[dic
 NOTIFICATION_SOUNDS = _load_notification_sounds()
 
 
-def render_app(meeting=None):
+# The one answer to a message link that cannot be opened, whatever the reason.
+_ERR_MESSAGE_LINK = "That message was deleted, or you don't have access to it."
+
+
+def render_app(meeting=None, message=None):
     """Render ``chat.html``, the single-page app, for the current user.
 
     :param meeting: The ``token`` and ``title`` of a meeting to open the page
         with a prompt to join, from ``GET /meet/<token>``.
     :type meeting: dict or None
+    :param message: What to open the page on, from ``GET /m/<id>``: a message's
+        location (:func:`_message_location`), or ``{"error": text}``.
+    :type message: dict or None
     :returns: The rendered page.
     :rtype: str
     """
@@ -4533,6 +4597,7 @@ def render_app(meeting=None):
         custom_emojis=custom_emoji_list(),
         preferences=load_preferences(session["user"]),
         meeting=meeting,
+        message=message,
         meetings_enabled=meetings_enabled(),
     )
 

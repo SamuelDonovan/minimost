@@ -31,6 +31,8 @@
     const SERVER_PREFERENCES = {{ preferences | tojson }};
     // Set when the page was opened from a meeting link; see chat-meetings.js.
     const PENDING_MEETING = {{ meeting | tojson }};
+    // Set when the page was opened from a message link; see chat-links.js.
+    const PENDING_MESSAGE = {{ message | tojson }};
 </script>
 
 <button id="sidebar-backdrop" aria-label="Close sidebar" onclick="closeSidebar()"></button>

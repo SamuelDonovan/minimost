@@ -1,7 +1,10 @@
-"""Tests for who may reach a message by its ID, late joiners above all."""
+"""Tests for who may reach a message by its ID or link, late joiners above all."""
 
+import json
+import re
 import sqlite3
 import time
+from pathlib import Path
 
 import pytest
 
@@ -131,3 +134,74 @@ def test_late_joiner_cannot_fetch_earlier_attachments(people):
     # Posted again after they joined, the same file is theirs to see.
     _message(JOINED + 2, filename="old.png")
     assert late.get("/files/old.png").status_code == 200
+
+
+# ── Message links: GET /m/<id> and GET /message/<id>/location ─────────────────
+
+
+def _open_link(client, msg_id):
+    """Open a link both ways; return the location, or None if both refuse it."""
+    page = client.get(f"/m/{msg_id}")
+    resp = client.get(f"/message/{msg_id}/location")
+    assert page.status_code == resp.status_code
+    embedded = re.search(
+        r"const PENDING_MESSAGE = (.*);", page.get_data(as_text=True)
+    ).group(1)
+    assert json.loads(embedded) == resp.get_json()
+    if resp.status_code == 404:
+        assert resp.get_json() == {
+            "error": "That message was deleted, or you don't have access to it."
+        }
+        return None
+    assert resp.status_code == 200
+    return resp.get_json()
+
+
+def test_link_opens_for_those_who_can_read_the_message(people):
+    dm = "dm:founder:late"
+    cases = [
+        ("outsider", "general", 5.5),
+        ("late", PRIVATE, JOINED + 1),
+        ("founder", PRIVATE, JOINED - 1),
+        ("late", dm, 7.25),
+    ]
+    for name, channel, ts in cases:
+        msg_id = _message(ts, channel=channel)
+        assert _open_link(people[name], msg_id) == {
+            "id": msg_id,
+            "channel": channel,
+            "ts": ts,
+        }
+
+
+def test_every_unreadable_message_is_refused_alike(people):
+    outsider = people["outsider"]
+    assert _open_link(outsider, _message(JOINED + 1)) is None  # private channel
+    assert _open_link(outsider, _message(1.0, channel="dm:founder:late")) is None
+    assert _open_link(outsider, _message(1.0, "general", deleted=1)) is None
+    assert _open_link(outsider, 999) is None
+    assert _open_link(outsider, 2**63) is None
+    assert _open_link(people["late"], _message(JOINED - 1)) is None
+
+    # The whole page is the same too, not only the part the client reads.
+    private = outsider.get(f"/m/{_message(JOINED + 1)}")
+    assert private.data == outsider.get("/m/999").data
+
+
+def test_a_refused_link_is_not_an_access_denied_event(people):
+    import minimost.audit as audit_mod
+
+    people["outsider"].get(f"/m/{_message(JOINED + 1)}")
+    log = Path(audit_mod.AUDIT_LOG)
+    assert not log.exists() or "access_denied" not in log.read_text()
+
+
+def test_links_need_an_account(client):
+    for path in ("/m/1", "/message/1/location"):
+        resp = client.get(path)
+        assert (resp.status_code, resp.location) == (302, "/login")
+
+
+def test_the_app_itself_has_no_target(people):
+    page = people["late"].get("/").get_data(as_text=True)
+    assert "const PENDING_MESSAGE = null;" in page

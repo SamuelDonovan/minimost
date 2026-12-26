@@ -257,6 +257,29 @@ Messages
    :status 404: No such message, or the caller may not read it. That includes
        private-channel messages from before they joined.
 
+.. http:get:: /message/(msg_id)/location
+
+   Say where a message is, for a message link clicked inside the app.
+
+   **Requires authentication.**
+
+   :param int msg_id: Message primary key.
+   :>json integer id: Message ID.
+   :>json string channel: Channel identifier.
+   :>json float ts: Unix timestamp.
+   :status 404: The message is missing, deleted, or not the caller's to read.
+       The answer is the same for all three.
+
+.. http:get:: /m/(msg_id)
+
+   Open the app at one message. This is the address **Copy link** gives. The ID
+   grants nothing: access is checked each time.
+
+   **Requires authentication.**
+
+   :param int msg_id: Message primary key.
+   :status 404: As above. The app still opens, and says so.
+
 .. http:post:: /edit/(msg_id)
 
    Edit the text content of a message.
