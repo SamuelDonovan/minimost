@@ -80,6 +80,73 @@ function toDateTimeLocalValue(date) {
   );
 }
 
+// ── Time menus ───────────────────────────────────────────────────────────────
+// Shared by the reminder menu below and the schedule menu (chat-scheduled.js).
+
+// Fill *container* with one button per preset time, each calling onPick(date).
+function renderTimePresets(container, onPick) {
+  container.textContent = "";
+  for (const p of reminderPresets()) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "reminder-preset";
+    btn.setAttribute("role", "menuitem");
+    const label = document.createElement("span");
+    label.textContent = p.label;
+    const when = document.createElement("span");
+    when.className = "reminder-preset-when";
+    when.textContent = formatReminderTime(p.when);
+    btn.append(label, when);
+    btn.onclick = () => onPick(p.when);
+    container.appendChild(btn);
+  }
+}
+
+// Set a datetime-local input to *ts* (Unix seconds), or to an hour from now.
+function primeTimeInput(input, ts = null) {
+  const now = Date.now();
+  input.min = toDateTimeLocalValue(new Date(now + 60 * 1000));
+  input.value = toDateTimeLocalValue(
+    new Date(ts === null ? now + 60 * 60 * 1000 : ts * 1000),
+  );
+}
+
+// The future time in a datetime-local input: { when } or { error }.
+function readTimeInput(input) {
+  const value = input?.value || "";
+  // datetime-local values carry no zone, so new Date() reads them as local.
+  const when = value ? new Date(value) : null;
+  if (!when || Number.isNaN(when.getTime())) {
+    return { error: "Pick a date and time." };
+  }
+  if (when.getTime() <= Date.now()) {
+    return { error: "Pick a time in the future." };
+  }
+  return { when };
+}
+
+// Show *menu* next to *btn*, inside the window, and focus its first preset.
+function showMenuAt(menu, btn) {
+  menu.style.display = "block";
+  if (btn?.getBoundingClientRect) {
+    const rect = btn.getBoundingClientRect();
+    const mw = menu.offsetWidth || 260;
+    const mh = menu.offsetHeight || 320;
+    let left = rect.right - mw;
+    if (left < 8) left = 8;
+    if (left + mw > globalThis.innerWidth - 8)
+      left = globalThis.innerWidth - mw - 8;
+    // Below the button, or above it when there is no room underneath.
+    let top = rect.bottom + 4;
+    if (top + mh > globalThis.innerHeight - 8)
+      top = Math.max(8, rect.top - mh - 4);
+    menu.style.left = `${left}px`;
+    menu.style.top = `${top}px`;
+  }
+  btn?.setAttribute?.("aria-expanded", "true");
+  menu.querySelector(".reminder-preset")?.focus();
+}
+
 // ── Markers ──────────────────────────────────────────────────────────────────
 
 // Reflect pending reminders on loaded messages. Pass *nodes* to paint only a
@@ -257,21 +324,7 @@ function _renderReminderMenu() {
 
   const presetsEl = document.getElementById("reminder-presets");
   if (presetsEl) {
-    presetsEl.textContent = "";
-    for (const p of reminderPresets()) {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "reminder-preset";
-      btn.setAttribute("role", "menuitem");
-      const label = document.createElement("span");
-      label.textContent = p.label;
-      const when = document.createElement("span");
-      when.className = "reminder-preset-when";
-      when.textContent = formatReminderTime(p.when);
-      btn.append(label, when);
-      btn.onclick = () => void setReminder(msgId, p.when);
-      presetsEl.appendChild(btn);
-    }
+    renderTimePresets(presetsEl, (when) => void setReminder(msgId, when));
   }
 }
 
@@ -282,35 +335,11 @@ function openReminderMenu(msgId, event) {
   _setReminderError("");
   const input = document.getElementById("reminder-custom-input");
   if (input) {
-    const now = new Date();
-    input.min = toDateTimeLocalValue(new Date(now.getTime() + 60 * 1000));
     const existing = remindersByMsg.get(_reminderMenuMsgId);
-    input.value = toDateTimeLocalValue(
-      existing
-        ? new Date(existing.remind_at * 1000)
-        : new Date(now.getTime() + 60 * 60 * 1000),
-    );
+    primeTimeInput(input, existing ? existing.remind_at : null);
   }
   _renderReminderMenu();
-  reminderMenu.style.display = "block";
-  const btn = event?.currentTarget;
-  if (btn?.getBoundingClientRect) {
-    const rect = btn.getBoundingClientRect();
-    const mw = reminderMenu.offsetWidth || 260;
-    const mh = reminderMenu.offsetHeight || 320;
-    let left = rect.right - mw;
-    if (left < 8) left = 8;
-    if (left + mw > globalThis.innerWidth - 8)
-      left = globalThis.innerWidth - mw - 8;
-    // Below the button, or above it when there is no room underneath.
-    let top = rect.bottom + 4;
-    if (top + mh > globalThis.innerHeight - 8)
-      top = Math.max(8, rect.top - mh - 4);
-    reminderMenu.style.left = `${left}px`;
-    reminderMenu.style.top = `${top}px`;
-  }
-  btn?.setAttribute?.("aria-expanded", "true");
-  reminderMenu.querySelector(".reminder-preset")?.focus();
+  showMenuAt(reminderMenu, event?.currentTarget);
 }
 
 function closeReminderMenu() {
@@ -325,16 +354,11 @@ function closeReminderMenu() {
 // The "Set" button beside the date-and-time picker.
 function submitCustomReminder() {
   if (_reminderMenuMsgId === null) return;
-  const input = document.getElementById("reminder-custom-input");
-  const value = input?.value || "";
-  // datetime-local values carry no zone, so new Date() reads them as local.
-  const when = value ? new Date(value) : null;
-  if (!when || Number.isNaN(when.getTime())) {
-    _setReminderError("Pick a date and time.");
-    return;
-  }
-  if (when.getTime() <= Date.now()) {
-    _setReminderError("Pick a time in the future.");
+  const { when, error } = readTimeInput(
+    document.getElementById("reminder-custom-input"),
+  );
+  if (error) {
+    _setReminderError(error);
     return;
   }
   void setReminder(_reminderMenuMsgId, when);

@@ -41,6 +41,7 @@ const APPLY_FNS = [
   "applyMentions",
   "applyBookmarks",
   "applyReminders",
+  "applyScheduled",
   "applyUnreadCount",
   "applyIncomingCalls",
 ];
@@ -97,6 +98,12 @@ describe("connectEvents()", () => {
     connectEvents();
     lastStream().emit("bookmarks", JSON.stringify([{ id: 9 }]));
     expect(applyBookmarks).toHaveBeenCalledWith([{ id: 9 }]);
+  });
+
+  test("routes a scheduled event", () => {
+    connectEvents();
+    lastStream().emit("scheduled", JSON.stringify([{ id: 9 }]));
+    expect(applyScheduled).toHaveBeenCalledWith([{ id: 9 }]);
   });
 
   test("routes a reminders event, which is not channel-scoped", () => {

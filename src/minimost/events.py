@@ -55,7 +55,7 @@ from flask import (
     stream_with_context,
 )
 
-from . import auth, calls, chat, presence, ratelimit
+from . import auth, calls, chat, presence, ratelimit, scheduled
 
 events_bp = Blueprint("events", __name__)
 
@@ -204,6 +204,10 @@ _GLOBAL_COLLECTORS = (
     # The interval is how late a reminder can go off; the query is one
     # indexed lookup of the user's own rows.
     ("reminders", 5.0, True, chat.reminders),
+    # The user's own messages waiting to be sent. Write-driven: when one is sent
+    # the dispatcher bumps the counter itself. The interval is short because the
+    # sent message and its pending copy are both on screen until this runs.
+    ("scheduled", 0.2, False, scheduled.scheduled),
     ("unread_count", 1.0, False, chat.unread_count),
     # Workspace-wide, so every tab learns about a new or deleted emoji at once.
     ("custom_emojis", 2.0, False, chat.list_custom_emojis),

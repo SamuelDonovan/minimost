@@ -1597,6 +1597,37 @@ def delete_avatar():
     return "ok"
 
 
+def discard_scheduled(sender, channel=None, scheduled_id=None) -> int:
+    """Delete *sender*'s scheduled messages, with their attachments, unsent.
+
+    :param channel: Only those waiting to be sent to this channel.
+    :param scheduled_id: Only the one with this id.
+    :returns: How many were deleted.
+    :rtype: int
+    """
+    where = (
+        " FROM scheduled_messages WHERE sender = ?"
+        " AND (? IS NULL OR channel = ?) AND (? IS NULL OR id = ?)"
+    )
+    params = (sender, channel, channel, scheduled_id, scheduled_id)
+    db = get_db()
+    try:
+        # Locked before reading, so a message being sent at this moment cannot
+        # lose the attachments it is being sent with.
+        db.execute("BEGIN IMMEDIATE")
+        rows = db.execute(
+            "SELECT filenames" + where, params  # nosec B608 — constant SQL
+        ).fetchall()
+        db.execute("DELETE" + where, params)  # nosec B608 — constant SQL
+        db.commit()
+    finally:
+        db.close()
+    for row in rows:
+        for name in json.loads(row["filenames"] or "[]"):
+            _unlink_quietly(UPLOAD_DIR / name)
+    return len(rows)
+
+
 def _apply_delete_to_messages(user, delete_type):
     """Anonymise (soft) or remove (hard) a departing user's messages.
 
@@ -1674,6 +1705,7 @@ def delete_account():
     # Anonymise or remove the user's messages in the shared database, and drop
     # their read/hidden state.
     _apply_delete_to_messages(user, delete_type)
+    discard_scheduled(user)
 
     # Clean presence.db for both delete types — removes the user from private
     # channel membership so they are no longer treated as a member.
@@ -1805,7 +1837,8 @@ def messages_since(channel, user, after):
             deleted_ts,
             reply_to_id,
             reactions_ts,
-            mentions
+            mentions,
+            scheduled_for
         FROM messages
         WHERE channel = ?
           AND (
@@ -1832,7 +1865,7 @@ def messages_since(channel, user, after):
 # repliable and reactable, with none of its styling.
 _MESSAGE_COLUMNS = """
     id, channel, sender, content, content_type, filename, ts, edited, edited_ts,
-    deleted, deleted_ts, reply_to_id, reactions_ts, mentions
+    deleted, deleted_ts, reply_to_id, reactions_ts, mentions, scheduled_for
 """
 
 # How many messages a single history request returns. Channels are loaded a
@@ -2027,24 +2060,35 @@ def messages_before(channel):
 
 
 def _insert_message(
-    db, channel, sender, text, ts, reply_to_id, filenames, mentions=None
+    db,
+    channel,
+    sender,
+    text,
+    ts,
+    reply_to_id,
+    filenames,
+    mentions=None,
+    scheduled_for=None,
 ):
     """Insert a message (and/or its file attachments) as canonical rows.
 
     One row per text body and one per uploaded file, all in the single shared
     database. Does not commit or close — the caller owns the transaction.
+    *scheduled_for* is set only for a scheduled message: the time it was due.
     """
     if text:
         db.execute(
-            "INSERT INTO messages (channel, sender, content, filename, ts, reply_to_id, mentions)"
-            " VALUES (?, ?, ?, NULL, ?, ?, ?)",
-            (channel, sender, text, ts, reply_to_id, mentions),
+            "INSERT INTO messages (channel, sender, content, filename, ts,"
+            " reply_to_id, mentions, scheduled_for)"
+            " VALUES (?, ?, ?, NULL, ?, ?, ?, ?)",
+            (channel, sender, text, ts, reply_to_id, mentions, scheduled_for),
         )
     for filename in filenames:
         db.execute(
-            "INSERT INTO messages (channel, sender, content, filename, ts, reply_to_id)"
-            " VALUES (?, ?, '', ?, ?, ?)",
-            (channel, sender, filename, ts, reply_to_id),
+            "INSERT INTO messages (channel, sender, content, filename, ts,"
+            " reply_to_id, scheduled_for)"
+            " VALUES (?, ?, '', ?, ?, ?, ?)",
+            (channel, sender, filename, ts, reply_to_id, scheduled_for),
         )
 
 
@@ -2100,6 +2144,47 @@ def post_welcome_message(new_user: str) -> None:
     db.close()
 
 
+def read_outgoing(channel, sender):
+    """Validate the composer form in the current request and save its files.
+
+    Shared by :func:`send` and :func:`minimost.scheduled.schedule`, so a
+    message is accepted or refused the same way whenever it is to be sent.
+
+    :returns: ``(message, None)``, where *message* has the keys ``text``,
+        ``reply_to_id`` and ``filenames``, or ``(None, error)``, where *error*
+        is the response to refuse the request with.
+    :rtype: tuple
+    """
+    if not is_valid_channel(channel, sender):
+        return None, ("forbidden", 403)
+
+    # Refuse to post into a conversation with nobody on the other end, rather
+    # than accepting the message and dropping it (see unknown_dm_participants).
+    missing = unknown_dm_participants(channel)
+    if missing:
+        return None, ("no account named {0}".format(", ".join(missing)), 400)
+
+    text = (request.form.get("text") or "").rstrip()
+    if len(text) > MAX_MESSAGE_LEN:
+        return None, (f"message too long (max {MAX_MESSAGE_LEN} characters)", 413)
+    reply_to_id_raw = request.form.get("reply_to_id")
+    try:
+        reply_to_id = int(reply_to_id_raw) if reply_to_id_raw else None
+    except (ValueError, TypeError):
+        reply_to_id = None
+
+    files = request.files.getlist("files")
+    size_err = _check_upload_sizes(files, _max_upload_size_bytes())
+    if size_err:
+        return None, size_err
+
+    filenames = _save_uploaded_files(files)
+
+    if not text and not filenames:
+        return None, ("empty", 400)
+    return {"text": text, "reply_to_id": reply_to_id, "filenames": filenames}, None
+
+
 @chat_bp.route("/send/<channel>", methods=["POST"])
 @auth.login_required
 @ratelimit.rate_limit("send", by="user")
@@ -2152,40 +2237,25 @@ def send(channel):
     :raises: ``400 empty`` — if neither text nor valid files were provided.
     """
     sender = session["user"]
-
-    if not is_valid_channel(channel, sender):
-        return "forbidden", 403
-
-    # Refuse to post into a conversation with nobody on the other end, rather
-    # than accepting the message and dropping it (see unknown_dm_participants).
-    missing = unknown_dm_participants(channel)
-    if missing:
-        return "no account named {0}".format(", ".join(missing)), 400
-
-    text = (request.form.get("text") or "").rstrip()
-    if len(text) > MAX_MESSAGE_LEN:
-        return f"message too long (max {MAX_MESSAGE_LEN} characters)", 413
-    reply_to_id_raw = request.form.get("reply_to_id")
-    try:
-        reply_to_id = int(reply_to_id_raw) if reply_to_id_raw else None
-    except (ValueError, TypeError):
-        reply_to_id = None
-
-    files = request.files.getlist("files")
-    size_err = _check_upload_sizes(files, _max_upload_size_bytes())
-    if size_err:
-        return size_err
-
-    filenames = _save_uploaded_files(files)
-
-    if not text and not filenames:
-        return "empty", 400
+    message, refusal = read_outgoing(channel, sender)
+    if refusal:
+        return refusal
+    text = message["text"]
 
     ts = time()
     db = get_db()
     try:
         mentions = _mentions_json(text, channel)
-        _insert_message(db, channel, sender, text, ts, reply_to_id, filenames, mentions)
+        _insert_message(
+            db,
+            channel,
+            sender,
+            text,
+            ts,
+            message["reply_to_id"],
+            message["filenames"],
+            mentions,
+        )
         # The sender has implicitly read up to their own message.
         _advance_read(db, sender, channel, ts)
         db.commit()
@@ -2259,8 +2329,17 @@ def _can_access_file(filename: str, user: str) -> bool:
         "SELECT DISTINCT channel FROM messages WHERE filename = ?",
         (filename,),
     ).fetchall()
+    # A scheduled message is not in `messages` yet; its attachments are visible
+    # to its sender alone.
+    pending = db.execute(
+        "SELECT filenames FROM scheduled_messages"
+        " WHERE sender = ? AND filenames IS NOT NULL",
+        (user,),
+    ).fetchall()
     db.close()
-    return any(is_valid_channel(r["channel"], user) for r in rows)
+    if any(is_valid_channel(r["channel"], user) for r in rows):
+        return True
+    return any(filename in json.loads(r["filenames"]) for r in pending)
 
 
 @chat_bp.route("/files/<path:filename>", methods=["GET"])
@@ -3828,6 +3907,23 @@ def reminders():
     return jsonify(result)
 
 
+def future_time_error(when, max_days: int, what: str) -> Optional[str]:
+    """Return why *when* is not an acceptable future time, or ``None`` if it is.
+
+    :param when: A client-supplied Unix timestamp in seconds, of any type.
+    :param max_days: How many days ahead it may be.
+    :param what: What is being timed, for the message ("reminders").
+    """
+    if not isinstance(when, (int, float)) or isinstance(when, bool):
+        return "the time must be a timestamp"
+    now = time()
+    if not math.isfinite(when) or when <= now:
+        return "pick a time in the future"
+    if when > now + max_days * 86400:
+        return f"{what} can be set at most {max_days} days ahead"
+    return None
+
+
 @chat_bp.route("/reminders", methods=["POST"])
 @auth.login_required
 def set_reminder():
@@ -3854,13 +3950,10 @@ def set_reminder():
     remind_at = data.get("remind_at")
     if not isinstance(msg_id, int) or isinstance(msg_id, bool):
         return "message_id must be an integer", 400
-    if not isinstance(remind_at, (int, float)) or isinstance(remind_at, bool):
-        return "remind_at must be a timestamp", 400
+    error = future_time_error(remind_at, MAX_REMINDER_DAYS, "reminders")
+    if error:
+        return error, 400
     now = time()
-    if not math.isfinite(remind_at) or remind_at <= now:
-        return "pick a time in the future", 400
-    if remind_at > now + MAX_REMINDER_DAYS * 86400:
-        return f"reminders can be set at most {MAX_REMINDER_DAYS} days ahead", 400
 
     db = get_db()
     try:
@@ -4446,6 +4539,9 @@ def leave_private_channel(channel_id):
     )
     pdb.commit()
     pdb.close()
+
+    # Nothing the user had scheduled for this channel may be sent any more.
+    discard_scheduled(user, channel=f"{PRIVATE_CHANNEL_PREFIX}{channel_id}")
 
     remaining = [m for m in members if m != user]
     if remaining:

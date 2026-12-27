@@ -447,6 +447,25 @@ mention, it is shown even while the page is in front, because the user asked for
 it. A reminder whose time passed while MiniMost was closed goes off when the
 user next opens it.
 
+Scheduled messages
+------------------
+
+``chat-scheduled.js``. The clock button beside Send calls
+``openScheduleMenu(event)``, which offers the same times as the reminder menu
+(they share ``renderTimePresets()``, ``readTimeInput()`` and ``showMenuAt()``)
+and passes the choice to ``send(when)``.
+
+``applyScheduled()`` takes the list from the ``scheduled`` SSE event and from
+every route's response. ``renderScheduled()`` draws the open channel's entries
+in ``#scheduled-list`` at the end of ``#chat``: dashed boxes labelled "not sent
+yet", with **Change time** and **Cancel**. They are not ``.msg`` elements, so
+nothing that acts on messages touches them. The render paths append to
+``#chat``, so they call ``placeScheduled()`` to move the list back to the end.
+
+Once sent, a message carries ``scheduled_for`` and ``scheduledMarkerHtml()``
+captions it for everyone: "Scheduled message", or "Scheduled by you" to its
+sender.
+
 .. _mentions:
 
 Mentions

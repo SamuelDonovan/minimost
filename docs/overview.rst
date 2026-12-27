@@ -68,6 +68,9 @@ Messaging
   sidebar, and any message can be marked unread to come back to later.
 - **Pins and bookmarks** — pin a message to a channel for everyone, or
   bookmark it privately for yourself.
+- **Scheduled messages** — write a message now and have it sent at a chosen
+  time, whether or not you are online then. If the server is down at that time
+  the message is sent when it next starts.
 - **Reminders** — ask to be reminded about a message later (in 20 minutes,
   tomorrow morning, or any date and time). Only you are notified.
 - **Full-text search** — search across all message content with fuzzy matching

@@ -64,6 +64,7 @@ from .events import events_bp
 from .meetings import meetings_bp
 from .paths import data_dir, settings_file
 from .presence import presence_bp
+from .scheduled import scheduled_bp, start_dispatcher
 
 # Fail-safe fallback for the session inactivity timeout, used only when
 # settings.json cannot be read. It is the ASD STIG APSC-DV-000070 value (15
@@ -525,7 +526,7 @@ def _signal_state_change(response):
     if (
         request.method in ("POST", "PUT", "PATCH", "DELETE")
         and response.status_code < 400
-        and request.blueprint in ("chat", "presence", "calls", "meetings")
+        and request.blueprint in ("chat", "presence", "calls", "meetings", "scheduled")
         and not g.get("skip_event_signal")
     ):
         presence.bump_event_signal()
@@ -646,8 +647,12 @@ def create_app():
        :data:`calls_bp <minimost.calls.calls_bp>`,
        :data:`chat_bp <minimost.chat.chat_bp>`,
        :data:`events_bp <minimost.events.events_bp>`,
-       :data:`meetings_bp <minimost.meetings.meetings_bp>`, and
-       :data:`presence_bp <minimost.presence.presence_bp>`.
+       :data:`meetings_bp <minimost.meetings.meetings_bp>`,
+       :data:`presence_bp <minimost.presence.presence_bp>`, and
+       :data:`scheduled_bp <minimost.scheduled.scheduled_bp>`.
+    6. **Start the background threads** — the STUN server, the retention cleanup
+       and the scheduled-message dispatcher
+       (:func:`minimost.scheduled.start_dispatcher`).
 
     The ``auth.db`` and ``presence.db`` databases are also initialised as a
     side effect of importing :mod:`minimost.database` and
@@ -740,6 +745,7 @@ def create_app():
     app.register_blueprint(events_bp)
     app.register_blueprint(meetings_bp)
     app.register_blueprint(presence_bp)
+    app.register_blueprint(scheduled_bp)
 
     presence.reset_all_offline()
     calls_mod.reset_all_calls_ended()
@@ -753,6 +759,7 @@ def create_app():
     start_stun_server(_stun)
 
     _start_cleanup_scheduler()
+    start_dispatcher()
 
     return app
 
@@ -911,6 +918,7 @@ def _run_cleanup_once(upload_dir, users_dir, retention: tuple) -> None:
         str(upload_dir),
         image_days=image_days,
         file_days=file_days,
+        owner_db=str(common.shared_db_path()),
     )
     if max_upload_mb:
         # Pass the shared message DB so eviction is fair across uploaders (a

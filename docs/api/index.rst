@@ -13,6 +13,7 @@ MiniMost Python package, generated from docstrings using
    auth
    calls
    meetings
+   scheduled
    stun
    chat
    presence

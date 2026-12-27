@@ -42,6 +42,9 @@ def isolated_dbs(tmp_path, monkeypatch):
     # messages.db and intermittently locks it. The cleanup logic is covered
     # directly in test_clean.py instead.
     monkeypatch.setenv("MINIMOST_SKIP_CLEANUP", "1")
+    # Same for the scheduled-message thread, which looks every second. Tests call
+    # scheduled.deliver_due() themselves.
+    monkeypatch.setenv("MINIMOST_SKIP_SCHEDULER", "1")
     # Confine the security audit trail to the temp dir so tests never append to a
     # real audit.log; pointing AUDIT_LOG at a fresh path also makes the logger
     # reattach its file handler there on the next event (see audit._get_logger).

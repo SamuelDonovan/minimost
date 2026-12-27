@@ -1463,7 +1463,8 @@ select {
 #input.sending .remove-img {
   display: none;
 }
-#attach-btn:disabled {
+#attach-btn:disabled,
+#schedule-btn:disabled {
   opacity: 0.4;
   cursor: default;
 }
@@ -2307,7 +2308,8 @@ mark.fuzzy-highlight {
    whose header is lifted out to the top-right corner. */
 .pin-marker,
 .bookmark-marker,
-.reminder-marker {
+.reminder-marker,
+.scheduled-marker {
   display: flex;
   align-items: center;
   gap: 4px;
@@ -2320,10 +2322,57 @@ mark.fuzzy-highlight {
 .reminder-marker {
   color: var(--fg-bookmark);
 }
+.scheduled-marker {
+  width: fit-content; /* the tooltip belongs to the words, not the whole row */
+  color: var(--fg-muted);
+}
 .pin-marker svg,
 .bookmark-marker svg,
-.reminder-marker svg {
+.reminder-marker svg,
+.scheduled-marker svg,
+.scheduled-status svg {
   flex-shrink: 0;
+}
+
+/* The sender's messages that are waiting to be sent (chat-scheduled.js), below
+   the last sent message and lined up with the message text. The dashed outline
+   is what says, before any reading, that these are not in the conversation. */
+.scheduled-msg {
+  margin: 8px 8px 0 40px; /* avatar (32px) + .msg flex gap (8px) */
+  padding: 6px 10px;
+  border: 1px dashed var(--fg-bookmark);
+  border-radius: 8px;
+  font-family: var(--font-ui);
+}
+.scheduled-msg .msg-body {
+  opacity: 0.75;
+}
+.scheduled-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  font-size: 12px;
+  color: var(--fg-bookmark);
+}
+.scheduled-msg.failed {
+  border-color: var(--fg-danger);
+}
+.scheduled-msg.failed .scheduled-status {
+  color: var(--fg-danger);
+}
+.scheduled-action {
+  min-height: 24px;
+  padding: 0 4px;
+  border: none;
+  background: none;
+  color: var(--fg-muted);
+  font-size: 12px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.scheduled-action:hover {
+  color: var(--fg-bright);
 }
 
 /* Mentions pseudo-channel: read-only list of unread @-mentions. */

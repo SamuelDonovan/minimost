@@ -53,6 +53,7 @@ The factory is responsible for:
      signalling routes.
    - :mod:`minimost.events` — the Server-Sent Events push stream.
    - :mod:`minimost.meetings` — meeting links.
+   - :mod:`minimost.scheduled` — scheduled messages.
 
 5. Resetting all presence records to ``"offline"`` and all in-progress call
    records to ``"ended"`` (and clearing stale signalling rows) so stale state
@@ -97,6 +98,8 @@ Every message lives exactly once in a single shared SQLite file
 - **reminders** — at most one pending reminder per ``(user, message_id)``, with
   its ``remind_at`` time. Private to the user, like bookmarks. A row is deleted
   when the reminder goes off, so the table only holds pending reminders.
+- **scheduled_messages** — messages waiting to be sent (see *Scheduled
+  messages*).
 
 **Why a single database?**
 
@@ -223,7 +226,7 @@ event whenever the underlying state changes.
 To avoid turning client polling into per-connection *server* polling, the stream
 is **write-gated**. A single monotonic counter in ``presence.db`` (the
 ``event_signal`` table) is bumped by an ``after_request`` hook after every
-successful state-changing request to the chat/presence/calls/meetings blueprints. Each
+successful state-changing request to the chat/presence/calls/meetings/scheduled blueprints. Each
 tick (~100 ms) the stream reads only that one-row counter; the expensive
 per-user collectors run **only when it has moved**. So an idle stream issues no
 per-user queries at all, and a write becomes a near-immediate push. Because the
@@ -276,6 +279,9 @@ the payload to the *same* render function the poller used (``applyMessages``,
      - The user's pending reminders. Time-driven as well as write-driven,
        because a reminder falls due when its time passes and nothing is
        written then.
+   * - ``scheduled``
+     - 0.2 s
+     - The user's own messages that are waiting to be sent.
    * - ``incoming_calls`` / ``screenshares``
      - 1 s
      - Incoming-call overlay and the active screen-share banner.
@@ -307,6 +313,29 @@ SSE stream because they only run *during an active call*:
 
 The presence heartbeat (30 s ``POST /presence``) and idle detection (5 s, local)
 are writes/local timers, not pollers, and are unchanged.
+
+Scheduled messages
+------------------
+
+A message to be sent later waits in ``scheduled_messages``, apart from
+``messages``, so that no query over messages can show it early. A daemon thread
+(:func:`minimost.scheduled.start_dispatcher`) looks once a second for rows whose
+``send_at`` has passed.
+
+- **Server down at the time** — the rows are on disk and the test is "due at or
+  before now", so the first pass after a start sends whatever fell due in
+  between. The client labels these "sent late".
+- **Exactly once** — deleting the pending row and inserting the message is one
+  transaction, taken with ``BEGIN IMMEDIATE``. Several threads can look at once,
+  and the server can die at any point, without a message being lost or doubled.
+- **Forking** — with the bundled Gunicorn config the thread runs in the master
+  process. Every fork waits for the pass in progress, so that no worker inherits
+  a SQLite lock held by a thread it does not have.
+- **Permissions** — checked again when sending. A message that may no longer be
+  sent stays in the table with ``error`` set, and its sender sees why.
+- **Attachments** — uploaded when scheduling. Age-based retention skips them
+  until they are sent, and counts from that moment. The ``uploads/`` size cap
+  does still apply to them.
 
 Authentication Flow
 -------------------

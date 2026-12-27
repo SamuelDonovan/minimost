@@ -36,6 +36,7 @@ Run one pass by hand, with the server's data folder and settings:
     python3 -m minimost.clean
 """
 
+import json
 import sqlite3
 from pathlib import Path
 from typing import Optional
@@ -72,6 +73,7 @@ def delete_files_older_than(
     image_days: int,
     file_days: int,
     dry_run: bool = False,
+    owner_db: Optional[str] = None,
 ):
     """Delete files in *directory* based on type-specific retention periods.
 
@@ -87,6 +89,10 @@ def delete_files_older_than(
     :param dry_run: If ``True``, only print what would be deleted without
         removing any files.  Defaults to ``False``.
     :type dry_run: bool
+    :param owner_db: Optional path to the shared ``messages.db``; when given,
+        attachments of scheduled messages that have not been sent yet are kept
+        whatever their age.
+    :type owner_db: str or None
     :raises ValueError: If *directory* does not exist or is not a directory.
     """
     now = time.time()
@@ -97,8 +103,9 @@ def delete_files_older_than(
     if not dirpath.is_dir():
         raise ValueError(f"{directory} is not a valid directory")
 
+    waiting = _scheduled_files(owner_db) if owner_db else {}
     for path in dirpath.iterdir():
-        if path.is_file():
+        if path.is_file() and path.name not in waiting:
             _maybe_delete_file(path, image_cutoff, file_cutoff, dry_run)
 
 
@@ -128,11 +135,33 @@ def _snapshot_files(dirpath: Path):
     return entries, total
 
 
+def _scheduled_files(owner_db: str) -> dict:
+    """Map the attachments of messages not sent yet to their senders.
+
+    :param owner_db: Path to the shared ``messages.db``.
+    :returns: ``{stored_filename: sender}``.
+    :rtype: dict
+    """
+    if not Path(owner_db).is_file():
+        return {}
+    conn = sqlite3.connect(owner_db)
+    try:
+        if not _has_table(conn, "scheduled_messages"):
+            return {}
+        rows = conn.execute(
+            "SELECT filenames, sender FROM scheduled_messages "
+            "WHERE filenames IS NOT NULL"
+        ).fetchall()
+    finally:
+        conn.close()
+    return {name: sender for names, sender in rows for name in json.loads(names)}
+
+
 def _file_owners(owner_db: str) -> dict:
     """Map each stored upload filename to its uploader, read from *owner_db*.
 
     A file's owner is the ``sender`` of the message whose ``filename`` column
-    references it. Returns an empty dict when the database, its ``messages``
+    references it, or of the scheduled message waiting to be sent with it. Returns an empty dict when the database, its ``messages``
     table, or its ``filename`` column is unavailable, so the caller transparently
     falls back to plain oldest-first eviction.
 
@@ -152,11 +181,11 @@ def _file_owners(owner_db: str) -> dict:
             "SELECT filename, sender FROM messages "
             "WHERE filename IS NOT NULL AND filename != ''"
         ).fetchall()
+        return {**_scheduled_files(owner_db), **dict(rows)}
     except sqlite3.Error:
         return {}
     finally:
         conn.close()
-    return dict(rows)
 
 
 def _fair_file_order(entries, owners: dict):

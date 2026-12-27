@@ -544,7 +544,7 @@ CSRF tokens are enforced on every state-changing request to the **auth**
 blueprint — ``/login``, ``/signup``, ``/reset-password/<token>`` and
 ``/change-password`` — via a session-stored token (rendered as a hidden
 ``<input>`` in each form, or sent by ``fetch``) validated in a
-``before_request`` hook. The chat, presence, calls, and meetings API endpoints rely on
+``before_request`` hook. The chat, presence, calls, meetings and scheduled-message API endpoints rely on
 Flask's signed, ``SameSite=Lax`` session cookie for authentication; these
 endpoints do not require CSRF tokens as they are not reachable via cross-origin
 HTML forms.

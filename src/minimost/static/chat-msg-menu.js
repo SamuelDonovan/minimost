@@ -117,6 +117,7 @@ function openMsgMenu(msgId, event) {
   }
   closeMsgMenu();
   globalThis.closeReminderMenu?.();
+  globalThis.closeScheduleMenu?.();
   _msgMenuId = id;
   _msgMenuBtn = btn;
   _renderMsgMenu(id);

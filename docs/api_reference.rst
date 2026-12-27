@@ -109,7 +109,7 @@ Event Stream
    **Named events emitted** — each carries the same JSON its matching REST
    endpoint returns: ``messages``, ``typing``, ``read_receipts``, ``pins``,
    ``online_users``, ``dms``, ``channel_unreads``, ``private_channels``,
-   ``mentions``, ``bookmarks``, ``reminders``, ``unread_count``, ``incoming_calls``, and
+   ``mentions``, ``bookmarks``, ``reminders``, ``scheduled``, ``unread_count``, ``incoming_calls``, and
    ``screenshares``. A ``session_ended`` event (empty JSON object) is sent, and
    the stream closed, once the session is revoked by
    :http:post:`/logout-everywhere` or a password change or reset; the page then
@@ -203,6 +203,10 @@ Messages
       * - ``reply_to_id``
         - integer or null
         - ID of the parent message (shared message store).
+      * - ``scheduled_for``
+        - float or null
+        - For a scheduled message, when it was due to be sent; ``ts`` is when
+          it really was. ``null`` for any other message.
       * - ``reactions``
         - string (JSON) or null
         - JSON-encoded object mapping emoji names to lists of reactor
@@ -514,6 +518,63 @@ so the reminder goes off once however many tabs are open.
    **Requires authentication.**
 
    :>json bool fired: Whether this request claimed the reminder.
+
+Scheduled messages
+------------------
+
+Messages written now and sent by the server at a chosen time (see
+:mod:`minimost.scheduled`). Until then only the sender can see them. The list is
+pushed on the sender's own SSE streams as the ``scheduled`` event. Once sent, a
+message is an ordinary one whose ``scheduled_for`` field is set.
+
+.. http:get:: /scheduled
+
+   Return the current user's messages that have not been sent, soonest first.
+
+   **Requires authentication.**
+
+   :>json array: Objects with ``id``, ``channel``, ``content``, ``filenames``
+       (array), ``reply_to_id``, ``send_at`` (Unix seconds) and ``error``:
+       ``null``, or why the message could not be sent when its time came.
+
+.. http:post:: /schedule/(channel)
+
+   Schedule a message.
+
+   **Requires authentication.**
+
+   :form text: As for ``POST /send/(channel)``, like ``reply_to_id`` and
+       ``files``.
+   :form send_at: When to send it, as a Unix timestamp in seconds. Must be in
+       the future and at most ``MAX_SCHEDULE_DAYS`` (366) days ahead.
+   :>json array: The caller's scheduled messages, as ``GET /scheduled`` returns.
+   :status 400: Invalid ``send_at``, an empty message, or a DM with someone who
+       has no account.
+   :status 403: The caller may not post to the channel.
+   :status 409: The caller already holds ``MAX_SCHEDULED_PER_USER`` (100)
+       scheduled messages.
+   :status 413: The text or an attachment is too large.
+   :status 429: Too many messages; shares its limit with ``/send``.
+
+.. http:post:: /scheduled/(int:scheduled_id)
+
+   Change when a message is sent. One that could not be sent is pending again.
+
+   **Requires authentication.**
+
+   :<json float send_at: The new time, with the same limits as above.
+   :>json array: The caller's scheduled messages after the change.
+   :status 400: Invalid ``send_at``.
+   :status 404: Already sent or cancelled, or not the caller's.
+
+.. http:delete:: /scheduled/(int:scheduled_id)
+
+   Cancel a message and delete its attachments.
+
+   **Requires authentication.**
+
+   :>json array: The caller's scheduled messages after the change.
+   :status 404: Already sent or cancelled, or not the caller's.
 
 Users and Presence
 ------------------

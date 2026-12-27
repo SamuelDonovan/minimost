@@ -319,6 +319,10 @@
                     <span class="icon-text">Attach</span>
                 </button>
 
+                <button type="button" onclick="openScheduleMenu(event)" id="schedule-btn" class="icon-btn" title="Send later" aria-label="Send later" aria-haspopup="dialog" aria-expanded="false">
+                    <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16"><path d="M8 3.5a.5.5 0 0 0-1 0V9a.5.5 0 0 0 .252.434l3.5 2a.5.5 0 0 0 .496-.868L8 8.71z"/><path d="M8 16A8 8 0 1 0 8 0a8 8 0 0 0 0 16m7-8A7 7 0 1 1 1 8a7 7 0 0 1 14 0"/></svg>
+                </button>
+
                 <button onclick="send()" id="send-btn" class="icon-btn inactive" title="Send message">
                     <span class="send-spinner" aria-hidden="true"></span>
                     <svg aria-hidden="true" class="send-icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
@@ -867,6 +871,22 @@
     <p class="reminder-hint">Only you will be reminded.</p>
 </dialog>
 
+<!-- Send later: time menu for the composer, or for a scheduled message whose
+     time is being changed (chat-scheduled.js). Same widget as the one above. -->
+<dialog id="schedule-menu" class="reminder-menu" open style="display:none;" aria-labelledby="schedule-menu-title">
+    <div class="reminder-menu-title" id="schedule-menu-title">Send this message</div>
+    <div class="reminder-presets" id="schedule-presets" role="menu" aria-label="Preset times"></div>
+    <div class="reminder-custom">
+        <label for="schedule-custom-input">Or pick a date and time</label>
+        <div class="reminder-custom-row">
+            <input type="datetime-local" id="schedule-custom-input">
+            <button type="button" onclick="submitCustomSchedule()">Set</button>
+        </div>
+    </div>
+    <div class="reminder-error" id="schedule-error" role="alert"></div>
+    <p class="reminder-hint">Only you can see it until it is sent.</p>
+</dialog>
+
 <!-- Code block language picker (insert fenced block into message box) -->
 <div id="codeblock-picker" style="display:none;">
     <input type="text" id="codeblock-search" placeholder="Search language…" aria-label="Search language" autocomplete="off">
@@ -1014,6 +1034,18 @@
             <li>A bookmarked message carries a <b>Bookmarked · only you can see this</b> note, shown only to you</li>
             <li>Remove one from the message itself, or with the <b>×</b> on its row in the list</li>
             <li>You can keep up to 200 bookmarks; deleted messages, and ones in channels you have left, drop out of the list</li>
+        </ul>
+        </section>
+
+        <section class="help-sect">
+        <h3 class="help-section">Scheduled messages</h3>
+        <ul>
+            <li>Write a message, then click the <b>clock</b> beside Send to choose when it is sent: pick a preset or any date and time, up to a year ahead</li>
+            <li>Until then it waits at the bottom of the conversation in a dashed box marked <b>not sent yet</b>, which <b>only you</b> can see</li>
+            <li><b>Change time</b> moves it; <b>Cancel</b> withdraws it and puts the text back in the message box, so you can edit it</li>
+            <li>MiniMost doesn't need to be open for it to be sent. If the server is down at that moment, the message goes out as soon as it is back, marked <b>sent late</b></li>
+            <li>Once sent, everyone sees that it was a scheduled message; hover the note for the time it was scheduled for</li>
+            <li>Leaving a private channel cancels what you had scheduled for it. You can have up to 100 messages waiting at once</li>
         </ul>
         </section>
 
@@ -1788,6 +1820,8 @@ function applySendingState() {
     dropzone.classList.toggle("sending", locked);
     const attach = document.getElementById("attach-btn");
     if (attach) attach.disabled = locked;
+    const later = document.getElementById("schedule-btn");
+    if (later) later.disabled = busy;
 }
 // Which attachments are images (shown inline, animated if a GIF) is decided by
 // the file extension alone, everywhere: the composer preview, the message list,
@@ -2956,6 +2990,7 @@ function updateEmptyState() {
     sub.textContent = "Send a message to get things going.";
     el.append(heading, sub);
     chat.appendChild(el);
+    placeScheduled();
 }
 
 // Take a deleted message out of the list, and repair what its absence changes:
@@ -3112,6 +3147,23 @@ function _buildJoinHtml(name, time, fullTime) {
         `<span class="time" title="${fullTime}">${time}</span></div>`;
 }
 
+// One attachment: an image shown in place, or a download card for anything else.
+function attachmentHtml(fn) {
+    // "<uuid32>_<original name>"; images from before names were kept
+    // are a bare "<uuid32>.<ext>" with no name to recover.
+    const originalName = (fn.length > 33 && fn[32] === "_") ? fn.slice(33) : null;
+    const displayName = originalName || fn;
+    const safeName = escapeHtml(displayName);
+    if (IMAGE_FILE_RE.test(fn)) {
+        // Named and sized like any other attachment (the size is filled
+        // in by _fillImageCaptions), so a picture is not anonymous.
+        const captionName = originalName ? `<span class="file-name">${safeName}</span>` : "";
+        return `<figure class="chat-image-figure"><a href="/files/${fn}" target="_blank"><img src="/files/${fn}" class="chat-image" alt="${originalName ? safeName : "Image"}" loading="lazy" onerror="this.onerror=null; this.src='/static/retention.png';"></a><figcaption class="chat-image-caption" data-fn="${fn}">${captionName}<span class="file-size"></span></figcaption></figure>`;
+    }
+    const icon = fileIconFor(displayName);
+    return `<a href="/files/${fn}" class="file-download" data-fn="${fn}" download="${safeName}"><img class="file-type-icon" src="/static/file-icons/${icon}.svg" alt="" loading="lazy"><span class="file-meta"><span class="file-name">${safeName}</span><span class="file-size"></span></span></a>`;
+}
+
 function _buildMsgHtml(m, time, fullTime, color) {
     const joined = joinedUsername(m);
     if (joined) return _buildJoinHtml(joined, time, fullTime);
@@ -3178,23 +3230,7 @@ function _buildMsgHtml(m, time, fullTime, color) {
     }
 
     if (m.filename) {
-        const files = m.filename.split(",");
-        for (const fn of files) {
-            // "<uuid32>_<original name>"; images from before names were kept
-            // are a bare "<uuid32>.<ext>" with no name to recover.
-            const originalName = (fn.length > 33 && fn[32] === "_") ? fn.slice(33) : null;
-            const displayName = originalName || fn;
-            const safeName = escapeHtml(displayName);
-            if (IMAGE_FILE_RE.test(fn)) {
-                // Named and sized like any other attachment (the size is filled
-                // in by _fillImageCaptions), so a picture is not anonymous.
-                const captionName = originalName ? `<span class="file-name">${safeName}</span>` : "";
-                bodyHtml += `<figure class="chat-image-figure"><a href="/files/${fn}" target="_blank"><img src="/files/${fn}" class="chat-image" alt="${originalName ? safeName : "Image"}" loading="lazy" onerror="this.onerror=null; this.src='/static/retention.png';"></a><figcaption class="chat-image-caption" data-fn="${fn}">${captionName}<span class="file-size"></span></figcaption></figure>`;
-            } else {
-                const icon = fileIconFor(displayName);
-                bodyHtml += `<a href="/files/${fn}" class="file-download" data-fn="${fn}" download="${safeName}"><img class="file-type-icon" src="/static/file-icons/${icon}.svg" alt="" loading="lazy"><span class="file-meta"><span class="file-name">${safeName}</span><span class="file-size"></span></span></a>`;
-            }
-        }
+        bodyHtml += m.filename.split(",").map(attachmentHtml).join("");
     }
 
     if (!isSystem) {
@@ -3205,7 +3241,7 @@ function _buildMsgHtml(m, time, fullTime, color) {
     // body so it still shows, left-aligned.
     const trailingReceipt = receiptPlaced ? "" : receiptHtml;
 
-    return `<div class="msg-avatar-slot"></div><div class="msg-content-col"><div class="msg-header">${headerHtml}</div><div class="msg-body">${bodyHtml}</div>${trailingReceipt}</div>`;
+    return `<div class="msg-avatar-slot"></div><div class="msg-content-col"><div class="msg-header">${headerHtml}</div>${scheduledMarkerHtml(m)}<div class="msg-body">${bodyHtml}</div>${trailingReceipt}</div>`;
 }
 
 function _injectMsgAvatar(msgEl, sender) {
@@ -3285,6 +3321,7 @@ function applyMessages(data, requestedChannel = channel) {
                 // conversation needs its empty state, and the live region has to
                 // be armed or a channel with no backlog would never announce.
                 updateEmptyState();
+                placeScheduled();
                 armChatLog();
                 return;
             }
@@ -3408,6 +3445,8 @@ function applyMessages(data, requestedChannel = channel) {
             const firstNew = tailBefore ? tailBefore.nextElementSibling : chat.firstElementChild;
             const newNodes = [];
             for (let el = firstNew; el; el = el.nextElementSibling) newNodes.push(el);
+            // Before regrouping, which looks at what comes just before the tail.
+            placeScheduled();
             // Nothing appended means no grouping can have moved: a re-rendered
             // row keeps its sender and ts, which are the only inputs.
             if (firstNew) regroupMessages(firstNew);
@@ -3556,8 +3595,9 @@ async function showResponseToast(response, fallback) {
     showToast(message || fallback);
 }
 
-// Send messages
-function send() {
+// Send what is in the composer: now, or at *sendAt* (a Date) if one is given,
+// in which case the server holds on to it until then (chat-scheduled.js).
+function send(sendAt = null) {
     // Already sending: ignore the extra click or Enter instead of posting the
     // same message a second time.
     if (sendInFlight !== null) return;
@@ -3576,6 +3616,7 @@ function send() {
 
     const form = new FormData();
     form.append("text", text);
+    if (sendAt) form.append("send_at", sendAt.getTime() / 1000);
 
     if (currentReplyId !== null) {
         form.append("reply_to_id", currentReplyId);
@@ -3585,7 +3626,10 @@ function send() {
         form.append("files", f);
     });
 
-    forceScrollToBottom = true;
+    // Either way it lands at the bottom, so go there. A scheduled message brings
+    // no batch of messages with it to act on forceScrollToBottom.
+    if (sendAt) chatFollowsBottom = true;
+    else forceScrollToBottom = true;
 
     // Captured so the reply still goes where it was sent from, and is cleared
     // from the right place, even if the user switches conversation meanwhile.
@@ -3593,7 +3637,7 @@ function send() {
     sendInFlight = { channel: sentChannel };
     applySendingState();
 
-    fetch(`/send/${sentChannel}`, {
+    fetch(`/${sendAt ? "schedule" : "send"}/${sentChannel}`, {
         method: "POST",
         body: form
     }).then(r =>  {
@@ -3614,7 +3658,12 @@ function send() {
                 // come back as unsent text on return.
                 channelDrafts.delete(sentChannel);
             }
-            fetchMessages();
+            if (sendAt) {
+                showToast(`Will be sent ${formatReminderTime(sendAt)}`, "success");
+                r.json().then(applyScheduled).catch(() => {});
+            } else {
+                fetchMessages();
+            }
         } else if (r.status === 413) {
             // Server rejected the message (too long, or a slipped-through paste).
             // Keep the text and flag the counter red so the failure is visible
@@ -3632,7 +3681,7 @@ function send() {
                 r,
                 "You're sending messages too quickly. Please slow down.",
             );
-        } else if (r.status === 400) {
+        } else if (r.status === 400 || r.status === 409) {
             // The server can say something specific and useful here — e.g. that
             // this conversation names an account that doesn't exist — so pass
             // its reason through rather than the generic failure below.
@@ -4038,6 +4087,7 @@ async function revealMessage(msgChannel, msgId, ts) {
 <script src="{{ url_for('static', filename='chat-collapse.js') }}"></script>
 <script src="{{ url_for('static', filename='chat-bookmarks.js') }}"></script>
 <script src="{{ url_for('static', filename='chat-reminders.js') }}"></script>
+<script src="{{ url_for('static', filename='chat-scheduled.js') }}"></script>
 <script src="{{ url_for('static', filename='chat-msg-menu.js') }}"></script>
 <script src="{{ url_for('static', filename='chat-notify.js') }}"></script>
 <script src="{{ url_for('static', filename='chat-status.js') }}"></script>

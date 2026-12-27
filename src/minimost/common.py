@@ -195,6 +195,8 @@ def init_messages_db():
       saved it, and the per-user counterpart to ``pins``.
     * ``reminders`` — at most one pending reminder per ``(user, message)``;
       private to the user who set it, and deleted once it has gone off.
+    * ``scheduled_messages`` — messages waiting for their time to be sent;
+      deleted as they are sent (see :mod:`minimost.scheduled`).
     * ``custom_emojis`` — one row per workspace-wide uploaded emoji, keyed by
       its shortcode name.
 
@@ -237,9 +239,17 @@ def init_messages_db():
         client_msg_id TEXT,
         expires_ts REAL,
 
+        scheduled_for REAL,
+
         FOREIGN KEY (reply_to_id) REFERENCES messages(id)
     )
     """)
+    # Migration: ``scheduled_for`` (when a scheduled message was meant to be
+    # sent; NULL on every other message) for databases that predate it.
+    try:
+        cur.execute("ALTER TABLE messages ADD COLUMN scheduled_for REAL")
+    except sqlite3.OperationalError:
+        pass
     # The hot path (channel poll + unread counts) filters by channel and ts.
     cur.execute(
         "CREATE INDEX IF NOT EXISTS idx_messages_channel_ts ON messages(channel, ts)"
@@ -338,6 +348,29 @@ def init_messages_db():
         FOREIGN KEY (message_id) REFERENCES messages(id)
     )
     """)
+
+    # Messages written now to be sent later (see minimost.scheduled). They are
+    # kept out of `messages` until they are sent, so no query over messages has
+    # to remember to hide them. `filenames` is a JSON list of uploads. `error`
+    # is why the message could not be sent when its time came, NULL until then.
+    cur.execute("""
+    CREATE TABLE IF NOT EXISTS scheduled_messages (
+        id          INTEGER PRIMARY KEY AUTOINCREMENT,
+        channel     TEXT NOT NULL,
+        sender      TEXT NOT NULL,
+        content     TEXT NOT NULL,
+        filenames   TEXT,
+        reply_to_id INTEGER,
+        send_at     REAL NOT NULL,
+        created_ts  REAL NOT NULL,
+        error       TEXT
+    )
+    """)
+    # The dispatcher asks "anything due?" every second.
+    cur.execute(
+        "CREATE INDEX IF NOT EXISTS idx_scheduled_send_at"
+        " ON scheduled_messages(send_at)"
+    )
 
     # Custom emoji are shared by the whole workspace: one row per shortcode,
     # pointing at an image file in the data dir's ``emojis/`` folder. The name
