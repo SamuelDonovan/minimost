@@ -78,4 +78,4 @@ def test_cannot_touch_a_channel_you_cannot_read(app, alice_and_bob):
 
     _add_user(auth_mod.AUTH_DB, "carol")
     msg = _insert_message(channel="dm:bob:carol", sender="bob")
-    assert alice_and_bob.post(f"/mark_unread/{msg}").status_code == 404
+    assert alice_and_bob.post(f"/mark_unread/{msg}").status_code == 403

@@ -1187,14 +1187,6 @@ select {
   padding-left: 4px;
   border-radius: 2px;
 }
-/* Flashed on the message a jump lands on (scrollToMsg). After the mentioned and
-   selected states, which it has to show through. */
-.msg {
-  transition: background 0.2s;
-}
-.msg.jump-target {
-  background: var(--bg-selected);
-}
 #vim-mode-indicator {
   display: none;
   font-size: 0.75em;

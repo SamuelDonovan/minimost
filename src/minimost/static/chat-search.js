@@ -321,11 +321,6 @@ function isMeetingUrl(href) {
   return /^https?:\/\/[^/?#]+\/meet\/[\w-]+$/i.test(href);
 }
 
-// True when *href* is a link to a MiniMost message (chat-links.js), likewise.
-function isMessageUrl(href) {
-  return /^https?:\/\/[^/?#]+\/m\/\d+$/i.test(href);
-}
-
 // Wrap every URL in already-escaped *safe* HTML in an anchor.
 //
 // A bare `www.example.com` has no scheme, so using the matched text as the
@@ -690,8 +685,6 @@ function _handleVisualKey(e) {
     document.querySelector(`#msg-${id} .react-btn`)?.click();
   } else if (key === "y") {
     _visualCopyMsg(id);
-  } else if (key === "l") {
-    void copyMessageLink(id);
   } else if (key === "p") {
     // Stay in visual mode: unlike reply or edit, pinning does not move focus
     // anywhere, so dropping the selection would just cost the user their place.
@@ -906,7 +899,7 @@ function scrollIntoViewIfNeeded(el) {
   }
 }
 
-// Jump to a search hit. revealMessage() (chat-links.js) owns the hard part: the
+// Jump to a search hit. revealMessage() (chat.html) owns the hard part: the
 // target is usually outside the loaded page, so the history in between has to
 // be pulled in before there is anything to scroll to.
 function _goToSearchResult(msgChannel, msgId, ts) {
@@ -1032,44 +1025,18 @@ searchInput.addEventListener("keydown", (e) => {
   }
 });
 
-// Open the conversation the page starts in: "general", or wherever the message
-// link it was opened with points (chat-links.js).
-//
-// *sidebarReady* is loadSidebar()'s promise. It brings the names of private
-// channels, without which switching to one would title it "private:3".
-async function startConversation(sidebarReady) {
-  const target = takePendingMessage();
-  if (target && target.channel !== channel) {
-    await sidebarReady.catch(() => {});
-    await revealMessage(target.channel, target.id, target.ts);
-    return;
-  }
-
-  // switchChannel() returns early for the channel that is already open, so do
-  // here what it would have done.
-  document.getElementById("chan").innerText = channel;
-  void updateMembersCount();
-  void refreshPins();
-  if (target) void revealMessage(target.channel, target.id, target.ts);
-
-  // Everything that changes from here on (messages, presence, typing, badges,
-  // calls and so on) arrives over a single Server-Sent Events stream; see
-  // chat-events.js. Load the first page, then open the stream at the cursor
-  // that load reached. Connecting straight away would open the stream at
-  // after=0 and have it deliver the channel's entire history, defeating the
-  // paging. If that first load fails (server not up yet, link down), still open
-  // the stream: EventSource keeps retrying on its own and the connection banner
-  // reports the state, whereas an unhandled rejection here would leave the app
-  // with no live stream at all and no way back short of a reload.
-  await fetchMessages().catch(() => {});
-  connectEvents();
-}
-
-// Startup
+// Starup
 document.addEventListener("DOMContentLoaded", () => {
   initFavicon();
-  void startConversation(loadSidebar());
+  void loadSidebar();
   void fetchMentions();
+  document.getElementById("chan").innerText = channel;
+  switchChannel(channel);
+  void updateMembersCount();
+  // switchChannel() early-returns for the startup channel (it is already the
+  // open one), so its refreshPins() never runs — prime the pin list here the
+  // same way the first message page is primed below.
+  void refreshPins();
   // Bookmarks span every channel, so they load once here rather than on each
   // switch; the SSE stream keeps them current after that.
   void refreshBookmarks();
@@ -1091,6 +1058,22 @@ document.addEventListener("DOMContentLoaded", () => {
       });
     }
   }, 30_000);
+
+  // All of the above per-interval polling (messages, presence, typing, DMs,
+  // channel/private-channel badges, read receipts, mentions, unread totals,
+  // incoming calls, screen shares) is now delivered over a single Server-Sent
+  // Events stream — see chat-events.js. The startup channel is "general", for
+  // which switchChannel() early-returns, so prime it here the same way that
+  // function does: load the first page, then open the stream at the cursor that
+  // load reached. Connecting straight away would open the stream at after=0 and
+  // have it deliver the channel's entire history, defeating the paging.
+  // If that first load fails (server not up yet, link down), still open the
+  // stream: EventSource keeps retrying on its own and the connection banner
+  // reports the state, whereas an unhandled rejection here would leave the app
+  // with no live stream at all and no way back short of a reload.
+  fetchMessages()
+    .catch(() => {})
+    .then(() => connectEvents());
 
   setInterval(() => {
     if (
@@ -1754,10 +1737,10 @@ async function attachPreview(msgEl) {
   msgEl.dataset.previewLoading = "1";
   try {
     // Priority 1: HTTP link in message text (Bitbucket file or pull request /
-    // text file / OG). A meeting or message link has nothing to preview:
-    // fetched by the server, it is only ever the login page.
+    // text file / OG). A meeting link has nothing to preview: fetched by the
+    // server, it is only ever the login page.
     const firstLink = [...msgEl.querySelectorAll(".text a[href^='http']")].find(
-      (a) => !isMeetingUrl(a.href) && !isMessageUrl(a.href),
+      (a) => !isMeetingUrl(a.href),
     );
     if (firstLink) {
       let data;

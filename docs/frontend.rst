@@ -334,8 +334,6 @@ menu of labelled items, each saying who it affects:
 - **Pin to channel** (everyone sees it) / **Unpin from channel**
 - **Bookmark** (only you) / **Remove bookmark**
 - **Remind me…** / **Change reminder…**, which opens the reminder menu
-- **Copy link**, saying who can open it: "anyone here" for a public channel,
-  "members only" for a private channel or DM
 - **Mark unread from here**
 - **Delete message**, on your own messages only, last and in red
 
@@ -349,27 +347,6 @@ arms the delete for four seconds and turns the menu item into "Click again to
 delete"; a second request for the same message deletes it, and Shift+click
 deletes straight away. Visual mode's ``d d`` uses the same function with no
 item, and a toast instead.
-
-Links to a Message
-------------------
-
-``chat-links.js`` holds ``revealMessage(channel, id, ts)``, the jump that search
-results, pins, bookmarks, mentions and reminders share, and the message links
-built on it. A link is ``<origin>/m/<id>``; the server turns the ID into the
-channel and timestamp the jump needs.
-
-- **From outside**, ``GET /m/<id>`` serves the normal page with
-  ``PENDING_MESSAGE`` set. ``startConversation()`` then opens that conversation
-  *instead of* ``general``, so that two channels are never loading at once, and
-  the address bar goes back to ``/``.
-- **From inside**, one click handler on ``#chat`` catches plain clicks on
-  same-origin ``/m/<number>`` links, asks ``GET /message/<id>/location``, and
-  jumps in place. Modified clicks and links to other servers are left alone.
-
-A jump loads at most 20 pages of 100 messages beyond the first, about 2,100
-messages back. Past that it says the message is too far back to open, which is
-kept apart from its having been deleted and from a request that failed. Message
-links are not previewed.
 
 Pinned Messages
 ---------------

@@ -55,7 +55,6 @@ beforeAll(() => {
   });
   global.leaveMeetingUrl = jest.fn();
   loadScript("chat-modals.js");
-  loadScript("chat-links.js");
   loadScript("chat-meetings.js");
 });
 

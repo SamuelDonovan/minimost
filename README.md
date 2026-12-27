@@ -91,7 +91,6 @@ _Full-text message search with highlighted results._
 - 📌 **Pinned messages** — pin the message that matters to the top of a channel so it stops scrolling away. Pins are public: they belong to the channel, not to you, so everyone sees the same list, anyone can pin anyone's message, and the header shows a count that opens the list — click any entry to jump straight to it.
 - 🔖 **Private bookmarks** — save any message for yourself. Bookmarks are private: only you ever see them, and one list gathers them from every channel and DM, so you can jump back to anything you saved.
 - ⏰ **Reminders** — choose **⋯ → Remind me…** on any message to be reminded about it later: in 20 minutes, in an hour, tomorrow morning, next week, or any date and time you pick. When the time comes you get a notification that jumps straight to the message. Only you are reminded; nobody else is told.
-- 🔗 **Message links** — choose **⋯ → Copy link** on any message to get an address that opens the conversation right there: paste it in a ticket, a commit or another channel. A link works only for people who can already read the message, even if they have to log in first.
 - 👀 **Presence, status & @mentions** — see who's online, watch the typing dots, and ping the right person with an @mention (or `@everyone` / `@here` for the whole channel). Set a status message with an emoji ("In a meeting", "Out sick") that clears itself after a time you choose. Mentions alert you with a sound and desktop notification even while the tab is focused, and read receipts show who's seen your messages.
 - 📬 **Unread tracking** — channels with new messages stand out in the sidebar, and you can mark a message unread to come back to it later.
 - 📞 **Voice & screen sharing** — jump on a call or share your screen right from the chat in any DM or private channel. Calls grow into group calls with the in-call "Add person" button, and participant tiles reflow automatically with live speaking indicators.
@@ -439,7 +438,6 @@ Press `v` in normal mode (input unfocused) to enter visual mode, which highlight
 | `c`       | Edit highlighted message                        |
 | `o`       | Reply to highlighted message                    |
 | `y`       | Copy highlighted message text to clipboard      |
-| `l`       | Copy a link to the highlighted message          |
 | `e`       | React to highlighted message with emoji         |
 | `p`       | Pin / unpin highlighted message (public)        |
 | `b`       | Bookmark / un-bookmark message (private)        |

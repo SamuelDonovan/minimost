@@ -34,12 +34,6 @@ Route Summary
    * - GET
      - ``/message/<msg_id>``
      - :func:`minimost.chat.get_message`
-   * - GET
-     - ``/message/<msg_id>/location``
-     - :func:`minimost.chat.message_location`
-   * - GET
-     - ``/m/<msg_id>``
-     - :func:`minimost.chat.open_message`
    * - POST
      - ``/edit/<msg_id>``
      - :func:`minimost.chat.edit`

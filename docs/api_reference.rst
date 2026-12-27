@@ -254,33 +254,7 @@ Messages
    :>json string content: Message text.
    :>json string filename: Image filename or null.
    :>json integer deleted: Soft-delete flag.
-   :status 404: No such message, or the caller may not read it. That includes
-       private-channel messages from before they joined.
-
-.. http:get:: /message/(msg_id)/location
-
-   Say where a message is, for a message link clicked inside the app.
-
-   **Requires authentication.**
-
-   :param int msg_id: Message primary key.
-   :>json integer id: Message ID.
-   :>json string channel: Channel identifier.
-   :>json float ts: Unix timestamp.
-   :status 404: The message is missing, deleted, or not the caller's to read.
-       The answer is the same for all three.
-
-.. http:get:: /m/(msg_id)
-
-   Open the app at one message. This is the address **Copy link** gives. The ID
-   grants nothing: access is checked each time. A signed-out visitor is sent to
-   ``/login`` and returned here after signing in or signing up, provided that
-   takes less than 15 minutes.
-
-   **Requires authentication.**
-
-   :param int msg_id: Message primary key.
-   :status 404: As above. The app still opens, and says so.
+   :status 404: Message not found.
 
 .. http:post:: /edit/(msg_id)
 
@@ -723,7 +697,8 @@ Read Receipts
    :param msg_id: Integer message ID.
    :>json string channel: The message's channel.
    :>json number last_read_ts: The new watermark (epoch seconds).
-   :status 404: Message not found, deleted, or not the caller's to read.
+   :status 403: Caller cannot read the message's channel.
+   :status 404: Message not found or deleted.
 
 .. http:get:: /read_receipts/(channel)
 

@@ -30,7 +30,6 @@ function msgMenuItems(msgId) {
     typeof bookmarksById !== "undefined" && bookmarksById.has(msgId);
   const reminder =
     typeof remindersByMsg !== "undefined" ? remindersByMsg.get(msgId) : null;
-  const membersOnly = /^(dm|private):/.test(channel);
   const items = [
     {
       id: "pin",
@@ -57,13 +56,6 @@ function msgMenuItems(msgId) {
           stopPropagation() {},
         });
       },
-    },
-    {
-      id: "link",
-      label: "Copy link",
-      // The link grants nothing, so say who it will work for.
-      hint: membersOnly ? "members only" : "anyone here",
-      run: () => void copyMessageLink(msgId),
     },
     {
       id: "unread",
