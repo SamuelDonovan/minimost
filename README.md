@@ -1,5 +1,5 @@
 <p align="center">
-    <img src="https://raw.githubusercontent.com/SamuelDonovan/minimost/main/src/minimost/static/minimost-logo.png" alt="MiniMost" width="360">
+    <img src="https://raw.githubusercontent.com/SamuelDonovan/minimost/main/docs/_static/minimost-banner.jpg" alt="MiniMost" width="720">
 </p>
 
 ---
