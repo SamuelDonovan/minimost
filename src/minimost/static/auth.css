@@ -116,6 +116,9 @@ body {
 }
 
 .auth-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   font-size: 1.6em;
   font-weight: 700;
   color: var(--fg);

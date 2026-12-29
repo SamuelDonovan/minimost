@@ -12,7 +12,10 @@
 </head>
 <body>
     {% from "_password_fields.html" import password_fields %}
-    <div class="auth-brand">Mini<span style="color:var(--accent)">Most</span></div>
+    <div class="auth-brand">
+        <img src="{{ url_for('static', filename='minimost-icon-32.svg') }}" alt="" width="44" height="44">
+        <span>Mini<span style="color:var(--accent)">Most</span></span>
+    </div>
     <div class="auth-card">
         <h2>Create account</h2>
 
