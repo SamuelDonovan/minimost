@@ -60,6 +60,13 @@ def test_requires_auth(client):
     assert client.get("/scheduled").status_code == 302
 
 
+def test_escapes_unknown_name_in_error(alice):
+    resp = _schedule(alice, channel="dm:alice:%3Cb%3Eghost%3Cb%3E")
+    assert resp.status_code == 400
+    assert b"&lt;b&gt;ghost" in resp.data
+    assert b"<b>" not in resp.data
+
+
 def test_schedule_is_pending_not_sent(alice):
     resp = _schedule(alice, "later")
     assert resp.status_code == 200

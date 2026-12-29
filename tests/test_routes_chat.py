@@ -1585,6 +1585,13 @@ def test_send_to_dm_with_unknown_participant_is_rejected(alice):
     assert b"ghost" in resp.data
 
 
+def test_send_escapes_unknown_name_in_error(alice):
+    resp = alice.post("/send/dm:alice:%3Cb%3Eghost%3Cb%3E", data={"text": "hi"})
+    assert resp.status_code == 400
+    assert b"&lt;b&gt;ghost" in resp.data
+    assert b"<b>" not in resp.data
+
+
 def test_send_to_dm_with_miscased_participant_is_rejected(alice_and_bob):
     resp = alice_and_bob.post("/send/dm:BOB:alice", data={"text": "hi"})
     assert resp.status_code == 400

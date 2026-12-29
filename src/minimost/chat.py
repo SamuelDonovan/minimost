@@ -62,6 +62,7 @@ import sqlite3
 import os
 import re
 import uuid
+import html
 import json
 import math
 from pathlib import Path
@@ -1043,27 +1044,27 @@ CHAT_FONT_MAX = 22
 
 def _pref_bool(value):
     if not isinstance(value, bool):
-        raise ValueError("must be true or false")
-    return value
+        return None, "must be true or false"
+    return value, None
 
 
 def _pref_font_size(value):
     # bool is an int subclass; reject it explicitly.
     if isinstance(value, bool) or not isinstance(value, (int, float)):
-        raise ValueError("must be a number")
+        return None, "must be a number"
     if math.isnan(value) or math.isinf(value):
-        raise ValueError("must be a number")
+        return None, "must be a number"
     # Pinch and ctrl+wheel produce fractional sizes; clamp rather than reject
     # so a value saved before the range changed still loads.
-    return round(min(CHAT_FONT_MAX, max(CHAT_FONT_MIN, float(value))), 2)
+    return round(min(CHAT_FONT_MAX, max(CHAT_FONT_MIN, float(value))), 2), None
 
 
 def _pref_notif_sound(value):
     if not isinstance(value, str) or value not in {
         s["id"] for s in NOTIFICATION_SOUNDS
     }:
-        raise ValueError("unknown sound")
-    return value
+        return None, "unknown sound"
+    return value, None
 
 
 # Must match the options of #settings-theme in templates/chat.html. The value
@@ -1073,8 +1074,8 @@ THEMES = ("system", "dark", "light", "contrast")
 
 def _pref_theme(value):
     if value not in THEMES:
-        raise ValueError("must be one of: " + ", ".join(THEMES))
-    return value
+        return None, "must be one of: " + ", ".join(THEMES)
+    return value, None
 
 
 # Must match EMOJI_USAGE_MAX in static/chat-reactions.js.
@@ -1089,30 +1090,28 @@ def _pref_emoji_usage(value):
     recent first). A list rather than an object because the order carries the
     tie-break and objects are stored with sorted keys."""
     if not isinstance(value, list) or len(value) > EMOJI_USAGE_MAX:
-        raise ValueError(
-            "must be a list of at most {0} entries".format(EMOJI_USAGE_MAX)
-        )
+        return None, "must be a list of at most {0} entries".format(EMOJI_USAGE_MAX)
     clean = []
     seen = set()
     for entry in value:
         if not (isinstance(entry, list) and len(entry) == 2):
-            raise ValueError("entries must be [name, count] pairs")
+            return None, "entries must be [name, count] pairs"
         name, count = entry
         if (
             not isinstance(name, str)
             or not 0 < len(name) <= _EMOJI_USAGE_NAME_MAX
             or name in seen
         ):
-            raise ValueError("has an invalid or repeated name")
+            return None, "has an invalid or repeated name"
         if (
             isinstance(count, bool)
             or not isinstance(count, int)
             or not 0 < count <= _EMOJI_USAGE_COUNT_MAX
         ):
-            raise ValueError("counts must be positive integers")
+            return None, "counts must be positive integers"
         seen.add(name)
         clean.append([name, count])
-    return clean
+    return clean, None
 
 
 # Per-channel notification choices. A channel missing from channelNotify uses
@@ -1134,36 +1133,34 @@ def _valid_channel_key(key):
 
 def _pref_channel_notify(value):
     if not isinstance(value, dict) or len(value) > _CHANNEL_PREF_MAX:
-        raise ValueError(
-            "must be an object of at most {0} channels".format(_CHANNEL_PREF_MAX)
+        return None, "must be an object of at most {0} channels".format(
+            _CHANNEL_PREF_MAX
         )
     clean = {}
     for key, level in value.items():
         if not _valid_channel_key(key):
-            raise ValueError("has an invalid channel")
+            return None, "has an invalid channel"
         if level not in CHANNEL_NOTIFY_LEVELS:
-            raise ValueError(
-                "levels must be one of: " + ", ".join(CHANNEL_NOTIFY_LEVELS)
-            )
+            return None, "levels must be one of: " + ", ".join(CHANNEL_NOTIFY_LEVELS)
         # "all" is the default; storing it would only grow the object.
         if level != "all":
             clean[key] = level
-    return clean
+    return clean, None
 
 
 def _pref_muted_channels(value):
     if not isinstance(value, list) or len(value) > _CHANNEL_PREF_MAX:
-        raise ValueError(
-            "must be a list of at most {0} channels".format(_CHANNEL_PREF_MAX)
-        )
+        return None, "must be a list of at most {0} channels".format(_CHANNEL_PREF_MAX)
     if not all(_valid_channel_key(key) for key in value):
-        raise ValueError("has an invalid channel")
+        return None, "has an invalid channel"
     # De-duplicate, keeping order.
-    return list(dict.fromkeys(value))
+    return list(dict.fromkeys(value)), None
 
 
 # Every preference the server will store, mapped to a function that returns
-# the normalised value or raises ValueError.
+# ``(normalised value, None)``, or ``(None, error)`` for an invalid value. The
+# error is returned rather than raised because it is shown to the client, and
+# exception text must never be.
 PREFERENCE_VALIDATORS = {
     "chatFontSize": _pref_font_size,
     "enterToSend": _pref_bool,
@@ -1187,10 +1184,9 @@ def _clean_preferences(raw) -> dict:
         validator = PREFERENCE_VALIDATORS.get(key)
         if validator is None:
             continue
-        try:
-            clean[key] = validator(value)
-        except ValueError:
-            continue
+        value, error = validator(value)
+        if error is None:
+            clean[key] = value
     return clean
 
 
@@ -1257,10 +1253,9 @@ def save_preferences():
         if value is None:
             removals.append(key)
             continue
-        try:
-            updates[key] = validator(value)
-        except ValueError as exc:
-            return jsonify({"error": "{0} {1}".format(key, exc)}), 400
+        updates[key], error = validator(value)
+        if error is not None:
+            return jsonify({"error": "{0} {1}".format(key, error)}), 400
 
     db = sqlite3.connect(auth.AUTH_DB, isolation_level=None)
     db.execute(_WAL)
@@ -1391,14 +1386,15 @@ def statuses():
 
 
 def _clean_status_text(value, limit, label):
+    """Return ``(cleaned text, None)``, or ``(None, error)`` if it is invalid."""
     if value is None:
-        return ""
+        return "", None
     if not isinstance(value, str):
-        raise ValueError("{0} must be a string".format(label))
+        return None, "{0} must be a string".format(label)
     value = _CONTROL_CHARS_RE.sub("", value).strip()
     if len(value) > limit:
-        raise ValueError("{0} is too long (max {1} characters)".format(label, limit))
-    return value
+        return None, "{0} is too long (max {1} characters)".format(label, limit)
+    return value, None
 
 
 @chat_bp.route("/status", methods=["POST"])
@@ -1423,11 +1419,11 @@ def set_status():
     data = request.get_json(silent=True)
     if not isinstance(data, dict):
         return jsonify({"error": "expected a JSON object"}), 400
-    try:
-        text = _clean_status_text(data.get("text"), STATUS_TEXT_MAX, "status")
-        emoji = _clean_status_text(data.get("emoji"), STATUS_EMOJI_MAX, "emoji")
-    except ValueError as exc:
-        return jsonify({"error": str(exc)}), 400
+    text, error = _clean_status_text(data.get("text"), STATUS_TEXT_MAX, "status")
+    if error is None:
+        emoji, error = _clean_status_text(data.get("emoji"), STATUS_EMOJI_MAX, "emoji")
+    if error is not None:
+        return jsonify({"error": error}), 400
 
     expires = data.get("expires_at")
     now = time()
@@ -2162,7 +2158,9 @@ def read_outgoing(channel, sender):
     # than accepting the message and dropping it (see unknown_dm_participants).
     missing = unknown_dm_participants(channel)
     if missing:
-        return None, ("no account named {0}".format(", ".join(missing)), 400)
+        # The names come from the URL and the response is HTML, so escape them.
+        names = html.escape(", ".join(missing))
+        return None, ("no account named {0}".format(names), 400)
 
     text = (request.form.get("text") or "").rstrip()
     if len(text) > MAX_MESSAGE_LEN:
