@@ -197,6 +197,10 @@ The checks are enforced as pre-commit hooks::
     pip install pre-commit
     pre-commit install
 
+A commit that touches ``docs/`` or a Python source also builds this
+documentation, and any warning stops it, as in CI. That needs the packages
+below.
+
 Sphinx Documentation Dependencies
 ---------------------------------
 

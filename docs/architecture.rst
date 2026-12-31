@@ -420,6 +420,7 @@ The server-side pipeline in :mod:`minimost.preview`:
 6. Cache and return the result.
 
 The client renders the result as a card below the message:
+
 - Code previews use client-side syntax highlighting with regex-based rules.
 - OpenGraph previews show the title, description, and thumbnail image. The
   image is served through ``GET /preview_image/<token>``: the

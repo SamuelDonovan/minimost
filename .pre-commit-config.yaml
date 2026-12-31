@@ -73,6 +73,15 @@ repos:
         language: system
         types_or: [javascript]
         pass_filenames: false
+      - id: docs
+        name: docs
+        # Same strict build as build.yml, where any Sphinx warning is an error.
+        # Python sources count too: autodoc reads their docstrings. -E rereads
+        # every page, because a cached one does not repeat its warnings.
+        entry: make -C docs html SPHINXOPTS="-W --keep-going -E -q"
+        language: system
+        files: ^(docs/|src/minimost/.*\.py$)
+        pass_filenames: false
       # The eslint hook above now carries eslint-plugin-sonarjs, which covers the
       # JavaScript Sonar rules on every commit. Nothing local implements the
       # HTML/CSS/Python ones, so this runs the real analyzers against a local
