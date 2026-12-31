@@ -18,27 +18,69 @@ runs on any machine with Python 3.6+, stores its data in plain SQLite files
 that you can inspect with any SQLite browser, and requires no configuration
 to get started.
 
+Trailer
+-------
+
+.. raw:: html
+
+   <video controls preload="metadata" playsinline style="width:100%;border-radius:8px" poster="_static/minimost-trailer-poster.jpg">
+     <source src="_static/minimost-trailer.mp4" type="video/mp4">
+     A 72-second tour of MiniMost.
+   </video>
+
+The conversations, people and company in it are made up. The app is not: every
+screen was filmed from MiniMost itself.
+
 Screenshots
 -----------
 
-.. figure:: _static/screenshot-login.png
-   :alt: MiniMost login page
-   :width: 100%
-
-   The login page — clean, minimal, and version-tagged.
-
 .. figure:: _static/screenshot-chat.png
-   :alt: MiniMost chat interface
+   :alt: The MiniMost chat window
    :width: 100%
 
-   The main chat interface — channel list, direct messages, inline image
-   attachments, and real-time typing indicators.
+   Every conversation, live. Channels, DMs, replies, reactions, typing dots and read receipts.
+
+.. figure:: _static/screenshot-jump.webp
+   :alt: The Jump to box, opened with Ctrl+K
+   :width: 100%
+
+   Go anywhere with Ctrl+K. Type a few letters to reach any person, channel, voice room or action.
+
+.. figure:: _static/screenshot-code.webp
+   :alt: A Python code block with line 4 highlighted
+   :width: 100%
+
+   Made for people who write code. Pasted code is recognized and highlighted, and you can link to a single line.
 
 .. figure:: _static/screenshot-message-search.png
-   :alt: MiniMost message search
+   :alt: Search results for the word thermal
    :width: 100%
 
-   Full-text message search with highlighted results.
+   Find anything. Full-text search across every message you can read, in an instant.
+
+.. figure:: _static/screenshot-voice.webp
+   :alt: A voice room with a shared screen
+   :width: 100%
+
+   Drop in and talk. Voice rooms and screen sharing, sent straight between computers.
+
+.. figure:: _static/screenshot-phone.webp
+   :alt: MiniMost on a desktop and a phone
+   :width: 100%
+
+   On every screen. Works in any modern browser and installs as an app on phones.
+
+.. figure:: _static/screenshot-themes.webp
+   :alt: The dark, light and high-contrast themes side by side
+   :width: 100%
+
+   Dark, light or high contrast. Pick a theme, or follow your system's.
+
+.. figure:: _static/screenshot-login.png
+   :alt: The sign-in page
+   :width: 100%
+
+   In within seconds. A username and a password. No email, no approval, no waiting.
 
 Features
 --------

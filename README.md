@@ -2,34 +2,52 @@
     <img src="https://raw.githubusercontent.com/SamuelDonovan/minimost/main/docs/_static/minimost-banner.jpg" alt="MiniMost" width="720">
 </p>
 
----
+<p align="center">
+  <b>Team chat that's truly yours.</b><br>
+  Channels, DMs, voice rooms, screen sharing and search, on your own network.<br>
+  Two commands to get going. No cloud, no database server, no seat limits.
+</p>
+
+<p align="center">
+  <a href="https://minimost.readthedocs.io/en/latest/overview.html#trailer"><img src="https://raw.githubusercontent.com/SamuelDonovan/minimost/main/docs/_static/minimost-trailer.webp" alt="A short tour of MiniMost: live chat, Ctrl+K, code, voice rooms and screen sharing" width="860"></a>
+</p>
+
+<p align="center">
+  <a href="https://minimost.readthedocs.io/en/latest/overview.html#trailer"><b>▶ Watch the full trailer</b></a> (72 seconds, with sound)
+  &nbsp;·&nbsp; <a href="#quick-start"><b>Quick start</b></a>
+  &nbsp;·&nbsp; <a href="https://minimost.readthedocs.io/en/latest/"><b>Documentation</b></a>
+</p>
 
 [![PyPI](https://img.shields.io/pypi/v/minimost.svg)](https://pypi.org/project/minimost/)
-[![Downloads](https://static.pepy.tech/badge/minimost)](https://pepy.tech/project/minimost)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://github.com/SamuelDonovan/minimost/blob/main/LICENSE)
 [![Python: 3.6+](https://img.shields.io/badge/python-3.6%20%7C%203.7%20%7C%203.8%20%7C%203.9%20%7C%203.10%20%7C%203.11%20%7C%203.12%20%7C%203.13-blue.svg)](https://www.python.org/)
-[![Built with Flask](https://img.shields.io/badge/built%20with-Flask-000000.svg?logo=flask)](https://flask.palletsprojects.com/)
-[![Database: SQLite](https://img.shields.io/badge/database-SQLite%20only-003b57.svg?logo=sqlite&logoColor=white)](https://www.sqlite.org/)
-[![PWA](https://img.shields.io/badge/PWA-installable-5a0fc8.svg)](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps)
-[![Code style: black](https://img.shields.io/badge/code%20style-black-000000.svg)](https://github.com/psf/black)
-[![Code style: prettier](https://img.shields.io/badge/code%20style-prettier-ff69b4.svg)](https://github.com/prettier/prettier)
-[![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
 [![Build](https://github.com/SamuelDonovan/minimost/actions/workflows/build.yml/badge.svg)](https://github.com/SamuelDonovan/minimost/actions/workflows/build.yml)
-[![Ruff](https://github.com/SamuelDonovan/minimost/actions/workflows/ruff.yml/badge.svg)](https://github.com/SamuelDonovan/minimost/actions/workflows/ruff.yml)
-[![ESLint](https://github.com/SamuelDonovan/minimost/actions/workflows/eslint.yml/badge.svg)](https://github.com/SamuelDonovan/minimost/actions/workflows/eslint.yml)
-[![Bandit](https://github.com/SamuelDonovan/minimost/actions/workflows/bandit.yml/badge.svg)](https://github.com/SamuelDonovan/minimost/actions/workflows/bandit.yml)
-[![Semgrep](https://github.com/SamuelDonovan/minimost/actions/workflows/semgrep.yml/badge.svg)](https://github.com/SamuelDonovan/minimost/actions/workflows/semgrep.yml)
-[![pip-audit](https://github.com/SamuelDonovan/minimost/actions/workflows/pip-audit.yml/badge.svg)](https://github.com/SamuelDonovan/minimost/actions/workflows/pip-audit.yml)
-[![CodeQL](https://github.com/SamuelDonovan/minimost/actions/workflows/codeql.yml/badge.svg)](https://github.com/SamuelDonovan/minimost/actions/workflows/codeql.yml)
 [![Documentation Status](https://readthedocs.org/projects/minimost/badge/?version=latest)](https://minimost.readthedocs.io/en/latest/)
-[![Quality Gate](https://sonarcloud.io/api/project_badges/measure?project=SamuelDonovan_minimost&metric=alert_status)](https://sonarcloud.io/summary/overall?id=SamuelDonovan_minimost)
-[![Maintainability](https://sonarcloud.io/api/project_badges/measure?project=SamuelDonovan_minimost&metric=sqale_rating)](https://sonarcloud.io/summary/overall?id=SamuelDonovan_minimost)
-[![Reliability](https://sonarcloud.io/api/project_badges/measure?project=SamuelDonovan_minimost&metric=reliability_rating)](https://sonarcloud.io/summary/overall?id=SamuelDonovan_minimost)
-[![Security Rating](https://sonarcloud.io/api/project_badges/measure?project=SamuelDonovan_minimost&metric=security_rating)](https://sonarcloud.io/summary/overall?id=SamuelDonovan_minimost)
-[![RPM](https://github.com/SamuelDonovan/minimost/actions/workflows/rpm.yml/badge.svg)](https://github.com/SamuelDonovan/minimost/actions/workflows/rpm.yml)
-[![Copr build status](https://img.shields.io/badge/dynamic/json?label=Copr&logo=fedora&logoColor=white&color=blue&query=%24.builds.latest.state&url=https%3A%2F%2Fcopr.fedorainfracloud.org%2Fapi_3%2Fpackage%3Fownername%3Dsamuel-donovan-fas%26projectname%3DMinimost%26packagename%3DMinimost%26with_latest_build%3Dtrue)](https://copr.fedorainfracloud.org/coprs/samuel-donovan-fas/Minimost/package/Minimost/)
 
 **MiniMost** is a lightweight, self-hosted chat platform built for private networks. It runs entirely on Python and SQLite — no external database, no root access, no infrastructure required. Just Flask and a browser.
+
+---
+
+## See it in action
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="https://raw.githubusercontent.com/SamuelDonovan/minimost/main/docs/_static/screenshot-chat.png" alt="The MiniMost chat window"><br><b>Every conversation, live</b><br>Channels, DMs, replies, reactions, typing dots and read receipts.</td>
+    <td width="50%" valign="top"><img src="https://raw.githubusercontent.com/SamuelDonovan/minimost/main/docs/_static/screenshot-jump.webp" alt="The Jump to box, opened with Ctrl+K"><br><b>Go anywhere with Ctrl+K</b><br>Type a few letters to reach any person, channel, voice room or action.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="https://raw.githubusercontent.com/SamuelDonovan/minimost/main/docs/_static/screenshot-code.webp" alt="A Python code block with line 4 highlighted"><br><b>Made for people who write code</b><br>Pasted code is recognized and highlighted, and you can link to a single line.</td>
+    <td width="50%" valign="top"><img src="https://raw.githubusercontent.com/SamuelDonovan/minimost/main/docs/_static/screenshot-message-search.png" alt="Search results for the word thermal"><br><b>Find anything</b><br>Full-text search across every message you can read, in an instant.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="https://raw.githubusercontent.com/SamuelDonovan/minimost/main/docs/_static/screenshot-voice.webp" alt="A voice room with a shared screen"><br><b>Drop in and talk</b><br>Voice rooms and screen sharing, sent straight between computers.</td>
+    <td width="50%" valign="top"><img src="https://raw.githubusercontent.com/SamuelDonovan/minimost/main/docs/_static/screenshot-phone.webp" alt="MiniMost on a desktop and a phone"><br><b>On every screen</b><br>Works in any modern browser and installs as an app on phones.</td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="https://raw.githubusercontent.com/SamuelDonovan/minimost/main/docs/_static/screenshot-themes.webp" alt="The dark, light and high-contrast themes side by side"><br><b>Dark, light or high contrast</b><br>Pick a theme, or follow your system's.</td>
+    <td width="50%" valign="top"><img src="https://raw.githubusercontent.com/SamuelDonovan/minimost/main/docs/_static/screenshot-login.png" alt="The sign-in page"><br><b>In within seconds</b><br>A username and a password. No email, no approval, no waiting.</td>
+  </tr>
+</table>
 
 ---
 
@@ -66,28 +84,19 @@ MiniMost keeps everything (accounts, messages, uploads, its certificate and `set
 
 ---
 
-## Screenshots
-
-![Login page](https://raw.githubusercontent.com/SamuelDonovan/minimost/main/docs/_static/screenshot-login.png)
-_The login page — clean, minimal, and version-tagged._
-
-![Chat interface](https://raw.githubusercontent.com/SamuelDonovan/minimost/main/docs/_static/screenshot-chat.png)
-_The main chat interface — channel list, direct messages, inline image attachments, and real-time typing indicators._
-
-![Message search](https://raw.githubusercontent.com/SamuelDonovan/minimost/main/docs/_static/screenshot-message-search.png)
-_Full-text message search with highlighted results._
-
----
-
 ## Features
 
 - ⚡ **Sign up in seconds** — pick a username and password and you're in; no email verification, no waiting. Changed your mind? Accounts can be deleted just as quickly.
 - 🔒 **Your password stays secret** — passwords are hashed and salted (PBKDF2) with enforced complexity (15+ characters by default), so not even the server admin can see what you typed.
 - 📁 **Messages are read-protected** — the message database is locked down on disk, so your conversations aren't sitting around for anyone to open.
 - 💬 **Channels & direct messages** — public channels (configurable), invite-only private channels you can rename and manage, and one-on-one or group DMs that keep going so anyone can catch up on what they missed.
+- ⌨️ **Go anywhere with Ctrl+K** — type a few letters to jump to any person, channel, voice room or action, or to search messages, without leaving the keyboard.
 - 🔍 **Every message is saved & searchable** — nothing disappears, and full-text search finds any message in an instant. New users see the history from day one.
 - 📷 **Images show up inline** — paste, drag-and-drop, or use the paperclip button to attach any file. Images (`.png`, `.jpg`, `.jpeg`, `.webp`, and animated `.gif`) embed right in the conversation; everything else becomes a download link. Whether a file is an image is decided by its extension.
 - ✏️ **Replies, edits & reactions** — quote any message to reply in context, edit or delete your own messages, and react with emoji, including custom emoji anyone can upload. Messages support bold, italic, links, code blocks with syntax highlighting, quotes and lists. Every change syncs to everyone in real time.
+- 🧑‍💻 **Built for people who write code** — paste code and MiniMost offers to format it in the right language. Longer blocks get line numbers, and clicking one copies a link to that exact line.
+- 🎫 **Auto-links** — `#channel` becomes a link by itself, and an admin can teach it your ticket numbers and commit hashes in `settings.json`.
+- 📡 **Keeps going when the network doesn't** — a message sent while you're disconnected waits in the conversation and sends itself, in order, when the connection returns.
 - 📌 **Pinned messages** — pin the message that matters to the top of a channel so it stops scrolling away. Pins are public: they belong to the channel, not to you, so everyone sees the same list, anyone can pin anyone's message, and the header shows a count that opens the list — click any entry to jump straight to it.
 - 🔖 **Private bookmarks** — save any message for yourself. Bookmarks are private: only you ever see them, and one list gathers them from every channel and DM, so you can jump back to anything you saved.
 - 🕒 **Scheduled messages** — write a message now and have it sent later: click the clock beside Send and pick a time. It waits at the bottom of the conversation where only you can see it, clearly marked as not sent yet, and you can move or cancel it. You don't need to be online when it goes out, and if the server is down at that moment the message is sent as soon as it is back. Everyone can see that it was scheduled.
@@ -96,6 +105,7 @@ _Full-text message search with highlighted results._
 - 👀 **Presence, status & @mentions** — see who's online, watch the typing dots, and ping the right person with an @mention (or `@everyone` / `@here` for the whole channel). Set a status message with an emoji ("In a meeting", "Out sick") that clears itself after a time you choose. Mentions alert you with a sound and desktop notification even while the tab is focused, and read receipts show who's seen your messages.
 - 📬 **Unread tracking** — channels with new messages stand out in the sidebar, and you can mark a message unread to come back to it later.
 - 📞 **Voice & screen sharing** — jump on a call or share your screen right from the chat in any DM or private channel. Calls grow into group calls with the in-call "Add person" button, and participant tiles reflow automatically with live speaking indicators.
+- 🔊 **Drop-in voice rooms** — always-open rooms in the sidebar that show who's inside. One click joins, and nobody's phone rings.
 - 🔗 **Meeting links** — create a link that anyone with an account can use to join a voice and screen-share meeting, even if they have to log in or sign up first. Links last an hour, a day or a week, and can be revoked at any time.
 - 🛡️ **LAN-first, peer-to-peer media** — call and screen-share media is sent directly between participants over WebRTC and never touches the server. A small bundled STUN server means there's nothing external to configure — it even works on fully air-gapped LANs.
 - 🎨 **Make it yours** — upload a profile avatar (or use the default initials), pick a display-name colour and a dark, light or high-contrast theme, and hide DM threads you're done with (they reappear if a new message arrives).
@@ -519,3 +529,27 @@ Probably not. Those products have hundreds of engineers and years of development
 **Where do the notification and call sounds come from?**
 
 Nowhere — they are synthesised from scratch by [`tools/gen_sounds.py`](tools/gen_sounds.py), which is committed alongside the audio it produces. Nothing was taken from a sample library, so every MP3 is original work with no third-party licence and no attribution requirement: MiniMost can be redistributed and used commercially without tracking terms for a handful of UI blips. To retune one, edit its recipe in that script and re-run it (needs `numpy` and `ffmpeg`; neither is a runtime dependency). See the [Sound Design](https://minimost.readthedocs.io/en/latest/frontend.html#sound-design) docs for the full set and how they are built.
+
+---
+
+## Project status
+
+[![Downloads](https://static.pepy.tech/badge/minimost)](https://pepy.tech/project/minimost)
+[![Built with Flask](https://img.shields.io/badge/built%20with-Flask-000000.svg?logo=flask)](https://flask.palletsprojects.com/)
+[![Database: SQLite](https://img.shields.io/badge/database-SQLite%20only-003b57.svg?logo=sqlite&logoColor=white)](https://www.sqlite.org/)
+[![PWA](https://img.shields.io/badge/PWA-installable-5a0fc8.svg)](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps)
+[![Code style: black](https://img.shields.io/badge/code%20style-black-000000.svg)](https://github.com/psf/black)
+[![Code style: prettier](https://img.shields.io/badge/code%20style-prettier-ff69b4.svg)](https://github.com/prettier/prettier)
+[![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
+[![Ruff](https://github.com/SamuelDonovan/minimost/actions/workflows/ruff.yml/badge.svg)](https://github.com/SamuelDonovan/minimost/actions/workflows/ruff.yml)
+[![ESLint](https://github.com/SamuelDonovan/minimost/actions/workflows/eslint.yml/badge.svg)](https://github.com/SamuelDonovan/minimost/actions/workflows/eslint.yml)
+[![Bandit](https://github.com/SamuelDonovan/minimost/actions/workflows/bandit.yml/badge.svg)](https://github.com/SamuelDonovan/minimost/actions/workflows/bandit.yml)
+[![Semgrep](https://github.com/SamuelDonovan/minimost/actions/workflows/semgrep.yml/badge.svg)](https://github.com/SamuelDonovan/minimost/actions/workflows/semgrep.yml)
+[![pip-audit](https://github.com/SamuelDonovan/minimost/actions/workflows/pip-audit.yml/badge.svg)](https://github.com/SamuelDonovan/minimost/actions/workflows/pip-audit.yml)
+[![CodeQL](https://github.com/SamuelDonovan/minimost/actions/workflows/codeql.yml/badge.svg)](https://github.com/SamuelDonovan/minimost/actions/workflows/codeql.yml)
+[![Quality Gate](https://sonarcloud.io/api/project_badges/measure?project=SamuelDonovan_minimost&metric=alert_status)](https://sonarcloud.io/summary/overall?id=SamuelDonovan_minimost)
+[![Maintainability](https://sonarcloud.io/api/project_badges/measure?project=SamuelDonovan_minimost&metric=sqale_rating)](https://sonarcloud.io/summary/overall?id=SamuelDonovan_minimost)
+[![Reliability](https://sonarcloud.io/api/project_badges/measure?project=SamuelDonovan_minimost&metric=reliability_rating)](https://sonarcloud.io/summary/overall?id=SamuelDonovan_minimost)
+[![Security Rating](https://sonarcloud.io/api/project_badges/measure?project=SamuelDonovan_minimost&metric=security_rating)](https://sonarcloud.io/summary/overall?id=SamuelDonovan_minimost)
+[![RPM](https://github.com/SamuelDonovan/minimost/actions/workflows/rpm.yml/badge.svg)](https://github.com/SamuelDonovan/minimost/actions/workflows/rpm.yml)
+[![Copr build status](https://img.shields.io/badge/dynamic/json?label=Copr&logo=fedora&logoColor=white&color=blue&query=%24.builds.latest.state&url=https%3A%2F%2Fcopr.fedorainfracloud.org%2Fapi_3%2Fpackage%3Fownername%3Dsamuel-donovan-fas%26projectname%3DMinimost%26packagename%3DMinimost%26with_latest_build%3Dtrue)](https://copr.fedorainfracloud.org/coprs/samuel-donovan-fas/Minimost/package/Minimost/)
