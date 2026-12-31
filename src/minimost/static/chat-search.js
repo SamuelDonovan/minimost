@@ -509,7 +509,7 @@ function formatText(text) {
     const langLabel = lang
       ? `<span class="msg-code-lang">${escapeHtml(lang)}</span>`
       : `<span></span>`;
-    const copyBtn = `<button class="code-copy-btn" onclick="copyCodeBlock(this)" title="Copy code" aria-label="Copy code">${_COPY_ICON}<span class="code-copy-label">Copy</span></button>`;
+    const copyBtn = `<button class="code-copy-btn" data-msg-action="copy-code" title="Copy code" aria-label="Copy code">${_COPY_ICON}<span class="code-copy-label">Copy</span></button>`;
     return `<div class="msg-code-block"><div class="msg-code-header">${langLabel}${copyBtn}</div><pre class="msg-code-pre"><code>${highlighted}</code></pre></div>`;
   });
 

@@ -83,7 +83,7 @@ function _scheduledRow(s) {
     ? `<div class="text">${formatText(s.content)}</div>`
     : "";
   const quoted = s.reply_to_id
-    ? `<div class="quoted-msg" id="quoted-scheduled-${s.id}" onclick="scrollToMsg(${s.reply_to_id})"><em>Loading…</em></div>`
+    ? `<div class="quoted-msg" id="quoted-scheduled-${s.id}" data-msg-action="jump" data-target-id="${s.reply_to_id}"><em>Loading…</em></div>`
     : "";
   body.innerHTML = quoted + text + s.filenames.map(attachmentHtml).join("");
 

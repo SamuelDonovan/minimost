@@ -636,8 +636,8 @@ function buildReactionsHtml(msgId, reactionsJson) {
     if (!users || users.length === 0) continue;
     const isActive = users.includes(CURRENT_USER);
     const tooltip = escapeHtml(users.join(", "));
-    html += `<span class="reaction-chip${isActive ? " active" : ""}" onclick="toggleReaction(${msgId}, '${name}')">`;
-    html += `<span style="font-size:16px">${reactionGlyphHtml(name)}</span>`;
+    html += `<span class="reaction-chip${isActive ? " active" : ""}" data-msg-action="toggle-reaction" data-target-id="${msgId}" data-reaction="${escapeHtml(name)}">`;
+    html += `<span class="reaction-glyph">${reactionGlyphHtml(name)}</span>`;
     html += `<span class="reaction-count">${users.length}</span>`;
     html += `<span class="reaction-tooltip">${tooltip}</span>`;
     html += `</span>`;

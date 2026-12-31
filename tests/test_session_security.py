@@ -5,8 +5,13 @@ defensive HTTP headers added for APSC-DV-002500 (clickjacking, MIME sniffing,
 referrer/CSP).
 """
 
+import re
 import time
+from pathlib import Path
 
+import pytest
+
+import minimost
 from minimost import _PASSIVE_ENDPOINTS, _session_idle_seconds, _SESSION_IDLE_SECONDS
 
 
@@ -38,6 +43,45 @@ def test_security_headers_present_on_login(client):
     # Unused features locked off; the calling feature's devices scoped to self.
     assert "geolocation=()" in perms
     assert "camera=(self)" in perms
+
+
+_PACKAGE = Path(minimost.__file__).parent
+_MARKUP_SOURCES = sorted(
+    [*_PACKAGE.glob("templates/*.html"), *_PACKAGE.glob("static/*.js")]
+)
+
+
+@pytest.mark.parametrize("path", ["/login", "/signup", "/about", "/no-such-page"])
+def test_csp_allows_inline_code_only_by_nonce(client, path):
+    r = client.get(path)
+    csp = r.headers["Content-Security-Policy"]
+    assert "unsafe-inline" not in csp
+    nonces = set(re.findall(r"<(?:script|style) nonce=\"([^\"]+)\"", r.get_data(True)))
+    assert len(nonces) == 1
+    nonce = nonces.pop()
+    assert f"script-src 'self' 'nonce-{nonce}'" in csp
+    assert f"style-src 'self' 'nonce-{nonce}'" in csp
+
+
+def test_csp_nonce_changes_with_every_response(client):
+    policies = {
+        client.get("/login").headers["Content-Security-Policy"] for _ in range(3)
+    }
+    assert len(policies) == 3
+
+
+@pytest.mark.parametrize("source", _MARKUP_SOURCES, ids=lambda p: p.name)
+def test_markup_has_nothing_the_csp_would_block(source):
+    text = source.read_text(encoding="utf-8")
+    assert not re.search(r"<(script|style)>", text), "inline element without a nonce"
+    assert not re.search(r"<[^<>]*\son[a-z]+=[\"']", text), "inline event handler"
+    assert not re.search(r"<[^<>]*\sstyle=[\"']", text), "inline style attribute"
+
+
+def test_pages_are_not_cached_but_static_files_are(client):
+    assert client.get("/login").headers["Cache-Control"] == "no-store"
+    static = client.get("/static/favicon.svg").headers["Cache-Control"]
+    assert "no-store" not in static
 
 
 def test_security_headers_present_on_authenticated_json(alice):

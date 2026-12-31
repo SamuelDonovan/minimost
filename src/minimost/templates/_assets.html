@@ -16,7 +16,7 @@
   * Gunicorn / any real WSGI server (``dev_server`` is False): keep a normal
     cacheable <link>. Production servers keep connections alive and never hit
     the reset race, so there is no reason to give up HTTP caching by inlining.
-    The link still self-heals (``onerror`` re-requests on a fresh connection,
+    The link still self-heals (an ``error`` event re-requests on a fresh connection,
     with a window-load sweep for silent failures) as cheap insurance against a
     flaky proxy or transient blip.
 
@@ -26,9 +26,9 @@
 #}
 {% macro stylesheet(filename) -%}
 {%- if dev_server() -%}
-<style>{{ inline_static(filename) | safe }}</style>
+<style nonce="{{ csp_nonce() }}">{{ inline_static(filename) | safe }}</style>
 {%- else -%}
-<script>
+<script nonce="{{ csp_nonce() }}">
 (function () {
   if (window.__cssRetry) return;            // define the helpers once per page
   var MAX = 10;
@@ -48,6 +48,16 @@
     (document.head || document.documentElement).appendChild(fresh);
     if (link.parentNode) link.parentNode.removeChild(link);
   };
+  // Neither event bubbles, so listen in the capture phase. A retry's own
+  // handlers are set above; data-attempt keeps it from being handled twice.
+  function onSheet(event) {
+    var el = event.target;
+    if (!el || el.tagName !== "LINK" || el.rel !== "stylesheet" || el.dataset.attempt) return;
+    if (event.type === "load") window.__cssOK(el);
+    else window.__cssRetry(el);
+  }
+  document.addEventListener("load", onSheet, true);
+  document.addEventListener("error", onSheet, true);
   // Fallback for a silent failure that never fires onerror: once the page has
   // loaded, retry any stylesheet that neither loaded nor produced a sheet.
   window.addEventListener("load", function () {
@@ -58,8 +68,7 @@
   });
 }());
 </script>
-<link rel="stylesheet" href="{{ url_for('static', filename=filename) }}"
-      onload="window.__cssOK(this)" onerror="window.__cssRetry(this)">
+<link rel="stylesheet" href="{{ url_for('static', filename=filename) }}">
 {%- endif -%}
 {%- endmacro %}
 
@@ -79,7 +88,7 @@
   without a reload.
 #}
 {% macro theme_script() -%}
-<script>
+<script nonce="{{ csp_nonce() }}">
 (function () {
   var root = document.documentElement;
   var queries = ["(prefers-contrast: more)", "(prefers-color-scheme: light)"];

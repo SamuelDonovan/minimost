@@ -489,10 +489,14 @@ Every response carries a set of defensive headers:
 - ``Referrer-Policy: no-referrer`` keeps URLs (which may carry a reset token)
   out of the ``Referer`` header.
 - A conservative ``Content-Security-Policy`` constrains the origins for scripts,
-  styles, images, media, and connections. It still permits ``'unsafe-inline'``
-  for scripts and styles because the chat page ships inline ``<script>`` and the
-  stylesheet macro inlines CSS on the dev server; moving to nonces is a planned
-  hardening step.
+  styles, images, media, and connections. Inline ``<script>`` and ``<style>``
+  elements run only if they carry a nonce that is generated afresh for every
+  response. Inline event handlers (``onclick="…"``) and ``style="…"``
+  attributes are never allowed, so markup that slipped past escaping still
+  could not run code.
+- ``Cache-Control: no-store`` keeps pages and API responses, which hold private
+  messages and CSRF tokens, out of browser and proxy caches. Static files and
+  uploads set their own caching.
 - ``Cross-Origin-Opener-Policy: same-origin``,
   ``Cross-Origin-Embedder-Policy: require-corp`` and
   ``Cross-Origin-Resource-Policy: same-origin`` isolate MiniMost's browsing

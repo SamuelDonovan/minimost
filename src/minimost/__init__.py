@@ -345,6 +345,7 @@ def _register_template_globals(app, upload_mb, avatar_mb, stun):
     # have every subsequent render see it regardless of import timing.
     app.config.setdefault("DEV_SERVER", False)
     app.jinja_env.globals["inline_static"] = _inline_static
+    app.jinja_env.globals["csp_nonce"] = _csp_nonce
     app.jinja_env.globals["dev_server"] = lambda: app.config["DEV_SERVER"]
 
     def _csrf_token() -> str:
@@ -454,6 +455,17 @@ def _audit_access_denied(response):
     return response
 
 
+def _csp_nonce() -> str:
+    """Return the current response's CSP nonce, creating it on first use.
+
+    Templates put it on their inline ``<script>`` and ``<style>`` elements, and
+    :func:`_security_headers` names it in the policy.
+    """
+    if "csp_nonce" not in g:
+        g.csp_nonce = secrets.token_urlsafe(16)
+    return g.csp_nonce
+
+
 def _security_headers(response):
     """Add defensive HTTP response headers (APSC-DV-002500 and related).
 
@@ -462,10 +474,13 @@ def _security_headers(response):
     - ``X-Content-Type-Options: nosniff`` stops MIME sniffing.
     - ``Referrer-Policy`` keeps the (token-bearing) URL out of referrers.
     - A conservative ``Content-Security-Policy`` constrains where scripts,
-      styles, images, media and connections may come from. ``'unsafe-inline'``
-      is required for now because the chat page ships inline ``<script>`` and
-      the stylesheet macro inlines CSS on the dev server; tightening this to
-      nonces is tracked separately.
+      styles, images, media and connections may come from. Inline ``<script>``
+      and ``<style>`` elements run only if they carry this response's nonce
+      (:func:`_csp_nonce`); inline event handlers and ``style`` attributes
+      never do, so injected markup cannot execute.
+    - ``Cache-Control: no-store`` keeps pages and API responses, which hold
+      private messages and CSRF tokens, out of browser and proxy caches. Static
+      files and uploads set their own value and stay cacheable.
     - The ``Cross-Origin-*-Policy`` trio isolates MiniMost's browsing context
       and resources from other origins (Spectre-class side channels and
       cross-origin embedding). Everything the app loads is same-origin (the CSP
@@ -481,21 +496,24 @@ def _security_headers(response):
     ``setdefault`` is used so a route that sets its own value (e.g. the
     service worker's ``Content-Type``) is never overridden.
     """
+    nonce = g.get("csp_nonce")
+    inline = " 'nonce-{0}'".format(nonce) if nonce else ""
+    response.headers.setdefault("Cache-Control", "no-store")
     response.headers.setdefault("X-Frame-Options", "DENY")
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("Referrer-Policy", "no-referrer")
     response.headers.setdefault(
         "Content-Security-Policy",
         "default-src 'self'; "
-        "script-src 'self' 'unsafe-inline'; "
-        "style-src 'self' 'unsafe-inline'; "
+        "script-src 'self'{0}; "
+        "style-src 'self'{0}; "
         "img-src 'self' data: blob:; "
         "media-src 'self' blob:; "
         "connect-src 'self'; "
         "worker-src 'self'; "
         "base-uri 'self'; "
         "form-action 'self'; "
-        "frame-ancestors 'none'",
+        "frame-ancestors 'none'".format(inline),
     )
     response.headers.setdefault("Cross-Origin-Opener-Policy", "same-origin")
     response.headers.setdefault("Cross-Origin-Embedder-Policy", "require-corp")

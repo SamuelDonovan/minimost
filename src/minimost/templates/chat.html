@@ -20,7 +20,7 @@
 <body class="app-shell">
 
 <!-- expose current user to JS -->
-<script>
+<script nonce="{{ csp_nonce() }}">
     const CURRENT_USER = "{{ session.user }}";
     const MAX_UPLOAD_MB = {{ max_upload_mb }};
     const MAX_AVATAR_MB = {{ max_avatar_mb }};
@@ -33,7 +33,7 @@
     const PENDING_MEETING = {{ meeting | tojson }};
 </script>
 
-<button id="sidebar-backdrop" aria-label="Close sidebar" onclick="closeSidebar()"></button>
+<button id="sidebar-backdrop" aria-label="Close sidebar" data-on-click="closeSidebar"></button>
 <nav id="sidebar" aria-label="Channels and direct messages">
     <div id="sidebar-static">
         <div id="sidebar-brand" aria-hidden="true">
@@ -64,14 +64,14 @@
          the top bar has room for the channel name. Hidden on wider screens,
          where the top bar holds them. -->
     <div id="sidebar-footer">
-        <button type="button" class="icon-btn" onclick="closeSidebar(); openSettings()">
+        <button type="button" class="icon-btn" data-on-click="openSettingsFromSidebar">
                 <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
                     <path d="M8 4.754a3.246 3.246 0 1 0 0 6.492 3.246 3.246 0 0 0 0-6.492zM5.754 8a2.246 2.246 0 1 1 4.492 0 2.246 2.246 0 0 1-4.492 0z"/>
                     <path d="M9.796 1.343c-.527-1.79-3.065-1.79-3.592 0l-.094.319a.873.873 0 0 1-1.255.52l-.292-.16c-1.64-.892-3.433.902-2.54 2.541l.159.292a.873.873 0 0 1-.52 1.255l-.319.094c-1.79.527-1.79 3.065 0 3.592l.319.094a.873.873 0 0 1 .52 1.255l-.16.292c-.892 1.64.901 3.434 2.541 2.54l.292-.159a.873.873 0 0 1 1.255.52l.094.319c.527 1.79 3.065 1.79 3.592 0l.094-.319a.873.873 0 0 1 1.255-.52l.292.16c1.64.892 3.433-.902 2.54-2.541l-.159-.292a.873.873 0 0 1 .52-1.255l.319-.094c1.79-.527 1.79-3.065 0-3.592l-.319-.094a.873.873 0 0 1-.52-1.255l.16-.292c.892-1.64-.901-3.433-2.541-2.54l-.292.159a.873.873 0 0 1-1.255-.52l-.094-.319zm-2.633.283c.246-.835 1.428-.835 1.674 0l.094.319a1.873 1.873 0 0 0 2.693 1.115l.291-.16c.764-.415 1.6.42 1.184 1.185l-.159.292a1.873 1.873 0 0 0 1.116 2.692l.318.094c.835.246.835 1.428 0 1.674l-.319.094a1.873 1.873 0 0 0-1.115 2.693l.16.291c.415.764-.42 1.6-1.185 1.184l-.291-.159a1.873 1.873 0 0 0-2.693 1.116l-.094.318c-.246.835-1.428.835-1.674 0l-.094-.319a1.873 1.873 0 0 0-2.692-1.115l-.292.16c-.764.415-1.6-.42-1.184-1.185l.159-.291A1.873 1.873 0 0 0 1.945 8.93l-.319-.094c-.835-.246-.835-1.428 0-1.674l.319-.094A1.873 1.873 0 0 0 3.06 4.474l-.16-.292c-.415-.764.42-1.6 1.185-1.184l.292.159a1.873 1.873 0 0 0 2.692-1.115l.094-.319z"/>
                 </svg>
             <span class="icon-text">Settings</span>
         </button>
-        <button type="button" class="icon-btn" onclick="closeSidebar(); openHelp()">
+        <button type="button" class="icon-btn" data-on-click="openHelpFromSidebar">
             <span class="sidebar-footer-glyph" aria-hidden="true">?</span>
             <span class="icon-text">Help</span>
         </button>
@@ -81,11 +81,11 @@
 <main id="main">
     <div id="topbar">
         <div id="topbar-user">
-            <button id="account-btn" class="icon-btn" title="Account" aria-label="Account" onclick="openAccount()">
+            <button id="account-btn" class="icon-btn" title="Account" aria-label="Account" data-on-click="openAccount">
                 <span id="account-avatar"></span>
             </button>
             <button id="help-btn" class="icon-btn" title="Help menu" aria-label="Help">?</button>
-            <button id="settings-btn" class="icon-btn" title="Settings" aria-label="Settings" onclick="openSettings()">
+            <button id="settings-btn" class="icon-btn" title="Settings" aria-label="Settings" data-on-click="openSettings">
                 <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
                     <path d="M8 4.754a3.246 3.246 0 1 0 0 6.492 3.246 3.246 0 0 0 0-6.492zM5.754 8a2.246 2.246 0 1 1 4.492 0 2.246 2.246 0 0 1-4.492 0z"/>
                     <path d="M9.796 1.343c-.527-1.79-3.065-1.79-3.592 0l-.094.319a.873.873 0 0 1-1.255.52l-.292-.16c-1.64-.892-3.433.902-2.54 2.541l.159.292a.873.873 0 0 1-.52 1.255l-.319.094c-1.79.527-1.79 3.065 0 3.592l.319.094a.873.873 0 0 1 .52 1.255l-.16.292c-.892 1.64.901 3.434 2.541 2.54l.292-.159a.873.873 0 0 1 1.255.52l.094.319c.527 1.79 3.065 1.79 3.592 0l.094-.319a.873.873 0 0 1 1.255-.52l.292.16c1.64.892 3.433-.902 2.54-2.541l-.159-.292a.873.873 0 0 1 .52-1.255l.319-.094c1.79-.527 1.79-3.065 0-3.592l-.319-.094a.873.873 0 0 1-.52-1.255l.16-.292c.892-1.64-.901-3.433-2.541-2.54l-.292.159a.873.873 0 0 1-1.255-.52l-.094-.319zm-2.633.283c.246-.835 1.428-.835 1.674 0l.094.319a1.873 1.873 0 0 0 2.693 1.115l.291-.16c.764-.415 1.6.42 1.184 1.185l-.159.292a1.873 1.873 0 0 0 1.116 2.692l.318.094c.835.246.835 1.428 0 1.674l-.319.094a1.873 1.873 0 0 0-1.115 2.693l.16.291c.415.764-.42 1.6-1.185 1.184l-.291-.159a1.873 1.873 0 0 0-2.693 1.116l-.094.318c-.246.835-1.428.835-1.674 0l-.094-.319a1.873 1.873 0 0 0-2.692-1.115l-.292.16c-.764.415-1.6-.42-1.184-1.185l.159-.291A1.873 1.873 0 0 0 1.945 8.93l-.319-.094c-.835-.246-.835-1.428 0-1.674l.319-.094A1.873 1.873 0 0 0 3.06 4.474l-.16-.292c-.415-.764.42-1.6 1.185-1.184l.292.159a1.873 1.873 0 0 0 2.692-1.115l.094-.319z"/>
@@ -94,12 +94,12 @@
         </div>
 
         <div id="topbar-actions">
-            <button id="topbar-share-btn" class="icon-btn" style="display:none" title="Share screen" onclick="toggleStandaloneScreenShare()">
+            <button id="topbar-share-btn" class="icon-btn" data-start-hidden title="Share screen" data-on-click="toggleStandaloneScreenShare">
                 <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
                     <path d="M0 4s0-2 2-2h12s2 0 2 2v6s0 2-2 2h-4c0 .667.083 1.167.25 1.5H11a.5.5 0 0 1 0 1H5a.5.5 0 0 1 0-1h.75c.167-.333.25-.833.25-1.5H2s-2 0-2-2zm1.398-.855A1.002 1.002 0 0 0 1 4v6c0 .255.098.292.412.637C1.574 10.89 1.851 11 2 11h12c.149 0 .426-.11.588-.363C14.902 10.292 15 10.255 15 10V4c0-.255-.098-.292-.412-.637C14.426 3.11 14.149 3 14 3H2c-.149 0-.426.11-.588.363z"/>
                 </svg>
             </button>
-            <button id="call-btn" class="icon-btn" style="display:none" title="Start call" onclick="startCall()">
+            <button id="call-btn" class="icon-btn" data-start-hidden title="Start call" data-on-click="startCall">
                 <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
                     <path fill-rule="evenodd" d="M1.885.511a1.745 1.745 0 0 1 2.61.163L6.29 2.98c.329.423.445.974.315 1.494l-.547 2.19a.678.678 0 0 0 .178.643l2.457 2.457a.678.678 0 0 0 .644.178l2.189-.547a1.745 1.745 0 0 1 1.494.315l2.306 1.794c.829.645.905 1.87.163 2.611l-1.034 1.034c-.74.74-1.846 1.065-2.877.702a18.634 18.634 0 0 1-7.01-4.42 18.634 18.634 0 0 1-4.42-7.009c-.362-1.03-.037-2.137.703-2.877L1.885.511z"/>
                 </svg>
@@ -139,19 +139,19 @@
         </div>
 
         <div id="topbar-channel">
-            <button id="hamburger-btn" class="icon-btn" title="Toggle sidebar" onclick="toggleSidebar()">
+            <button id="hamburger-btn" class="icon-btn" title="Toggle sidebar" data-on-click="toggleSidebar">
                 <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
                     <path fill-rule="evenodd" d="M2.5 12a.5.5 0 0 1 .5-.5h10a.5.5 0 0 1 0 1H3a.5.5 0 0 1-.5-.5zm0-4a.5.5 0 0 1 .5-.5h10a.5.5 0 0 1 0 1H3a.5.5 0 0 1-.5-.5zm0-4a.5.5 0 0 1 .5-.5h10a.5.5 0 0 1 0 1H3a.5.5 0 0 1-.5-.5z"/>
                 </svg>
             </button>
-            <button id="members-btn" class="icon-btn" title="Members" onclick="openUsersModal()">
+            <button id="members-btn" class="icon-btn" title="Members" data-on-click="openUsersModal">
                 <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
                     <path d="M15 14s1 0 1-1-1-4-5-4-5 3-5 4 1 1 1 1h8zm-7.978-1A.261.261 0 0 1 7 12.996c.001-.264.167-1.03.76-1.72C8.312 10.629 9.282 10 11 10c1.717 0 2.687.63 3.24 1.276.593.69.758 1.457.76 1.72l-.008.002-.014.002H7.022zM11 7a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm3-2a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM6.936 9.28a5.88 5.88 0 0 0-1.23-.247A7.35 7.35 0 0 0 5 9c-4 0-5 3-5 4 0 .667.333 1 1 1h4.216A2.238 2.238 0 0 1 5 13c0-1.01.377-2.042 1.09-2.904.243-.294.526-.569.846-.816zM4.92 10A5.493 5.493 0 0 0 4 13H1c0-.26.164-1.03.76-1.724.545-.636 1.492-1.256 3.16-1.275zM1.5 5.5a3 3 0 1 1 6 0 3 3 0 0 1-6 0zm3-2a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/>
                 </svg>
                 <span id="members-count" class="icon-text"></span>
             </button>
             <div id="topbar-pins">
-                <button id="pins-btn" class="icon-btn" style="display:none" title="Pinned messages" aria-label="Pinned messages" aria-expanded="false" onclick="togglePinsPanel()">
+                <button id="pins-btn" class="icon-btn" data-start-hidden title="Pinned messages" aria-label="Pinned messages" aria-expanded="false" data-on-click="togglePinsPanel">
                     <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
                         <path d="M4.146.146A.5.5 0 0 1 4.5 0h7a.5.5 0 0 1 .5.5c0 .68-.342 1.174-.646 1.479-.126.125-.25.224-.354.298v4.431l.078.048c.203.127.476.314.751.555C12.36 7.775 13 8.527 13 9.5a.5.5 0 0 1-.5.5h-4v4.5c0 .276-.224 1.5-.5 1.5s-.5-1.224-.5-1.5V10h-4a.5.5 0 0 1-.5-.5c0-.973.64-1.725 1.17-2.189A6 6 0 0 1 5 6.708V2.277a3 3 0 0 1-.354-.298C4.342 1.674 4 1.179 4 .5a.5.5 0 0 1 .146-.354"/>
                     </svg>
@@ -168,7 +168,7 @@
             <!-- Private counterpart to pins: one list per user, across every
                  channel. Hidden until something is bookmarked, like pins. -->
             <div id="topbar-bookmarks">
-                <button id="bookmarks-btn" class="icon-btn" style="display:none" title="Your bookmarks (only you can see these)" aria-label="Your bookmarks (only you can see these)" aria-expanded="false" onclick="toggleBookmarksPanel()">
+                <button id="bookmarks-btn" class="icon-btn" data-start-hidden title="Your bookmarks (only you can see these)" aria-label="Your bookmarks (only you can see these)" aria-expanded="false" data-on-click="toggleBookmarksPanel">
                     <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
                         <path d="M2 2a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v13.5a.5.5 0 0 1-.777.416L8 13.101l-5.223 2.815A.5.5 0 0 1 2 15.5V2zm2-1a1 1 0 0 0-1 1v12.566l4.723-2.482a.5.5 0 0 1 .554 0L13 14.566V2a1 1 0 0 0-1-1H4z"/>
                     </svg>
@@ -183,7 +183,7 @@
                 </div>
             </div>
             <span class="chan-hash">#</span><span id="chan"></span>
-            <button id="private-ch-rename-btn" class="icon-btn" style="display:none" onclick="openRenameChannel()" title="Rename channel" aria-label="Rename channel">
+            <button id="private-ch-rename-btn" class="icon-btn" data-start-hidden data-on-click="openRenameChannel" title="Rename channel" aria-label="Rename channel">
                 <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16">
                     <path d="M12.146.146a.5.5 0 0 1 .708 0l3 3a.5.5 0 0 1 0 .708l-10 10a.5.5 0 0 1-.168.11l-5 2a.5.5 0 0 1-.65-.65l2-5a.5.5 0 0 1 .11-.168l10-10zM11.207 2.5 13.5 4.793 14.793 3.5 12.5 1.207 11.207 2.5zm1.586 3L10.5 3.207 4 9.707V10h.5a.5.5 0 0 1 .5.5v.5h.5a.5.5 0 0 1 .5.5v.5h.293l6.5-6.5zm-9.761 5.175-.106.106-1.528 3.821 3.821-1.528.106-.106A.5.5 0 0 1 5 12.5V12h-.5a.5.5 0 0 1-.5-.5V11h-.5a.5.5 0 0 1-.468-.325z"/>
                 </svg>
@@ -191,7 +191,7 @@
             <!-- Per-channel notification level and mute (chat-notify.js). The
                  bell's glyph shows the current setting at a glance. -->
             <div id="topbar-notify">
-                <button id="notify-btn" class="icon-btn" title="Notification settings for this channel" aria-label="Notification settings for this channel" aria-haspopup="menu" aria-expanded="false" onclick="toggleNotifyMenu()">
+                <button id="notify-btn" class="icon-btn" title="Notification settings for this channel" aria-label="Notification settings for this channel" aria-haspopup="menu" aria-expanded="false" data-on-click="toggleNotifyMenu">
                     <svg class="notify-icon notify-icon-all" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16"><path d="M8 16a2 2 0 0 0 2-2H6a2 2 0 0 0 2 2zM8 1.918l-.797.161A4.002 4.002 0 0 0 4 6c0 .628-.134 2.197-.459 3.742-.16.767-.376 1.566-.663 2.258h10.244c-.287-.692-.502-1.49-.663-2.258C12.134 8.197 12 6.628 12 6a4.002 4.002 0 0 0-3.203-3.92L8 1.917zM14.22 12c.223.447.481.801.78 1H1c.299-.199.557-.553.78-1C2.68 10.2 3 6.88 3 6c0-2.42 1.72-4.44 4.005-4.901a1 1 0 1 1 1.99 0A5.002 5.002 0 0 1 13 6c0 .88.32 4.2 1.22 6z"/></svg>
                     <svg class="notify-icon notify-icon-mentions" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16"><path d="M13.106 7.222c0-2.967-2.249-5.032-5.482-5.032-3.35 0-5.646 2.318-5.646 5.702 0 3.493 2.235 5.708 5.762 5.708.862 0 1.689-.123 2.304-.335v-.862c-.43.199-1.354.328-2.29.328-2.926 0-4.813-1.88-4.813-4.798 0-2.844 1.921-4.881 4.594-4.881 2.735 0 4.608 1.688 4.608 4.156 0 1.682-.554 2.769-1.416 2.769-.492 0-.772-.28-.772-.76V5.206H8.923v.834h-.11c-.266-.595-.881-.964-1.6-.964-1.4 0-2.378 1.162-2.378 2.823 0 1.737.957 2.906 2.379 2.906.8 0 1.415-.39 1.709-1.087h.11c.081.67.703 1.148 1.503 1.148 1.572 0 2.57-1.415 2.57-3.643zm-7.177.704c0-1.197.54-1.907 1.456-1.907.93 0 1.524.738 1.524 1.907S8.308 9.84 7.371 9.84c-.895 0-1.442-.725-1.442-1.914z"/></svg>
                     <svg class="notify-icon notify-icon-off" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16"><path d="M5.164 14H15c-1.5-1-2-5.902-2-7 0-.264-.02-.523-.06-.776L5.164 14zm6.288-10.617A4.988 4.988 0 0 0 8.995 2.1a1 1 0 1 0-1.99 0A5.002 5.002 0 0 0 3 7c0 .898-.335 4.342-1.278 6.113l9.73-9.73zM10 15a2 2 0 1 1-4 0h4zm-9.375.625a.53.53 0 0 0 .75.75l14.75-14.75a.53.53 0 0 0-.75-.75L.625 15.625z"/></svg>
@@ -212,28 +212,28 @@
 
     <!-- Shown when channel members are sharing their screens (one row per state:
          other people sharing, and/or you sharing) -->
-    <div id="screenshare-banner" style="display:none;">
+    <div id="screenshare-banner" data-start-hidden>
         <span class="ss-live-dot" aria-hidden="true"></span>
         <div id="screenshare-banner-avatars" class="ss-banner-avatars"></div>
         <span id="screenshare-banner-text"></span>
-        <button id="screenshare-banner-view-btn" class="ss-banner-btn primary" onclick="openShareViewer()">
+        <button id="screenshare-banner-view-btn" class="ss-banner-btn primary" data-on-click="openShareViewer">
             <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
                 <path d="M16 8s-3-5.5-8-5.5S0 8 0 8s3 5.5 8 5.5S16 8 16 8zM1.173 8a13.133 13.133 0 0 1 1.66-2.043C4.12 4.668 5.88 3.5 8 3.5c2.12 0 3.879 1.168 5.168 2.457A13.133 13.133 0 0 1 14.828 8c-.058.087-.122.183-.195.288-.335.48-.83 1.12-1.465 1.755C11.879 11.332 10.119 12.5 8 12.5c-2.12 0-3.879-1.168-5.168-2.457A13.134 13.134 0 0 1 1.172 8z"/>
                 <path d="M8 5.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM4.5 8a3.5 3.5 0 1 1 7 0 3.5 3.5 0 0 1-7 0z"/>
             </svg>
             Watch
         </button>
-        <button id="screenshare-banner-stop-btn" class="ss-banner-btn danger" style="display:none" onclick="toggleStandaloneScreenShare()">Stop sharing</button>
+        <button id="screenshare-banner-stop-btn" class="ss-banner-btn danger" data-start-hidden data-on-click="toggleStandaloneScreenShare">Stop sharing</button>
     </div>
 
     <!-- A call already under way in this channel. Ringing only reaches people
          who were there to answer it, so without this a member who missed the
          30-second ring has no way back in short of asking to be invited. -->
-    <div id="calljoin-banner" style="display:none;">
+    <div id="calljoin-banner" data-start-hidden>
         <span class="ss-live-dot" aria-hidden="true"></span>
         <div id="calljoin-banner-avatars" class="ss-banner-avatars"></div>
         <span id="calljoin-banner-text"></span>
-        <button id="calljoin-banner-btn" class="ss-banner-btn primary" onclick="joinActiveCall()">
+        <button id="calljoin-banner-btn" class="ss-banner-btn primary" data-on-click="joinActiveCall">
             <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
                 <path d="M3.654 1.328a.678.678 0 0 0-1.015-.063L1.605 2.3c-.483.484-.661 1.169-.45 1.77a17.568 17.568 0 0 0 4.168 6.608 17.569 17.569 0 0 0 6.608 4.168c.601.211 1.286.033 1.77-.45l1.034-1.034a.678.678 0 0 0-.063-1.015l-2.307-1.794a.678.678 0 0 0-.58-.122l-2.19.547a1.745 1.745 0 0 1-1.657-.459L5.482 8.062a1.745 1.745 0 0 1-.46-1.657l.548-2.19a.678.678 0 0 0-.122-.58L3.654 1.328z"/>
             </svg>
@@ -255,7 +255,7 @@
     <!-- Zero-height anchor so the pill floats over the bottom of the message
          list without taking part in the column layout. -->
     <div id="jump-latest-anchor">
-        <button id="jump-latest" type="button" onclick="jumpToLatest()" hidden>
+        <button id="jump-latest" type="button" data-on-click="jumpToLatest" hidden>
             <span id="jump-latest-text">Jump to latest</span>
             <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
                 <path fill-rule="evenodd" d="M1.646 4.646a.5.5 0 0 1 .708 0L8 10.293l5.646-5.647a.5.5 0 0 1 .708.708l-6 6a.5.5 0 0 1-.708 0l-6-6a.5.5 0 0 1 0-.708z"/>
@@ -268,7 +268,7 @@
     <div id="input" class="dropzone">
         <div id="reply-banner" class="reply-preview hidden">
             <span>Replying to <strong id="reply-banner-sender"></strong>: <span id="reply-banner-preview"></span></span>
-            <button class="reply-cancel-btn" onclick="cancelReply()" title="Cancel reply">&times;</button>
+            <button class="reply-cancel-btn" data-on-click="cancelReply" title="Cancel reply">&times;</button>
         </div>
         <div id="image-preview"></div>
         <div id="input-main">
@@ -291,39 +291,39 @@
 
             <div id="input-actions">
                 <div id="format-actions">
-                    <button type="button" onclick="formatMsg('**')" class="icon-btn format-btn" title="Bold (Ctrl+B)" aria-label="Bold">
+                    <button type="button" data-on-click="formatMsg" data-marker="**" class="icon-btn format-btn" title="Bold (Ctrl+B)" aria-label="Bold">
                         <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24"><path d="M14 12a4 4 0 0 0 0-8H6v8"/><path d="M15 20a4 4 0 0 0 0-8H6v8Z"/></svg>
                     </button>
-                    <button type="button" onclick="formatMsg('*')" class="icon-btn format-btn" title="Italic (Ctrl+I)" aria-label="Italic">
+                    <button type="button" data-on-click="formatMsg" data-marker="*" class="icon-btn format-btn" title="Italic (Ctrl+I)" aria-label="Italic">
                         <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24"><line x1="19" y1="4" x2="10" y2="4"/><line x1="14" y1="20" x2="5" y2="20"/><line x1="15" y1="4" x2="9" y2="20"/></svg>
                     </button>
-                    <button type="button" onclick="formatMsg('__')" class="icon-btn format-btn" title="Underline (Ctrl+U)" aria-label="Underline">
+                    <button type="button" data-on-click="formatMsg" data-marker="__" class="icon-btn format-btn" title="Underline (Ctrl+U)" aria-label="Underline">
                         <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24"><path d="M6 4v6a6 6 0 0 0 12 0V4"/><line x1="4" y1="20" x2="20" y2="20"/></svg>
                     </button>
-                    <button type="button" onclick="formatMsg('~~')" class="icon-btn format-btn" title="Strikethrough (Ctrl+S)" aria-label="Strikethrough">
+                    <button type="button" data-on-click="formatMsg" data-marker="~~" class="icon-btn format-btn" title="Strikethrough (Ctrl+S)" aria-label="Strikethrough">
                         <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24"><path d="M16 4H9a3 3 0 0 0-2.83 4"/><path d="M14 12a4 4 0 0 1 0 8H6"/><line x1="4" y1="12" x2="20" y2="12"/></svg>
                     </button>
-                    <button type="button" onclick="openCodeBlockPicker(event)" id="codeblock-btn" class="icon-btn format-btn" title="Code block" aria-label="Code block">
+                    <button type="button" data-on-click="openCodeBlockPicker" id="codeblock-btn" class="icon-btn format-btn" title="Code block" aria-label="Code block">
                         <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
                     </button>
                 </div>
                 <div id="input-actions-main">
                 <span id="char-count" class="char-count hidden" aria-live="polite"></span>
-                <button type="button" onclick="openEmojiPicker(event)" id="emoji-btn" class="icon-btn" title="Add emoji">
+                <button type="button" data-on-click="openEmojiPicker" id="emoji-btn" class="icon-btn" title="Add emoji">
                     <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16"><path d="M8 15A7 7 0 1 1 8 1a7 7 0 0 1 0 14zm0 1A8 8 0 1 0 8 0a8 8 0 0 0 0 16z"/><path d="M4.285 9.567a.5.5 0 0 1 .683.183A3.5 3.5 0 0 0 8 11.5c1.495 0 2.674-.978 3.032-1.75a.5.5 0 1 1 .906.422A4.5 4.5 0 0 1 8 12.5a4.5 4.5 0 0 1-3.938-2.25.5.5 0 0 1 .223-.683zM7 6.5C7 7.328 6.552 8 6 8s-1-.672-1-1.5S5.448 5 6 5s1 .672 1 1.5zm4 0c0 .828-.552 1.5-1 1.5s-1-.672-1-1.5S9.448 5 10 5s1 .672 1 1.5z"/></svg>
                     <span class="icon-text">Emoji</span>
                 </button>
 
-                <button onclick="fileInput.click()" id="attach-btn" class="icon-btn" title="Attach a file">
+                <button data-on-click="attachFile" id="attach-btn" class="icon-btn" title="Attach a file">
                     <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 24 24"><path d="M18.08,12.42,11.9,18.61a4.25,4.25,0,0,1-6-6l8-8a2.57,2.57,0,0,1,3.54,0,2.52,2.52,0,0,1,0,3.54l-6.9,6.89A.75.75,0,1,1,9.42,14l5.13-5.12a1,1,0,0,0-1.42-1.42L8,12.6a2.74,2.74,0,0,0,0,3.89,2.82,2.82,0,0,0,3.89,0l6.89-6.9a4.5,4.5,0,0,0-6.36-6.36l-8,8A6.25,6.25,0,0,0,13.31,20l6.19-6.18a1,1,0,1,0-1.42-1.42Z"/></svg>
                     <span class="icon-text">Attach</span>
                 </button>
 
-                <button type="button" onclick="openScheduleMenu(event)" id="schedule-btn" class="icon-btn" title="Send later" aria-label="Send later" aria-haspopup="dialog" aria-expanded="false">
+                <button type="button" data-on-click="openScheduleMenu" id="schedule-btn" class="icon-btn" title="Send later" aria-label="Send later" aria-haspopup="dialog" aria-expanded="false">
                     <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16"><path d="M8 3.5a.5.5 0 0 0-1 0V9a.5.5 0 0 0 .252.434l3.5 2a.5.5 0 0 0 .496-.868L8 8.71z"/><path d="M8 16A8 8 0 1 0 8 0a8 8 0 0 0 0 16m7-8A7 7 0 1 1 1 8a7 7 0 0 1 14 0"/></svg>
                 </button>
 
-                <button onclick="send()" id="send-btn" class="icon-btn inactive" title="Send message">
+                <button data-on-click="send" id="send-btn" class="icon-btn inactive" title="Send message">
                     <span class="send-spinner" aria-hidden="true"></span>
                     <svg aria-hidden="true" class="send-icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
                         <path d="M15.854.146a.5.5 0 0 0-.528-.103l-15 6a.5.5 0 0 0 0 .914l5.5 2.2 2.2 5.5a.5.5 0 0 0 .914 0l6-15a.5.5 0 0 0-.103-.528z"/>
@@ -341,14 +341,14 @@
 <!-- DM Modal -->
 <!-- Account Modal -->
 <div id="account-modal" class="modal">
-    <dialog open class="modal-content" style="max-width:420px" aria-modal="true" aria-labelledby="account-modal-name">
+    <dialog open class="modal-content modal-narrow" aria-modal="true" aria-labelledby="account-modal-name">
 
         <!-- Main account view -->
         <div id="account-main-view">
             <div id="account-modal-header">
                 <div id="account-modal-avatar"></div>
                 <div id="account-modal-name">{{ session["user"] }}</div>
-                <button id="account-signout-btn" onclick="window.location='/logout'" title="Sign out of your account">
+                <button id="account-signout-btn" data-on-click="signOut" title="Sign out of your account">
                     <!-- Drawn rather than typed: the ⏻ power symbol this used to be
                          is missing from many system fonts and showed as a box. -->
                     <svg class="account-signout-icon" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16">
@@ -356,44 +356,44 @@
                         <path fill-rule="evenodd" d="M15.854 8.354a.5.5 0 0 0 0-.708l-3-3a.5.5 0 0 0-.708.708L14.293 7.5H5.5a.5.5 0 0 0 0 1h8.793l-2.147 2.146a.5.5 0 0 0 .708.708l3-3z"/>
                     </svg>Sign out
                 </button>
-                <button class="modal-close-x" onclick="closeAccount()" title="Close" aria-label="Close">&#x2715;</button>
+                <button class="modal-close-x" data-on-click="closeAccount" title="Close" aria-label="Close">&#x2715;</button>
             </div>
 
             <div class="account-section-label">Status</div>
             <div id="account-status-row">
-                <button type="button" id="account-status-btn" onclick="openStatusEditor()" title="Set a status others see beside your name">
+                <button type="button" id="account-status-btn" data-on-click="openStatusEditor" title="Set a status others see beside your name">
                     <span id="account-status-emoji" aria-hidden="true">💬</span>
                     <span id="account-status-label">
                         <span id="account-status-text">Set a status</span>
                         <span id="account-status-expiry"></span>
                     </span>
                 </button>
-                <button type="button" id="account-status-clear" class="settings-reset-btn" onclick="clearMyStatus()" hidden>Clear</button>
+                <button type="button" id="account-status-clear" class="settings-reset-btn" data-on-click="clearMyStatus" hidden>Clear</button>
             </div>
 
             <div class="account-section-label">Set yourself as</div>
             <div id="account-presence-options">
-                <button type="button" class="account-presence-btn" data-override="auto" onclick="setPresenceOverride('auto')">
+                <button type="button" class="account-presence-btn" data-override="auto" data-on-click="setPresenceOverride">
                     <span class="account-presence-dot auto"></span>Automatic
                 </button>
-                <button type="button" class="account-presence-btn" data-override="active" onclick="setPresenceOverride('active')">
+                <button type="button" class="account-presence-btn" data-override="active" data-on-click="setPresenceOverride">
                     <span class="account-presence-dot active"></span>Online
                 </button>
-                <button type="button" class="account-presence-btn" data-override="idle" onclick="setPresenceOverride('idle')">
+                <button type="button" class="account-presence-btn" data-override="idle" data-on-click="setPresenceOverride">
                     <span class="account-presence-dot idle"></span>Away
                 </button>
-                <button type="button" class="account-presence-btn" data-override="offline" onclick="setPresenceOverride('offline')">
+                <button type="button" class="account-presence-btn" data-override="offline" data-on-click="setPresenceOverride">
                     <span class="account-presence-dot offline"></span>Offline
                 </button>
             </div>
 
             <p class="settings-section-title">Avatar</p>
-            <div class="settings-row" style="display:flex;align-items:center;gap:16px">
-                <div id="settings-avatar-preview" style="flex-shrink:0"></div>
+            <div class="settings-row settings-avatar-row">
+                <div id="settings-avatar-preview"></div>
                 <div>
                     <input type="file" id="settings-avatar-file" accept="image/*" aria-label="Upload avatar image" hidden>
                     <button type="button" class="btn-secondary" id="settings-avatar-btn">Upload photo</button>
-                    <div style="margin-top:6px">
+                    <div class="settings-avatar-actions">
                         <button type="button" class="settings-reset-btn" id="settings-avatar-remove" hidden>Remove photo</button>
                     </div>
                 </div>
@@ -421,12 +421,12 @@
 
             <div class="modal-actions">
                 <button id="account-save-btn">Save</button>
-                <button type="button" id="account-cancel-btn" onclick="closeAccount()">Cancel</button>
+                <button type="button" id="account-cancel-btn" data-on-click="closeAccount">Cancel</button>
             </div>
 
             <p class="settings-section-title">Password</p>
             <div class="settings-row">
-                <button type="button" class="icon-btn" id="change-password-btn" onclick="showChangePassword()">Change password</button>
+                <button type="button" class="icon-btn" id="change-password-btn" data-on-click="showChangePassword">Change password</button>
             </div>
 
             <p class="settings-section-title">Sessions</p>
@@ -441,10 +441,10 @@
             <div class="settings-danger-zone">
                 <p class="settings-section-title settings-danger-title">Danger zone</p>
                 <div class="settings-danger-btns">
-                    <button class="settings-danger-btn" onclick="showDeleteConfirm('soft')">
+                    <button class="settings-danger-btn" data-on-click="showDeleteConfirm" data-mode="soft">
                         Soft delete account
                     </button>
-                    <button class="settings-danger-btn settings-danger-btn-hard" onclick="showDeleteConfirm('hard')">
+                    <button class="settings-danger-btn settings-danger-btn-hard" data-on-click="showDeleteConfirm" data-mode="hard">
                         Hard delete account
                     </button>
                 </div>
@@ -452,8 +452,8 @@
         </div>
 
         <!-- Delete confirmation view -->
-        <div id="account-delete-view" style="display:none">
-            <h3 id="settings-delete-title" style="margin-top:0">Delete account</h3>
+        <div id="account-delete-view" data-start-hidden>
+            <h3 class="flush-top" id="settings-delete-title">Delete account</h3>
             <div id="settings-delete-warning" class="settings-delete-warning"></div>
             <!-- A password field outside any <form> is lumped by Chrome into one
                  page-wide pseudo-form, and it then guesses the nearest earlier
@@ -462,24 +462,24 @@
                  alongside, keeps the password manager scoped to this field.
                  Submitting does nothing: the buttons below do the work, so
                  Enter does not delete an account by accident. -->
-            <form id="delete-account-form" onsubmit="event.preventDefault()">
+            <form id="delete-account-form">
             <label for="delete-account-username" hidden>Username</label>
             <input type="text" id="delete-account-username" name="username" autocomplete="username" value="{{ session.user }}" hidden>
-            <div class="settings-row" style="margin-top:16px">
+            <div class="settings-row spaced-top">
                 <label for="settings-delete-password">Confirm your password</label>
                 <input type="password" id="settings-delete-password" placeholder="Password" autocomplete="current-password">
-                <div id="settings-delete-error" class="settings-delete-error" style="display:none"></div>
+                <div id="settings-delete-error" class="settings-delete-error" data-start-hidden></div>
             </div>
-            <div class="modal-actions" style="margin-top:16px">
-                <button type="button" id="settings-delete-confirm-btn" class="settings-danger-btn settings-danger-btn-confirm" onclick="confirmDelete()">Delete my account</button>
-                <button type="button" onclick="cancelDeleteConfirm()">Cancel</button>
+            <div class="modal-actions spaced-top">
+                <button type="button" id="settings-delete-confirm-btn" class="settings-danger-btn settings-danger-btn-confirm" data-on-click="confirmDelete">Delete my account</button>
+                <button type="button" data-on-click="cancelDeleteConfirm">Cancel</button>
             </div>
             </form>
         </div>
 
         <!-- Change password view -->
-        <div id="account-password-view" style="display:none">
-            <h3 style="margin-top:0">Change password</h3>
+        <div id="account-password-view" data-start-hidden>
+            <h3 class="flush-top">Change password</h3>
             <form id="change-password-form" autocomplete="off">
                 <!-- Tells the password manager which account the new password
                      belongs to, so it updates that login rather than guessing. -->
@@ -498,11 +498,11 @@
                 </div>
 
                 <p id="password-message" aria-live="polite"></p>
-                <div id="change-password-status" class="settings-delete-error" style="display:none"></div>
+                <div id="change-password-status" class="settings-delete-error" data-start-hidden></div>
 
-                <div class="modal-actions" style="margin-top:16px">
+                <div class="modal-actions spaced-top">
                     <button id="change-password-submit" type="submit" disabled>Change password</button>
-                    <button type="button" onclick="cancelChangePassword()">Cancel</button>
+                    <button type="button" data-on-click="cancelChangePassword">Cancel</button>
                 </div>
             </form>
         </div>
@@ -514,7 +514,7 @@
     <dialog open class="modal-content" aria-modal="true" aria-labelledby="dm-modal-title">
         <div class="modal-header">
             <h3 id="dm-modal-title">New message</h3>
-            <button class="modal-close-x" onclick="closeDmModal()" title="Close" aria-label="Close">&#x2715;</button>
+            <button class="modal-close-x" data-on-click="closeDmModal" title="Close" aria-label="Close">&#x2715;</button>
         </div>
 
         <div class="dm-picker">
@@ -544,7 +544,7 @@
     <dialog open class="modal-content" aria-modal="true" aria-labelledby="meetings-title">
         <div class="modal-header">
             <h3 id="meetings-title">New meeting</h3>
-            <button class="modal-close-x" onclick="closeMeetingsModal()" title="Close" aria-label="Close">&#x2715;</button>
+            <button class="modal-close-x" data-on-click="closeMeetingsModal" title="Close" aria-label="Close">&#x2715;</button>
         </div>
         <p class="settings-hint">Anyone with an account here can join from the link, by voice and screen share.</p>
         <p id="meeting-local-warning" class="meeting-warning" hidden>You have MiniMost open at an address that only works on this computer, so a link copied from here will not work for anyone else. Open it at the server's network address first.</p>
@@ -570,12 +570,12 @@
     <dialog open class="modal-content" aria-modal="true" aria-labelledby="meeting-join-title">
         <div class="modal-header">
             <h3 id="meeting-join-title">Join meeting</h3>
-            <button class="modal-close-x" onclick="closeMeetingPrompt()" title="Close" aria-label="Close">&#x2715;</button>
+            <button class="modal-close-x" data-on-click="closeMeetingPrompt" title="Close" aria-label="Close">&#x2715;</button>
         </div>
         <p>You will join this meeting as <b id="meeting-join-user"></b>.</p>
         <div class="modal-actions">
             <button type="button" id="meeting-join-btn" class="meeting-primary">Join</button>
-            <button type="button" onclick="closeMeetingPrompt()">Not now</button>
+            <button type="button" data-on-click="closeMeetingPrompt">Not now</button>
         </div>
     </dialog>
 </div>
@@ -585,11 +585,11 @@
     <dialog open class="modal-content" aria-modal="true" aria-labelledby="create-private-ch-title">
         <div class="modal-header">
             <h3 id="create-private-ch-title">New private channel</h3>
-            <button class="modal-close-x" onclick="closeCreatePrivateChannel()" title="Close" aria-label="Close">&#x2715;</button>
+            <button class="modal-close-x" data-on-click="closeCreatePrivateChannel" title="Close" aria-label="Close">&#x2715;</button>
         </div>
         <label for="private-ch-name">Channel name</label><br>
-        <input type="text" id="private-ch-name" placeholder="e.g. minimost-enjoyers" maxlength="80" style="width:90%; margin-bottom:4px">
-        <div id="private-ch-name-error" style="color:var(--fg-danger); font-size:0.82em; min-height:1.2em; margin-bottom:6px"></div>
+        <input class="channel-name-input" type="text" id="private-ch-name" placeholder="e.g. minimost-enjoyers" maxlength="80">
+        <div class="channel-name-error" id="private-ch-name-error"></div>
         <label for="private-ch-members-input">Members</label>
         <div class="input-suggest-wrap">
             <input id="private-ch-members-input" placeholder="Enter usernames (comma separated)" autocomplete="off">
@@ -607,10 +607,10 @@
     <dialog open class="modal-content" aria-modal="true" aria-labelledby="rename-private-ch-title">
         <div class="modal-header">
             <h3 id="rename-private-ch-title">Rename channel</h3>
-            <button class="modal-close-x" onclick="closeRenameChannel()" title="Close" aria-label="Close">&#x2715;</button>
+            <button class="modal-close-x" data-on-click="closeRenameChannel" title="Close" aria-label="Close">&#x2715;</button>
         </div>
-        <input type="text" id="rename-ch-input" placeholder="New channel name" aria-label="New channel name" maxlength="80" style="width:90%; margin-bottom:4px">
-        <div id="rename-ch-name-error" style="color:var(--fg-danger); font-size:0.82em; min-height:1.2em; margin-bottom:6px"></div>
+        <input class="channel-name-input" type="text" id="rename-ch-input" placeholder="New channel name" aria-label="New channel name" maxlength="80">
+        <div class="channel-name-error" id="rename-ch-name-error"></div>
         <div class="modal-actions">
             <button id="rename-ch-submit-btn">Rename</button>
             <button id="rename-ch-cancel-btn">Cancel</button>
@@ -620,15 +620,15 @@
 
 <!-- Custom status editor (chat-status.js) -->
 <div id="status-modal" class="modal">
-    <dialog open class="modal-content" style="max-width:420px" aria-modal="true" aria-labelledby="status-modal-title">
+    <dialog open class="modal-content modal-narrow" aria-modal="true" aria-labelledby="status-modal-title">
         <div class="modal-header">
             <h3 id="status-modal-title">Set a status</h3>
-            <button class="modal-close-x" onclick="closeStatusEditor()" title="Close" aria-label="Close">&#x2715;</button>
+            <button class="modal-close-x" data-on-click="closeStatusEditor" title="Close" aria-label="Close">&#x2715;</button>
         </div>
         <div id="status-input-row">
             <div id="status-emoji-field">
                 <input type="text" id="status-emoji-input" aria-label="Status emoji" placeholder="💬" maxlength="32" autocomplete="off">
-                <button type="button" id="status-emoji-btn" class="icon-btn" onclick="openStatusEmojiPicker(event)" title="Choose an emoji" aria-label="Choose an emoji" aria-haspopup="true" aria-expanded="false">
+                <button type="button" id="status-emoji-btn" class="icon-btn" data-on-click="openStatusEmojiPicker" title="Choose an emoji" aria-label="Choose an emoji" aria-haspopup="true" aria-expanded="false">
                     <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="10" height="10" fill="currentColor" viewBox="0 0 16 16"><path d="M7.247 11.14 2.451 5.658C1.885 5.013 2.345 4 3.204 4h9.592a1 1 0 0 1 .753 1.659l-4.796 5.48a1 1 0 0 1-1.506 0z"/></svg>
                 </button>
             </div>
@@ -650,20 +650,20 @@
         <input type="datetime-local" id="status-expiry-custom" aria-label="Clear the status at" hidden>
         <div id="status-error" role="alert"></div>
         <div class="modal-actions">
-            <button id="status-save-btn" onclick="saveMyStatus()">Save</button>
-            <button id="status-cancel-btn" onclick="closeStatusEditor()">Cancel</button>
+            <button id="status-save-btn" data-on-click="saveMyStatus">Save</button>
+            <button id="status-cancel-btn" data-on-click="closeStatusEditor">Cancel</button>
         </div>
     </dialog>
 </div>
 
 <!-- Settings Modal -->
 <div id="settings-modal" class="modal">
-    <dialog open class="modal-content" style="max-width:420px" aria-modal="true" aria-labelledby="settings-modal-title">
+    <dialog open class="modal-content modal-narrow" aria-modal="true" aria-labelledby="settings-modal-title">
 
         <div id="settings-main-view">
             <div class="modal-header">
                 <h3 id="settings-modal-title">Settings</h3>
-                <button class="modal-close-x" onclick="closeSettings()" title="Close" aria-label="Close">&#x2715;</button>
+                <button class="modal-close-x" data-on-click="closeSettings" title="Close" aria-label="Close">&#x2715;</button>
             </div>
 
             <p class="settings-section-title">Appearance</p>
@@ -699,7 +699,7 @@
                     <div class="notif-sound-info">
                         <svg aria-hidden="true" id="notif-sound-bell" xmlns="http://www.w3.org/2000/svg" width="15" height="15" fill="currentColor" viewBox="0 0 16 16">
                             <path d="M8 16a2 2 0 0 0 2-2H6a2 2 0 0 0 2 2M8 1.918l-.797.161A4.002 4.002 0 0 0 4 6c0 .628-.134 2.197-.459 3.742-.16.767-.376 1.566-.663 2.258h10.244c-.287-.692-.502-1.49-.663-2.258C12.134 8.197 12 6.628 12 6a4.002 4.002 0 0 0-3.203-3.92L8 1.917zM14.22 12c.223.447.481.801.78 1H1c.299-.199.557-.553.78-1C2.68 10.2 3 6.88 3 6c0-2.42 1.72-4.44 4.005-4.901a1 1 0 1 1 1.99 0A5.002 5.002 0 0 1 13 6c0 .88.32 4.2 1.22 6z"/>
-                            <line id="notif-bell-slash" x1="1" y1="15" x2="15" y2="1" stroke="currentColor" stroke-width="2" style="display:none"/>
+                            <line id="notif-bell-slash" x1="1" y1="15" x2="15" y2="1" stroke="currentColor" stroke-width="2" data-start-hidden/>
                         </svg>
                         <span>Notification sounds</span>
                     </div>
@@ -731,7 +731,7 @@
                     <div class="notif-sound-info">
                         <svg aria-hidden="true" id="native-notif-bell" xmlns="http://www.w3.org/2000/svg" width="15" height="15" fill="currentColor" viewBox="0 0 16 16">
                             <path d="M8 16a2 2 0 0 0 2-2H6a2 2 0 0 0 2 2M8 1.918l-.797.161A4.002 4.002 0 0 0 4 6c0 .628-.134 2.197-.459 3.742-.16.767-.376 1.566-.663 2.258h10.244c-.287-.692-.502-1.49-.663-2.258C12.134 8.197 12 6.628 12 6a4.002 4.002 0 0 0-3.203-3.92L8 1.917zM14.22 12c.223.447.481.801.78 1H1c.299-.199.557-.553.78-1C2.68 10.2 3 6.88 3 6c0-2.42 1.72-4.44 4.005-4.901a1 1 0 1 1 1.99 0A5.002 5.002 0 0 1 13 6c0 .88.32 4.2 1.22 6z"/>
-                            <line id="native-bell-slash" x1="1" y1="15" x2="15" y2="1" stroke="currentColor" stroke-width="2" style="display:none"/>
+                            <line id="native-bell-slash" x1="1" y1="15" x2="15" y2="1" stroke="currentColor" stroke-width="2" data-start-hidden/>
                         </svg>
                         <span>Native OS notifications</span>
                     </div>
@@ -740,7 +740,7 @@
                         <span class="notif-toggle-track"><span class="notif-toggle-thumb"></span></span>
                     </label>
                 </div>
-                <div id="native-notif-hint" class="notif-perm-hint" style="display:none">Blocked by browser — update site permissions to enable</div>
+                <div id="native-notif-hint" class="notif-perm-hint" data-start-hidden>Blocked by browser — update site permissions to enable</div>
             </div>
 
             <div class="settings-row">
@@ -749,7 +749,7 @@
                         <svg aria-hidden="true" id="notify-active-window" xmlns="http://www.w3.org/2000/svg" width="15" height="15" fill="currentColor" viewBox="0 0 16 16">
                             <path d="M2.5 4a.5.5 0 1 0 0-1 .5.5 0 0 0 0 1m2-.5a.5.5 0 1 1-1 0 .5.5 0 0 1 1 0m1.5.5a.5.5 0 1 0 0-1 .5.5 0 0 0 0 1"/>
                             <path d="M2 1a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V3a2 2 0 0 0-2-2zm12 1a1 1 0 0 1 1 1v1H1V3a1 1 0 0 1 1-1zM1 13V5h14v8a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1"/>
-                            <line id="notify-active-slash" x1="1" y1="15" x2="15" y2="1" stroke="currentColor" stroke-width="2" style="display:none"/>
+                            <line id="notify-active-slash" x1="1" y1="15" x2="15" y2="1" stroke="currentColor" stroke-width="2" data-start-hidden/>
                         </svg>
                         <span>Notify while MiniMost is focused</span>
                     </div>
@@ -772,20 +772,19 @@
 
 <!-- Members Modal (context-aware: public channel / private channel / DM) -->
 <div id="users-modal" class="modal">
-    <dialog open class="modal-content" style="max-width:480px" aria-modal="true" aria-labelledby="users-modal-title">
+    <dialog open class="modal-content modal-medium" aria-modal="true" aria-labelledby="users-modal-title">
         <div class="modal-header">
             <h3 id="users-modal-title">Members</h3>
-            <button class="modal-close-x" onclick="closeUsersModal()" title="Close">&#x2715;</button>
+            <button class="modal-close-x" data-on-click="closeUsersModal" title="Close">&#x2715;</button>
         </div>
         <input id="users-modal-search" type="text" placeholder="Search members…" aria-label="Search members"
-               autocomplete="off" oninput="filterUsersModal(this.value)"
-               style="width:100%;margin-bottom:10px">
+               autocomplete="off">
         <div id="users-list"></div>
 
         <!-- Shown only for private channels the user belongs to -->
-        <div id="users-modal-add" style="display:none">
+        <div id="users-modal-add" data-start-hidden>
             <hr>
-            <h4 style="margin:8px 0">Add member</h4>
+            <h4 class="add-member-title">Add member</h4>
             <div id="add-member-row">
                 <div class="input-suggest-wrap">
                     <input type="text" id="add-member-input" placeholder="Username" aria-label="Username" autocomplete="off">
@@ -796,16 +795,16 @@
         </div>
 
         <!-- Shown only for private channels the user belongs to -->
-        <div id="users-modal-leave" style="display:none">
+        <div id="users-modal-leave" data-start-hidden>
             <hr>
-            <button id="leave-channel-btn" class="settings-danger-btn settings-danger-btn-confirm" style="width:100%" onclick="askLeaveChannel()">Leave channel</button>
+            <button id="leave-channel-btn" class="settings-danger-btn settings-danger-btn-confirm" data-on-click="askLeaveChannel">Leave channel</button>
             <!-- Two-step confirm in place of a native confirm(), matching the
                  account-deletion flow above. -->
-            <div id="leave-channel-confirm" style="display:none">
+            <div id="leave-channel-confirm" data-start-hidden>
                 <p id="leave-channel-prompt"></p>
                 <div class="leave-channel-actions">
-                    <button class="settings-danger-btn settings-danger-btn-confirm" onclick="leaveChannel()">Leave</button>
-                    <button id="leave-channel-cancel-btn" onclick="cancelLeaveChannel()">Cancel</button>
+                    <button class="settings-danger-btn settings-danger-btn-confirm" data-on-click="leaveChannel">Leave</button>
+                    <button id="leave-channel-cancel-btn" data-on-click="cancelLeaveChannel">Cancel</button>
                 </div>
             </div>
         </div>
@@ -813,25 +812,25 @@
 </div>
 
 <!-- Reaction Picker -->
-<div id="reaction-picker" style="display:none;">
+<div id="reaction-picker" data-start-hidden>
     <input type="text" id="reaction-search" placeholder="Search reactions…" aria-label="Search reactions" autocomplete="off">
     <div class="reaction-picker-grid" id="reaction-picker-grid"></div>
-    <button type="button" class="picker-add-custom-emoji" onclick="openCustomEmojiModal(event)">+ Add custom emoji</button>
+    <button type="button" class="picker-add-custom-emoji" data-on-click="openCustomEmojiModal">+ Add custom emoji</button>
 </div>
 
 <!-- Emoji Picker (insert into message box) -->
-<div id="emoji-picker" style="display:none;">
+<div id="emoji-picker" data-start-hidden>
     <input type="text" id="emoji-search" placeholder="Search emoji…" aria-label="Search emoji" autocomplete="off">
     <div class="emoji-picker-grid" id="emoji-picker-grid"></div>
-    <button type="button" class="picker-add-custom-emoji" onclick="openCustomEmojiModal(event)">+ Add custom emoji</button>
+    <button type="button" class="picker-add-custom-emoji" data-on-click="openCustomEmojiModal">+ Add custom emoji</button>
 </div>
 
 <!-- Custom Emoji Modal -->
 <div id="custom-emoji-modal" class="modal">
-    <dialog open class="modal-content" style="max-width:420px" aria-modal="true" aria-labelledby="custom-emoji-title">
+    <dialog open class="modal-content modal-narrow" aria-modal="true" aria-labelledby="custom-emoji-title">
         <div class="modal-header">
             <h3 id="custom-emoji-title">Custom emoji</h3>
-            <button class="modal-close-x" onclick="closeCustomEmojiModal()" title="Close" aria-label="Close">&#x2715;</button>
+            <button class="modal-close-x" data-on-click="closeCustomEmojiModal" title="Close" aria-label="Close">&#x2715;</button>
         </div>
         <p class="custom-emoji-hint">Custom emoji are shared with everyone. Use them in messages as <code>:name:</code> or as reactions.</p>
         <div class="custom-emoji-form">
@@ -843,7 +842,7 @@
         </div>
         <div id="custom-emoji-error" class="custom-emoji-error" role="alert"></div>
         <div class="modal-actions">
-            <button id="custom-emoji-submit-btn" onclick="submitCustomEmoji()">Add emoji</button>
+            <button id="custom-emoji-submit-btn" data-on-click="submitCustomEmoji">Add emoji</button>
         </div>
         <hr>
         <div class="custom-emoji-list" id="custom-emoji-list"></div>
@@ -851,12 +850,12 @@
 </div>
 
 <!-- More actions for one message (chat-msg-menu.js) -->
-<div id="msg-menu" class="msg-menu" role="menu" aria-label="Message actions" style="display:none;"></div>
+<div id="msg-menu" class="msg-menu" role="menu" aria-label="Message actions" data-start-hidden></div>
 
 <!-- Remind me: time menu for one message (chat-reminders.js) -->
 <!-- A non-modal <dialog>: shown and hidden through style.display, like the
      modals above, and positioned next to the button that opened it. -->
-<dialog id="reminder-menu" class="reminder-menu" open style="display:none;" aria-labelledby="reminder-menu-title">
+<dialog id="reminder-menu" class="reminder-menu" open data-start-hidden aria-labelledby="reminder-menu-title">
     <div class="reminder-menu-title" id="reminder-menu-title">Remind me about this</div>
     <div class="reminder-current" id="reminder-current" hidden></div>
     <div class="reminder-presets" id="reminder-presets" role="menu" aria-label="Preset times"></div>
@@ -864,7 +863,7 @@
         <label for="reminder-custom-input">Or pick a date and time</label>
         <div class="reminder-custom-row">
             <input type="datetime-local" id="reminder-custom-input">
-            <button type="button" id="reminder-custom-btn" onclick="submitCustomReminder()">Set</button>
+            <button type="button" id="reminder-custom-btn" data-on-click="submitCustomReminder">Set</button>
         </div>
     </div>
     <div class="reminder-error" id="reminder-error" role="alert"></div>
@@ -873,14 +872,14 @@
 
 <!-- Send later: time menu for the composer, or for a scheduled message whose
      time is being changed (chat-scheduled.js). Same widget as the one above. -->
-<dialog id="schedule-menu" class="reminder-menu" open style="display:none;" aria-labelledby="schedule-menu-title">
+<dialog id="schedule-menu" class="reminder-menu" open data-start-hidden aria-labelledby="schedule-menu-title">
     <div class="reminder-menu-title" id="schedule-menu-title">Send this message</div>
     <div class="reminder-presets" id="schedule-presets" role="menu" aria-label="Preset times"></div>
     <div class="reminder-custom">
         <label for="schedule-custom-input">Or pick a date and time</label>
         <div class="reminder-custom-row">
             <input type="datetime-local" id="schedule-custom-input">
-            <button type="button" onclick="submitCustomSchedule()">Set</button>
+            <button type="button" data-on-click="submitCustomSchedule">Set</button>
         </div>
     </div>
     <div class="reminder-error" id="schedule-error" role="alert"></div>
@@ -888,7 +887,7 @@
 </dialog>
 
 <!-- Code block language picker (insert fenced block into message box) -->
-<div id="codeblock-picker" style="display:none;">
+<div id="codeblock-picker" data-start-hidden>
     <input type="text" id="codeblock-search" placeholder="Search language…" aria-label="Search language" autocomplete="off">
     <div class="codeblock-picker-list" id="codeblock-picker-list"></div>
 </div>
@@ -899,7 +898,7 @@
         <div id="help-head">
             <button id="help-close" aria-label="Close help">&times;</button>
             <div id="help-head-row">
-                <h2 id="help-title"><span style="color:var(--fg-strong)">Mini</span><span style="color:var(--accent)">Most</span></h2>
+                <h2 id="help-title"><span class="brand-mini">Mini</span><span class="brand-most">Most</span></h2>
                 <input type="search" id="help-filter" placeholder="Filter help…" aria-label="Filter help topics" autocomplete="off">
             </div>
             <!-- Jump list, built from the section headings below by chat-modals.js -->
@@ -1138,8 +1137,7 @@
         <ul>
             <li>If your browser shows <b>“Not secure”</b>, import MiniMost's certificate authority to fix it — this also lets the installed app hide the address bar.</li>
             <li>
-                <a href="/ca.pem" download="minimost-ca.pem"
-                   style="display:inline-block;margin:4px 0;padding:6px 12px;background:var(--accent);color:var(--on-accent);border-radius:4px;text-decoration:none;font-size:13px;">⬇ Download certificate</a>
+                <a href="/ca.pem" download="minimost-ca.pem" class="ca-download">⬇ Download certificate</a>
             </li>
             <li><b>Chrome / Edge:</b> open <kbd>chrome://certificate-manager</kbd> → <b>Local certificates</b> → <b>Trusted Certificates</b> → <b>Import</b>, choose the downloaded file, then restart the browser.</li>
             <li><b>Firefox:</b> Settings → Privacy &amp; Security → Certificates → <b>View Certificates…</b> → <b>Authorities</b> → <b>Import…</b>, then tick <em>Trust this CA to identify websites</em>.</li>
@@ -1163,7 +1161,7 @@
 </div>
 
 <!-- Incoming Call Notification -->
-<div id="call-incoming" style="display:none;">
+<div id="call-incoming" data-start-hidden>
     <div class="call-incoming-avatar">
         <span class="call-incoming-halo" aria-hidden="true"></span>
         <span class="call-incoming-halo delay" aria-hidden="true"></span>
@@ -1180,12 +1178,12 @@
         <div class="call-incoming-context" id="call-incoming-context"></div>
     </div>
     <div class="call-incoming-actions">
-        <button class="call-btn-reject" onclick="rejectCall()" title="Decline" aria-label="Decline call">
+        <button class="call-btn-reject" data-on-click="rejectCall" title="Decline" aria-label="Decline call">
             <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="19" height="19" fill="currentColor" viewBox="0 0 16 16" class="hangup-glyph">
                 <path fill-rule="evenodd" d="M1.885.511a1.745 1.745 0 0 1 2.61.163L6.29 2.98c.329.423.445.974.315 1.494l-.547 2.19a.678.678 0 0 0 .178.643l2.457 2.457a.678.678 0 0 0 .644.178l2.189-.547a1.745 1.745 0 0 1 1.494.315l2.306 1.794c.829.645.905 1.87.163 2.611l-1.034 1.034c-.74.74-1.846 1.065-2.877.702a18.634 18.634 0 0 1-7.01-4.42 18.634 18.634 0 0 1-4.42-7.009c-.362-1.03-.037-2.137.703-2.877L1.885.511z"/>
             </svg>
         </button>
-        <button class="call-btn-accept" onclick="acceptCall()" title="Accept" aria-label="Accept call">
+        <button class="call-btn-accept" data-on-click="acceptCall" title="Accept" aria-label="Accept call">
             <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="19" height="19" fill="currentColor" viewBox="0 0 16 16">
                 <path fill-rule="evenodd" d="M1.885.511a1.745 1.745 0 0 1 2.61.163L6.29 2.98c.329.423.445.974.315 1.494l-.547 2.19a.678.678 0 0 0 .178.643l2.457 2.457a.678.678 0 0 0 .644.178l2.189-.547a1.745 1.745 0 0 1 1.494.315l2.306 1.794c.829.645.905 1.87.163 2.611l-1.034 1.034c-.74.74-1.846 1.065-2.877.702a18.634 18.634 0 0 1-7.01-4.42 18.634 18.634 0 0 1-4.42-7.009c-.362-1.03-.037-2.137.703-2.877L1.885.511z"/>
             </svg>
@@ -1207,24 +1205,24 @@
 
 <!-- Standalone Screen Share Viewer Overlay — one tile per active sharer, the
      selected one on the stage and the rest live in the filmstrip below. -->
-<div id="screenshare-viewer" style="display:none;">
+<div id="screenshare-viewer" data-start-hidden>
     <div id="screenshare-viewer-header">
         <span class="ss-live-badge"><span class="ss-live-dot"></span>Live</span>
         <span id="screenshare-viewer-label"></span>
         <!-- The overlay covers the topbar, and with it the only control that
              stops your own share. Without this you could sit watching someone
              else's screen with no sign that yours was still being broadcast. -->
-        <button id="ss-viewer-selfshare-btn" class="ss-banner-btn danger" style="display:none" onclick="toggleStandaloneScreenShare()">
+        <button id="ss-viewer-selfshare-btn" class="ss-banner-btn danger" data-start-hidden data-on-click="toggleStandaloneScreenShare">
             <span class="ss-live-dot" aria-hidden="true"></span>
             You’re sharing — Stop
         </button>
         <div class="ss-viewer-actions">
-            <button id="ss-viewer-fullscreen-btn" class="ss-viewer-btn" onclick="toggleShareViewerFullscreen()" title="Fullscreen (F)" aria-label="Fullscreen">
+            <button id="ss-viewer-fullscreen-btn" class="ss-viewer-btn" data-on-click="toggleShareViewerFullscreen" title="Fullscreen (F)" aria-label="Fullscreen">
                 <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="15" height="15" fill="currentColor" viewBox="0 0 16 16">
                     <path fill-rule="evenodd" d="M5.828 10.172a.5.5 0 0 0-.707 0l-4.096 4.096V11.5a.5.5 0 0 0-1 0v3.975a.5.5 0 0 0 .5.5H4.5a.5.5 0 0 0 0-1H1.732l4.096-4.096a.5.5 0 0 0 0-.707zm4.344 0a.5.5 0 0 1 .707 0l4.096 4.096V11.5a.5.5 0 1 1 1 0v3.975a.5.5 0 0 1-.5.5H11.5a.5.5 0 0 1 0-1h2.768l-4.096-4.096a.5.5 0 0 1 0-.707zm0-4.344a.5.5 0 0 0 .707 0l4.096-4.096V4.5a.5.5 0 1 0 1 0V.525a.5.5 0 0 0-.5-.5H11.5a.5.5 0 0 0 0 1h2.768l-4.096 4.096a.5.5 0 0 0 0 .707zm-4.344 0a.5.5 0 0 1-.707 0L1.025 1.732V4.5a.5.5 0 0 1-1 0V.525a.5.5 0 0 1 .5-.5H4.5a.5.5 0 0 1 0 1H1.732l4.096 4.096a.5.5 0 0 1 0 .707z"/>
                 </svg>
             </button>
-            <button class="ss-viewer-btn close" onclick="closeShareViewer()" title="Stop watching (Esc)" aria-label="Stop watching">
+            <button class="ss-viewer-btn close" data-on-click="closeShareViewer" title="Stop watching (Esc)" aria-label="Stop watching">
                 <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="15" height="15" fill="currentColor" viewBox="0 0 16 16">
                     <path d="M2.146 2.854a.5.5 0 1 1 .708-.708L8 7.293l5.146-5.147a.5.5 0 0 1 .708.708L8.707 8l5.147 5.146a.5.5 0 0 1-.708.708L8 8.707l-5.146 5.147a.5.5 0 0 1-.708-.708L7.293 8 2.146 2.854z"/>
                 </svg>
@@ -1236,7 +1234,7 @@
 </div>
 
 <!-- Active Call Panel -->
-<div id="call-panel" style="display:none;">
+<div id="call-panel" data-start-hidden>
     <div id="call-header">
         <div id="call-header-id">
             <span id="call-live-dot" aria-hidden="true"></span>
@@ -1253,17 +1251,17 @@
         </div>
         <div id="call-header-faces"></div>
         <div id="call-header-actions">
-            <button id="call-layout-btn" class="call-header-btn" onclick="cycleCallLayout()" title="Switch layout (V)" aria-label="Switch layout">
+            <button id="call-layout-btn" class="call-header-btn" data-on-click="cycleCallLayout" title="Switch layout (V)" aria-label="Switch layout">
                 <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="15" height="15" fill="currentColor" viewBox="0 0 16 16">
                     <path d="M0 1a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H1a1 1 0 0 1-1-1V1zm9 0a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1V1zm0 9a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1v-5z"/>
                 </svg>
             </button>
-            <button id="call-fullscreen-btn" class="call-header-btn" onclick="toggleCallFullscreen()" title="Fullscreen (F)" aria-label="Fullscreen">
+            <button id="call-fullscreen-btn" class="call-header-btn" data-on-click="toggleCallFullscreen" title="Fullscreen (F)" aria-label="Fullscreen">
                 <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="15" height="15" fill="currentColor" viewBox="0 0 16 16">
                     <path fill-rule="evenodd" d="M5.828 10.172a.5.5 0 0 0-.707 0l-4.096 4.096V11.5a.5.5 0 0 0-1 0v3.975a.5.5 0 0 0 .5.5H4.5a.5.5 0 0 0 0-1H1.732l4.096-4.096a.5.5 0 0 0 0-.707zm4.344 0a.5.5 0 0 1 .707 0l4.096 4.096V11.5a.5.5 0 1 1 1 0v3.975a.5.5 0 0 1-.5.5H11.5a.5.5 0 0 1 0-1h2.768l-4.096-4.096a.5.5 0 0 1 0-.707zm0-4.344a.5.5 0 0 0 .707 0l4.096-4.096V4.5a.5.5 0 1 0 1 0V.525a.5.5 0 0 0-.5-.5H11.5a.5.5 0 0 0 0 1h2.768l-4.096 4.096a.5.5 0 0 0 0 .707zm-4.344 0a.5.5 0 0 1-.707 0L1.025 1.732V4.5a.5.5 0 0 1-1 0V.525a.5.5 0 0 1 .5-.5H4.5a.5.5 0 0 1 0 1H1.732l4.096 4.096a.5.5 0 0 1 0 .707z"/>
                 </svg>
             </button>
-            <button id="call-minimize-btn" class="call-header-btn" onclick="toggleCallMinimized()" title="Minimize — keep chatting (Esc)" aria-label="Minimize call">
+            <button id="call-minimize-btn" class="call-header-btn" data-on-click="toggleCallMinimized" title="Minimize — keep chatting (Esc)" aria-label="Minimize call">
                 <svg aria-hidden="true" class="mini-down" xmlns="http://www.w3.org/2000/svg" width="15" height="15" fill="currentColor" viewBox="0 0 16 16">
                     <path fill-rule="evenodd" d="M1.646 4.646a.5.5 0 0 1 .708 0L8 10.293l5.646-5.647a.5.5 0 0 1 .708.708l-6 6a.5.5 0 0 1-.708 0l-6-6a.5.5 0 0 1 0-.708z"/>
                 </svg>
@@ -1282,7 +1280,7 @@
     </div>
 
     <div id="call-controls">
-        <button id="call-mute-audio-btn" class="call-ctrl-btn" onclick="toggleAudioMute()" title="Mute (M)" aria-label="Mute microphone">
+        <button id="call-mute-audio-btn" class="call-ctrl-btn" data-on-click="toggleAudioMute" title="Mute (M)" aria-label="Mute microphone">
             <div id="call-mic-level"></div>
             <svg aria-hidden="true" class="glyph-on" xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="currentColor" viewBox="0 0 16 16">
                 <path d="M5 3a3 3 0 0 1 6 0v5a3 3 0 0 1-6 0V3z"/>
@@ -1294,7 +1292,7 @@
             </svg>
             <span class="call-ctrl-label">Mic</span>
         </button>
-        <button id="call-screen-btn" class="call-ctrl-btn" onclick="toggleScreenShare()" title="Share your screen (S)" aria-label="Share screen">
+        <button id="call-screen-btn" class="call-ctrl-btn" data-on-click="toggleScreenShare" title="Share your screen (S)" aria-label="Share screen">
             <svg aria-hidden="true" class="glyph-on" xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="currentColor" viewBox="0 0 16 16">
                 <path d="M6 12c0 .667-.083 1.167-.25 1.5H5a.5.5 0 0 0 0 1h6a.5.5 0 0 0 0-1h-.75c-.167-.333-.25-.833-.25-1.5h4c.667 0 2-.4 2-2V4c0-1.6-1.333-2-2-2H2C1.333 2 0 2.4 0 4v6c0 1.6 1.333 2 2 2h4z"/>
             </svg>
@@ -1303,7 +1301,7 @@
             </svg>
             <span class="call-ctrl-label">Share</span>
         </button>
-        <button id="call-invite-btn" class="call-ctrl-btn" onclick="toggleCallInvitePanel()" title="Invite people (A)" aria-label="Invite people">
+        <button id="call-invite-btn" class="call-ctrl-btn" data-on-click="toggleCallInvitePanel" title="Invite people (A)" aria-label="Invite people">
             <svg aria-hidden="true" class="glyph-on" xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="currentColor" viewBox="0 0 16 16">
                 <path d="M6 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6zm2-3a2 2 0 1 1-4 0 2 2 0 0 1 4 0zm4 8c0 1-1 1-1 1H1s-1 0-1-1 1-4 6-4 6 3 6 4zm-1-.004c-.001-.246-.154-.986-.832-1.664C9.516 10.68 8.289 10 6 10c-2.29 0-3.516.68-4.168 1.332-.678.678-.83 1.418-.832 1.664h10z"/>
                 <path fill-rule="evenodd" d="M13.5 5a.5.5 0 0 1 .5.5V7h1.5a.5.5 0 0 1 0 1H14v1.5a.5.5 0 0 1-1 0V8h-1.5a.5.5 0 0 1 0-1H13V5.5a.5.5 0 0 1 .5-.5z"/>
@@ -1311,7 +1309,7 @@
             <span class="call-ctrl-label">Invite</span>
         </button>
         <div class="call-ctrl-divider" aria-hidden="true"></div>
-        <button id="call-end-btn" class="call-ctrl-btn" onclick="endCall()" title="Leave call" aria-label="Leave call">
+        <button id="call-end-btn" class="call-ctrl-btn" data-on-click="endCall" title="Leave call" aria-label="Leave call">
             <svg aria-hidden="true" class="glyph-on hangup-glyph" xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="currentColor" viewBox="0 0 16 16">
                 <path fill-rule="evenodd" d="M1.885.511a1.745 1.745 0 0 1 2.61.163L6.29 2.98c.329.423.445.974.315 1.494l-.547 2.19a.678.678 0 0 0 .178.643l2.457 2.457a.678.678 0 0 0 .644.178l2.189-.547a1.745 1.745 0 0 1 1.494.315l2.306 1.794c.829.645.905 1.87.163 2.611l-1.034 1.034c-.74.74-1.846 1.065-2.877.702a18.634 18.634 0 0 1-7.01-4.42 18.634 18.634 0 0 1-4.42-7.009c-.362-1.03-.037-2.137.703-2.877L1.885.511z"/>
             </svg>
@@ -1320,15 +1318,16 @@
     </div>
 
     <!-- Invite dropdown -->
-    <div id="call-invite-panel" style="display:none;">
+    <div id="call-invite-panel" data-start-hidden>
         <div class="call-invite-head">Invite to this call</div>
-        <input id="call-invite-search" type="text" placeholder="Search people…" aria-label="Search users" oninput="filterCallInviteList(this.value)">
+        <input id="call-invite-search" type="text" placeholder="Search people…" aria-label="Search users">
         <div id="call-invite-list"></div>
     </div>
 </div>
 
 <!-- keyboard handling -->
-<script>
+<script src="{{ url_for('static', filename='chat-actions.js') }}"></script>
+<script nonce="{{ csp_nonce() }}">
 const fileInput = document.getElementById("fileInput");
 const preview = document.getElementById("image-preview");
 const msgBox = document.getElementById("msg");
@@ -2800,6 +2799,7 @@ function prependMessages(rows) {
         if (isMentioned(m)) d.classList.add("mentioned");
         try {
             d.innerHTML = _buildMsgHtml(m, time, fullTime, userColor(m.sender));
+            paintNameColors(d);
         } catch (err) {
             console.error(`Failed to render message ${m.id}:`, err);
             return;
@@ -3158,7 +3158,7 @@ function attachmentHtml(fn) {
         // Named and sized like any other attachment (the size is filled
         // in by _fillImageCaptions), so a picture is not anonymous.
         const captionName = originalName ? `<span class="file-name">${safeName}</span>` : "";
-        return `<figure class="chat-image-figure"><a href="/files/${fn}" target="_blank"><img src="/files/${fn}" class="chat-image" alt="${originalName ? safeName : "Image"}" loading="lazy" onerror="this.onerror=null; this.src='/static/retention.png';"></a><figcaption class="chat-image-caption" data-fn="${fn}">${captionName}<span class="file-size"></span></figcaption></figure>`;
+        return `<figure class="chat-image-figure"><a href="/files/${fn}" target="_blank"><img src="/files/${fn}" class="chat-image" alt="${originalName ? safeName : "Image"}" loading="lazy" data-fallback="retention"></a><figcaption class="chat-image-caption" data-fn="${fn}">${captionName}<span class="file-size"></span></figcaption></figure>`;
     }
     const icon = fileIconFor(displayName);
     return `<a href="/files/${fn}" class="file-download" data-fn="${fn}" download="${safeName}"><img class="file-type-icon" src="/static/file-icons/${icon}.svg" alt="" loading="lazy"><span class="file-meta"><span class="file-name">${safeName}</span><span class="file-size"></span></span></a>`;
@@ -3169,11 +3169,11 @@ function _buildMsgHtml(m, time, fullTime, color) {
     if (joined) return _buildJoinHtml(joined, time, fullTime);
     const isSystem = isSystemMessage(m);
     const displayName = isSystem ? "MiniMost" : m.sender;
-    // The name's colour rides in --name rather than `color`, so each theme
+    // The name's colour ends up in --name (see paintNameColors) rather than `color`, so each theme
     // can adjust it for its own background (see .name-color in styles.css).
     const nameAttrs = isSystem
         ? `class="user system-msg-name"`
-        : `class="user name-color" style="--name:${color}"`;
+        : `class="user name-color" data-name-color="${color}"`;
     let headerHtml = `<span ${nameAttrs} data-username="${m.sender}">${displayName}</span>`;
     // The sender's custom status emoji, kept current by chat-status.js.
     if (!isSystem && typeof statusBadgeHtml === "function") headerHtml += statusBadgeHtml(m.sender);
@@ -3200,19 +3200,19 @@ function _buildMsgHtml(m, time, fullTime, color) {
     // the labelled menu built by chat-msg-menu.js.
     let actionsHtml = "";
     if (m.sender === CURRENT_USER && !isSystem) {
-        actionsHtml += `<button class="edit-btn" title="Edit" onclick="startEdit(${m.id})"><svg class="edit-icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5z"/></svg></button>`;
+        actionsHtml += `<button class="edit-btn" title="Edit" data-msg-action="edit" data-target-id="${m.id}"><svg class="edit-icon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5z"/></svg></button>`;
     }
 
     if (!isSystem) {
-        actionsHtml += `<button class="reply-btn" title="Reply" onclick="startReply(${m.id})"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 17 4 12 9 7"/><path d="M20 18v-2a4 4 0 0 0-4-4H4"/></svg></button>`;
-        actionsHtml += `<button class="react-btn" title="Add reaction" onclick="openReactionPicker(${m.id}, event)"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg></button>`;
-        actionsHtml += `<button class="more-btn" title="More actions" aria-label="More actions" aria-haspopup="menu" aria-expanded="false" onclick="openMsgMenu(${m.id}, event)"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16"><circle cx="3" cy="8" r="1.5"/><circle cx="8" cy="8" r="1.5"/><circle cx="13" cy="8" r="1.5"/></svg></button>`;
+        actionsHtml += `<button class="reply-btn" title="Reply" data-msg-action="reply" data-target-id="${m.id}"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 17 4 12 9 7"/><path d="M20 18v-2a4 4 0 0 0-4-4H4"/></svg></button>`;
+        actionsHtml += `<button class="react-btn" title="Add reaction" data-msg-action="react" data-target-id="${m.id}"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg></button>`;
+        actionsHtml += `<button class="more-btn" title="More actions" aria-label="More actions" aria-haspopup="menu" aria-expanded="false" data-msg-action="menu" data-target-id="${m.id}"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16"><circle cx="3" cy="8" r="1.5"/><circle cx="8" cy="8" r="1.5"/><circle cx="13" cy="8" r="1.5"/></svg></button>`;
     }
     if (actionsHtml) headerHtml += `<span class="msg-actions">${actionsHtml}</span>`;
 
     let bodyHtml = "";
     if (m.reply_to_id) {
-        bodyHtml += `<div class="quoted-msg" id="quoted-${m.id}" onclick="scrollToMsg(${m.reply_to_id})"><em>Loading…</em></div>`;
+        bodyHtml += `<div class="quoted-msg" id="quoted-${m.id}" data-msg-action="jump" data-target-id="${m.reply_to_id}"><em>Loading…</em></div>`;
     }
 
     // Read receipt trails the message text (so it reads as "text ✓"). It lives
@@ -3391,6 +3391,7 @@ function applyMessages(data, requestedChannel = channel) {
                         return;
                     }
                     existing.innerHTML = html;
+                    paintNameColors(existing);
                     existing.dataset.sender = m.sender;
                     existing.dataset.ts = m.ts;
                     existing.classList.toggle("system-msg", isSystem);
@@ -3415,6 +3416,7 @@ function applyMessages(data, requestedChannel = channel) {
                     d.dataset.ts = m.ts;
                     if (isMentioned(m)) d.classList.add("mentioned");
                     d.innerHTML = html;
+                    paintNameColors(d);
                     _injectMsgAvatar(d, m.sender);
                     chat.appendChild(d);
                     schedulePreview(d);
@@ -3722,7 +3724,7 @@ function startEdit(msgId) {
     textDiv.dataset.editing = "true";
 
     textDiv.innerHTML = `
-        <textarea id="edit-input-${msgId}" rows="3" style="width:100%;">${escapeHtml(originalText)}</textarea>
+        <textarea id="edit-input-${msgId}" rows="3" class="edit-input">${escapeHtml(originalText)}</textarea>
         <div class="edit-actions">
             <button id="save-${msgId}" class="edit-save-btn">Save</button>
             <button id="cancel-${msgId}" class="edit-cancel-btn">Cancel</button>
@@ -3912,7 +3914,8 @@ function renderQuotedBlock(containerId, msg) {
     } else {
         content = "<em>[attachment]</em>";
     }
-    el.innerHTML = `<span class="quoted-sender name-color" style="--name:${color}">${escapeHtml(msg.sender)}</span>: ${content}`;
+    el.innerHTML = `<span class="quoted-sender name-color" data-name-color="${color}">${escapeHtml(msg.sender)}</span>: ${content}`;
+    paintNameColors(el);
 }
 
 function loadQuotedMsg(msgId, replyToId) {
@@ -4098,7 +4101,7 @@ async function revealMessage(msgChannel, msgId, ts) {
 <script src="{{ url_for('static', filename='auth-password-field.js') }}"></script>
 <div id="pc-member-tooltip"></div>
 <div id="toast-container" aria-live="polite" aria-atomic="false"></div>
-    <script>
+    <script nonce="{{ csp_nonce() }}">
       if ('serviceWorker' in navigator) {
         navigator.serviceWorker.register('/sw.js');
       }

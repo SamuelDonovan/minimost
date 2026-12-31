@@ -14,7 +14,7 @@
     {% from "_password_fields.html" import password_fields %}
     <div class="auth-brand">
         <img src="{{ url_for('static', filename='minimost-icon-32.svg') }}" alt="" width="44" height="44">
-        <span>Mini<span style="color:var(--accent)">Most</span></span>
+        <span>Mini<span class="brand-most">Most</span></span>
     </div>
     <div class="auth-card">
         <h2>Create account</h2>
@@ -45,7 +45,7 @@
 
     <script src="{{ url_for('static', filename='auth-password-rules.js') }}"></script>
     <script src="{{ url_for('static', filename='auth-password-field.js') }}"></script>
-    <script>
+    <script nonce="{{ csp_nonce() }}">
       if ('serviceWorker' in navigator) {
         navigator.serviceWorker.register('/sw.js');
       }

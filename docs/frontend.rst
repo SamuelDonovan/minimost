@@ -831,6 +831,26 @@ the Canvas API before the upload request is sent:
 This means no server-side image library is required — the server stores
 whatever JPEG the client sends.
 
+Click handlers and hidden elements (chat-actions.js)
+----------------------------------------------------
+
+The Content-Security-Policy forbids inline event handlers and ``style``
+attributes, so markup states what it wants in data attributes and
+``chat-actions.js`` acts on them:
+
+- ``data-on-click="name"`` on a button in ``chat.html`` calls the entry of that
+  name in ``CLICK_ACTIONS``.
+- ``data-msg-action="name"`` with ``data-target-id`` does the same for controls
+  inside messages, through ``MSG_ACTIONS`` and a single listener.
+- ``data-fallback`` on an image says what replaces it if it fails to load.
+- ``data-name-color`` holds a username's colour; ``paintNameColors(root)``
+  applies it and must be called after inserting such markup.
+- ``data-start-hidden`` hides an element until a script shows it through
+  ``style.display``.
+
+Setting ``element.style`` from a script is still allowed. An inline
+``<script>`` or ``<style>`` element needs ``nonce="{{ csp_nonce() }}"``.
+
 Overlays (chat-modals.js)
 -------------------------
 
@@ -1062,7 +1082,7 @@ Screen sharing is available during an active call.  Only one participant may
 share at a time; the server tracks the current sharer in the ``screenshare_user``
 column of the ``calls`` table.
 
-1. ``toggleScreenShare()`` is invoked directly by the button's ``onclick``
+1. ``toggleScreenShare()`` is invoked directly by the button's click
    handler.  ``navigator.mediaDevices.getDisplayMedia()`` is called
    immediately — without any intermediate async calls — so the browser's
    user-gesture activation token is preserved.

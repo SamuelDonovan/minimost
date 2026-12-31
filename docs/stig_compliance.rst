@@ -204,10 +204,11 @@ nosniff``, ``Referrer-Policy: no-referrer``, a conservative
 ``Cross-Origin-Embedder-Policy`` / ``Cross-Origin-Resource-Policy`` isolation
 trio, a ``Permissions-Policy`` that denies unused browser features (and scopes
 camera/microphone/screen-capture to same-origin for the calling feature), and
-``Strict-Transport-Security`` (only when MiniMost serves TLS). The CSP still
-allows ``'unsafe-inline'`` for scripts and styles because the chat page ships
-inline ``<script>`` and inlines CSS on the dev server; tightening to nonces is
-tracked as a follow-up.
+``Strict-Transport-Security`` (only when MiniMost serves TLS). The CSP
+allows inline ``<script>`` and ``<style>`` elements only with a per-response
+nonce, and never allows inline event handlers or ``style`` attributes.
+``Cache-Control: no-store`` is set on every response that does not choose its own
+caching, so pages and messages are not kept in browser or proxy caches.
 
 Generic error handlers (APSC-DV-002880 / 002890)
 ------------------------------------------------

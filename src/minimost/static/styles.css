@@ -6439,3 +6439,76 @@ a {
 #meeting-join-title {
   overflow-wrap: anywhere;
 }
+
+/* ── Replacements for inline styles, which the CSP forbids ───────────────── */
+
+/* Hidden until chat-actions.js takes over; must beat each element's own
+   display, as the inline style it replaces did. */
+[data-start-hidden] {
+  display: none !important;
+}
+.modal-content.modal-narrow {
+  max-width: 420px;
+}
+.modal-content.modal-medium {
+  max-width: 480px;
+}
+#account-modal .flush-top {
+  margin-top: 0;
+}
+#account-modal .spaced-top {
+  margin-top: 16px;
+}
+.settings-row.settings-avatar-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+#settings-avatar-preview {
+  flex-shrink: 0;
+}
+.settings-avatar-actions {
+  margin-top: 6px;
+}
+.modal-content input.channel-name-input {
+  width: 90%;
+  margin-bottom: 4px;
+}
+.channel-name-error {
+  color: var(--fg-danger);
+  font-size: 0.82em;
+  min-height: 1.2em;
+  margin-bottom: 6px;
+}
+#users-modal #users-modal-search {
+  width: 100%;
+  margin-bottom: 10px;
+}
+#users-modal .add-member-title {
+  margin: 8px 0;
+}
+#users-modal #leave-channel-btn {
+  width: 100%;
+}
+#help-title .brand-mini {
+  color: var(--fg-strong);
+}
+#help-title .brand-most {
+  color: var(--accent);
+}
+#help-modal a.ca-download {
+  display: inline-block;
+  margin: 4px 0;
+  padding: 6px 12px;
+  background: var(--accent);
+  color: var(--on-accent);
+  border-radius: 4px;
+  text-decoration: none;
+  font-size: 13px;
+}
+.text textarea.edit-input {
+  width: 100%;
+}
+.reaction-glyph {
+  font-size: 16px;
+}

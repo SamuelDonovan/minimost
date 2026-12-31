@@ -131,7 +131,7 @@ describe("reaction chips", () => {
   test("render a custom emoji image", () => {
     const html = buildReactionsHtml(1, JSON.stringify({ ":blob:": ["bob"] }));
     expect(html).toContain('src="/emoji_files/b.png"');
-    expect(html).toContain("toggleReaction(1, ':blob:')");
+    expect(html).toContain('data-target-id="1" data-reaction=":blob:"');
   });
 
   test("fall back to the escaped key for an unknown custom emoji", () => {

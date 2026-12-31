@@ -135,10 +135,12 @@ describe("buildReactionsHtml()", () => {
     expect(count).toBe(2);
   });
 
-  test("includes toggleReaction onclick", () => {
+  test("marks each chip with its message and reaction", () => {
     const reactions = JSON.stringify({ thumbsup: ["alice"] });
     const html = buildReactionsHtml(99, reactions);
-    expect(html).toContain("toggleReaction(99");
+    expect(html).toContain('data-msg-action="toggle-reaction"');
+    expect(html).toContain('data-target-id="99"');
+    expect(html).toContain('data-reaction="thumbsup"');
   });
 
   test("shows tooltip with usernames", () => {

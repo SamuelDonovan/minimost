@@ -1,5 +1,6 @@
 """Tests for meeting links: create, list, revoke, open and join."""
 
+import re
 import sqlite3
 import threading
 import time
@@ -189,7 +190,9 @@ def test_unusable_links_are_indistinguishable(host, guest):
     pages = [guest.get("/meet/" + t) for t in tokens]
     joins = [guest.post("/meet/" + t + "/join") for t in tokens]
     assert {r.status_code for r in pages + joins} == {404}
-    assert len({r.get_data() for r in pages}) == 1
+    # The CSP nonce differs on every response, so it gives nothing away.
+    nonce = re.compile(rb'nonce="[^"]+"')
+    assert len({nonce.sub(b"", r.get_data()) for r in pages}) == 1
     assert len({r.get_data() for r in joins}) == 1
     assert _execute("SELECT * FROM calls") == []
 

@@ -36,7 +36,7 @@ function customEmojiImgHtml(name) {
   const code = `:${name}:`;
   return (
     `<img class="custom-emoji" src="${escapeHtml(e.url)}" alt="${code}"` +
-    ` title="${code}" loading="lazy" onerror="this.replaceWith(this.alt)">`
+    ` title="${code}" loading="lazy" data-fallback="alt">`
   );
 }
 
