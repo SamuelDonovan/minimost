@@ -314,7 +314,9 @@ before touching the database:
 
 This guard is applied consistently to the polling endpoint
 (:func:`minimost.chat.messages`), to ``search_messages`` (which additionally
-confines results to the set of channels the caller may read), and to
+confines results to the set of channels the caller may read), to every route
+that takes a message ID (which also applies the late-joiner cutoff, and answers
+one identical ``404`` for a missing, deleted or unreadable message), and to
 ``channel_members``, so a crafted channel name cannot surface another user's
 DMs or a private channel they don't belong to. All queries are parameterised, so
 the channel identifier is never interpolated into SQL.
@@ -347,8 +349,13 @@ What to be aware of:
 - **Tokens are stored in plaintext** in ``presence.db``, so that a creator can
   copy a link again, as password reset tokens are in ``auth.db``.
 
-A signed-out visitor's destination is kept in the signed session cookie, never
-in a ``next`` parameter, and only a ``/meet/<token>`` path is ever stored, so it
+**Message links** (``/m/<id>``) are different: message IDs are sequential and
+easy to guess, so the link grants nothing. Each open is checked like any other
+read, and a message that is missing, deleted or not the caller's to read gets
+the same 404 page.
+
+For both kinds, a signed-out visitor's destination is kept in the signed session cookie, never
+in a ``next`` parameter, and only a ``/meet/<token>`` or ``/m/<id>`` path is ever stored, so it
 cannot be turned into an open redirect.
 
 Audit logging

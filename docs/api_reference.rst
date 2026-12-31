@@ -262,7 +262,33 @@ Messages
    :>json string content: Message text.
    :>json string filename: Image filename or null.
    :>json integer deleted: Soft-delete flag.
-   :status 404: Message not found.
+   :status 404: No such message, or the caller may not read it. That includes
+       private-channel messages from before they joined.
+
+.. http:get:: /message/(msg_id)/location
+
+   Say where a message is, for a message link clicked inside the app.
+
+   **Requires authentication.**
+
+   :param int msg_id: Message primary key.
+   :>json integer id: Message ID.
+   :>json string channel: Channel identifier.
+   :>json float ts: Unix timestamp.
+   :status 404: The message is missing, deleted, or not the caller's to read.
+       The answer is the same for all three.
+
+.. http:get:: /m/(msg_id)
+
+   Open the app at one message. This is the address **Copy link** gives. The ID
+   grants nothing: access is checked each time. A signed-out visitor is sent to
+   ``/login`` and returned here after signing in or signing up, provided that
+   takes less than 15 minutes.
+
+   **Requires authentication.**
+
+   :param int msg_id: Message primary key.
+   :status 404: As above. The app still opens, and says so.
 
 .. http:post:: /edit/(msg_id)
 
@@ -762,8 +788,7 @@ Read Receipts
    :param msg_id: Integer message ID.
    :>json string channel: The message's channel.
    :>json number last_read_ts: The new watermark (epoch seconds).
-   :status 403: Caller cannot read the message's channel.
-   :status 404: Message not found or deleted.
+   :status 404: Message not found, deleted, or not the caller's to read.
 
 .. http:get:: /read_receipts/(channel)
 
@@ -953,6 +978,36 @@ Private Channels
        ``private:<id>`` channel identifier).
    :status 200: Returns ``"ok"``; user removed from channel.
    :status 403: User is not a member of the channel.
+
+Voice rooms
+-----------
+
+An always-open call named in the ``voice_rooms`` setting. The call held there is
+an ordinary one whose channel is ``room:<name>``, so leaving is
+``POST /calls/<id>/end``.
+
+.. http:get:: /rooms
+
+   List the rooms and who is in each. Also pushed on the SSE stream as the
+   ``rooms`` event.
+
+   **Requires authentication.**
+
+   :>json array: ``{"name", "participants"}`` objects, in the setting's order.
+
+.. http:post:: /rooms/join
+
+   Join a room, starting its call if nobody is there. Nobody is rung.
+
+   **Requires authentication.**
+
+   :<json string name: The room's name.
+   :>json string call_id: The call.
+   :>json string channel: ``room:<name>``.
+   :>json array participants: Usernames already in the room.
+   :>json int last_signal_id: Where to start reading signals.
+   :status 404: No such room.
+   :status 409: The room is full.
 
 Meetings
 --------

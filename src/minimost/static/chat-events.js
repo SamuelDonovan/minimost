@@ -149,6 +149,7 @@ function connectEvents() {
   _bindEvent(es, "unread_count", applyUnreadCount);
   _bindEvent(es, "custom_emojis", applyCustomEmojis);
   _bindEvent(es, "preferences", applyPreferences);
+  _bindEvent(es, "rooms", applyRooms);
   _bindEvent(es, "incoming_calls", applyIncomingCalls);
   _bindEvent(es, "users", applyUsers);
   _bindEvent(es, "user_statuses", applyUserStatuses);

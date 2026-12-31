@@ -42,6 +42,7 @@ const APPLY_FNS = [
   "applyBookmarks",
   "applyReminders",
   "applyScheduled",
+  "applyRooms",
   "applyUnreadCount",
   "applyIncomingCalls",
 ];

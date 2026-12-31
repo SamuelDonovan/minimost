@@ -1206,6 +1206,14 @@ select {
   padding-left: 4px;
   border-radius: 2px;
 }
+/* Flashed on the message a jump lands on (scrollToMsg). After the mentioned and
+   selected states, which it has to show through. */
+.msg {
+  transition: background 0.2s;
+}
+.msg.jump-target {
+  background: var(--bg-selected);
+}
 #vim-mode-indicator {
   display: none;
   font-size: 0.75em;
@@ -3044,6 +3052,60 @@ a {
   line-height: 1.5;
   font-family: var(--font-mono);
   white-space: pre;
+}
+.msg-code-body {
+  position: relative;
+  display: flex;
+  /* In em, so the numbers and the code inherit the same length whatever their
+     own font sizes are, and stay level. */
+  line-height: 1.5em;
+  background: var(--bg-base);
+}
+.msg-code-body .msg-code-pre {
+  line-height: inherit;
+  flex: 1;
+  min-width: 0;
+}
+/* Not the browser's own "monospace": with two fonts on a line, each line grows
+   to fit both, and the numbers fall behind. */
+.msg-code-pre code {
+  font-family: inherit;
+}
+.msg-code-numbers {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  padding: 10px 0;
+  border-right: 1px solid var(--line-soft);
+  color: var(--fg-dim);
+  font-family: var(--font-mono);
+  text-align: right;
+  user-select: none;
+}
+.msg-code-numbers span {
+  padding: 0 8px 0 10px;
+  cursor: pointer;
+}
+.msg-code-numbers span:hover {
+  color: var(--link);
+}
+.code-line-mark {
+  position: absolute;
+  left: 0;
+  right: 0;
+  background: rgba(var(--accent-rgb), 0.22);
+  pointer-events: none;
+}
+.channel-link {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--link);
+  font: inherit;
+  cursor: pointer;
+}
+.channel-link:hover {
+  text-decoration: underline;
 }
 .msg-inline-code {
   background: var(--bg-raised);
@@ -5185,7 +5247,9 @@ a {
    The call collapses into a corner card so the channel stays usable while it
    runs.  Everything is the same DOM — only the box it lives in changes. */
 #call-panel.minimized {
-  inset: auto 18px 18px auto;
+  /* Above the message box, whose height chat-calls.js keeps up to date, so a
+     call can stay open while you write. */
+  inset: auto 18px calc(var(--composer-height, 0px) + 10px) auto;
   width: 322px;
   height: auto;
   border-radius: 16px;
@@ -5337,7 +5401,7 @@ a {
     min-width: 60px;
   }
   #call-panel.minimized {
-    inset: auto 10px 10px 10px;
+    inset: auto 10px calc(var(--composer-height, 0px) + 10px) 10px;
     width: auto;
   }
   #screenshare-viewer-strip .ss-tile {
@@ -6383,13 +6447,6 @@ a {
 .msg-table .align-right {
   text-align: right;
 }
-/* The message a jump landed on. After every other row background, to win. */
-.msg {
-  transition: background-color 0.2s;
-}
-.msg.jump-flash {
-  background-color: rgba(var(--accent-rgb), 0.25);
-}
 
 /* A read receipt for a message that ends in a code block sits in the block's
    bottom-right corner (.msg-code-block is positioned for it). */
@@ -6433,6 +6490,7 @@ a {
 }
 
 /* ── Meetings ──────────────────────────────────────────────────────────────── */
+#sidebar #palette-btn,
 #sidebar #new-meeting-btn {
   flex-shrink: 0;
   justify-content: flex-start;
@@ -6442,13 +6500,197 @@ a {
   border-radius: 6px;
   color: var(--fg-soft);
 }
+#sidebar #palette-btn:hover,
+#sidebar #palette-btn:focus-visible,
 #sidebar #new-meeting-btn:hover,
 #sidebar #new-meeting-btn:focus-visible {
   background: var(--bg-hover);
   color: var(--fg-strong);
 }
+#palette-btn kbd {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--fg-dim);
+}
+@media (pointer: coarse) {
+  #palette-btn kbd {
+    display: none;
+  }
+}
 #meetings-modal .modal-content {
   max-width: 480px;
+}
+
+/* ── Jump to… (Ctrl+K) ─────────────────────────────────────────────────────── */
+#palette-modal .modal-content {
+  width: min(560px, calc(100vw - 24px));
+  max-width: none;
+  margin: 12vh auto 0;
+  padding: 0;
+  overflow: hidden;
+}
+#palette-modal #palette-input {
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 14px 16px;
+  border: none;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  outline: none;
+  background: transparent;
+  color: var(--fg);
+  font-size: 16px;
+}
+#palette-list {
+  max-height: min(50vh, 400px);
+  overflow-y: auto;
+  padding: 6px;
+}
+.palette-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.palette-row.active {
+  background: color-mix(in srgb, var(--accent) 24%, transparent);
+}
+.palette-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.palette-kind {
+  flex-shrink: 0;
+  font-size: 12px;
+  color: var(--fg-muted);
+}
+
+/* ── Voice rooms ───────────────────────────────────────────────────────────── */
+#sidebar #voice-rooms,
+#sidebar .room-row {
+  padding: 0;
+  cursor: default;
+}
+#voice-rooms > b {
+  display: block;
+  padding: 4px 6px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--fg-dim);
+}
+.room-open {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 5px 8px;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--fg-soft);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.room-open:hover {
+  background: var(--bg-hover);
+  color: var(--fg-strong);
+}
+.room-row.joined .room-open {
+  color: var(--fg-success);
+  font-weight: 600;
+}
+.room-people {
+  margin: 0 0 4px;
+  padding: 0 0 0 30px;
+  list-style: none;
+  font-size: 13px;
+  color: var(--fg-muted);
+}
+.room-people li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 0;
+}
+
+/* ── The offer to format pasted code ───────────────────────────────────────── */
+#paste-offer:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 10px;
+  font-size: 13px;
+  color: var(--fg-muted);
+}
+#paste-offer-btn {
+  padding: 3px 10px;
+  border: 1px solid var(--accent);
+  border-radius: 6px;
+  background: none;
+  color: var(--link);
+  font: inherit;
+  cursor: pointer;
+}
+#paste-offer .icon-btn {
+  margin-left: auto;
+}
+
+/* ── First steps for a new account ─────────────────────────────────────────── */
+#welcome-card {
+  margin: 0 10px 8px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg-panel);
+}
+.welcome-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+#welcome-progress {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--fg-muted);
+}
+#welcome-steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 6px 16px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+#welcome-steps li {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  font-size: 12px;
+  color: var(--fg-muted);
+}
+#welcome-steps button {
+  padding: 2px 0;
+  border: none;
+  background: none;
+  color: var(--link);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+#welcome-steps .done button {
+  color: var(--fg-muted);
+  text-decoration: line-through;
+  cursor: default;
 }
 #meeting-form {
   display: grid;

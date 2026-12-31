@@ -26,6 +26,8 @@ Example (showing all available keys with their defaults)::
         "message_retention_days": 770,
         "max_message_db_size_mb": 1024,
         "max_upload_dir_size_mb": 2048,
+        "voice_rooms": ["Lounge", "Pairing"],
+        "auto_links": [],
         "max_upload_size_mb": 25,
         "max_avatar_size_mb": 5,
         "max_emoji_size_kb": 512,
@@ -171,6 +173,36 @@ content. The two are independent, so you can cap by age, by size, or both.
     loaded afterwards and makes every existing link answer ``404``; people
     already in a meeting stay in it. Read fresh on each request, so changes take
     effect without a restart.
+
+``voice_rooms``
+    Names of the voice rooms in the sidebar, in order, up to 40 characters each.
+    Anyone with an account can see who is in a room and join it. An empty list
+    removes the section; without the setting there is one room, ``Lounge``. A
+    room holds as many people as a meeting (``meeting_max_participants``). Read
+    fresh on each request, so changes take effect without a restart.
+
+``auto_links``
+    Text to turn into links, as a list of ``{"pattern", "url"}`` objects. Empty by
+    default. ``pattern`` is a JavaScript regular expression that must match a
+    whole word, and ``$0`` in ``url`` stands for the text it matched. For ticket
+    numbers and Git commit hashes:
+
+    .. code-block:: json
+
+        "auto_links": [
+            {
+                "pattern": "TICKET-\\d+",
+                "url": "https://tracker.example.com/browse/$0"
+            },
+            {
+                "pattern": "(?=[0-9a-f]*[a-f])(?=[0-9a-f]*\\d)[0-9a-f]{7,40}",
+                "url": "https://git.example.com/project/commit/$0"
+            }
+        ]
+
+    The commit pattern asks for both a letter and a digit so that plain numbers
+    and words are left alone. Entries whose ``url`` is not ``http`` or ``https``
+    are ignored. Pages pick up a change when they are next loaded.
 
 ``meeting_max_participants``
     The most people who may be in one meeting at once. Must be an integer of at

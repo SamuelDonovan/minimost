@@ -348,6 +348,72 @@ function isMeetingUrl(href) {
   return /^https?:\/\/[^/?#]+\/meet\/[\w-]+$/i.test(href);
 }
 
+// ── Automatic links ──────────────────────────────────────────────────────────
+// "#channel", and whatever the server's `auto_links` setting describes, such as
+// ticket numbers and commit hashes.
+
+function _compileAutoLinks(entries) {
+  const compiled = [];
+  for (const { pattern, url } of entries) {
+    try {
+      // Whole words only: TICKET-12 is not in XTICKET-12 or TICKET-12-draft.
+      const re = new RegExp(`(?<![\\w/#-])(?:${pattern})(?![\\w-])`, "g");
+      compiled.push({ re, url });
+    } catch (err) {
+      console.error("Ignoring an auto_links pattern:", pattern, err.message);
+    }
+  }
+  return compiled;
+}
+
+const _autoLinks = _compileAutoLinks(
+  typeof AUTO_LINKS === "undefined" ? [] : AUTO_LINKS,
+);
+
+const _CHANNEL_REF = /(?<![\w/&#])#([\w-]+)/g;
+const _TAG_OR_PLACEHOLDER = /(<[^<>]*>|[\uE002\uE004]\d+[\uE003\uE005])/;
+
+function _channelLink(match, name) {
+  if (typeof PUBLIC_CHANNELS === "undefined") return match;
+  if (!PUBLIC_CHANNELS.includes(name)) return match;
+  return `<button type="button" class="channel-link" data-msg-action="open-channel" data-channel="${name}">#${name}</button>`;
+}
+
+function _autoLinkText(text) {
+  // One pattern's links are set aside so the next cannot match inside them.
+  const links = [];
+  for (const { re, url } of _autoLinks) {
+    text = text.replace(re, (match) => {
+      if (!match) return match;
+      const href = url.replaceAll("$0", encodeURIComponent(match));
+      links.push(_linkHtml(escapeHtml(href), match, ' class="auto-link"'));
+      return `\uE006${links.length - 1}\uE007`;
+    });
+  }
+  return text
+    .replace(_CHANNEL_REF, _channelLink)
+    .replace(/\uE006(\d+)\uE007/g, (_, i) => links[Number(i)]);
+}
+
+// Only text outside links and code is looked at.
+function _autoLink(html) {
+  let inside = null; // the closing tag to wait for
+  // Splitting on a group keeps what matched it, at the odd positions.
+  const parts = html.split(_TAG_OR_PLACEHOLDER).map((part, i) => {
+    if (i % 2 === 0) return inside ? part : _autoLinkText(part);
+    if (part === inside) inside = null;
+    else if (part.startsWith("<a ")) inside = "</a>";
+    else if (part.startsWith("<code")) inside = "</code>";
+    return part;
+  });
+  return parts.join("");
+}
+
+// True when *href* is a link to a MiniMost message (chat-links.js), likewise.
+function isMessageUrl(href) {
+  return /^https?:\/\/[^/?#]+\/m\/\d+(?:#\w*)?$/i.test(href);
+}
+
 // Wrap every URL in already-escaped *safe* HTML in an anchor.
 //
 // A bare `www.example.com` has no scheme, so using the matched text as the
@@ -427,6 +493,7 @@ function _formatInline(safe) {
   if (typeof applyMentionPills === "function") {
     safe = applyMentionPills(safe);
   }
+  safe = _autoLink(safe);
   return safe.replace(/\uE004(\d+)\uE005/g, (_, i) => links[Number(i)] ?? "");
 }
 
@@ -553,6 +620,22 @@ function _formatBlocks(safe) {
 // last line of that block, and one ending in a code block in the block's
 // bottom corner — appended after a block it used to fall onto a line of its
 // own underneath.
+const CODE_NUMBERED_MIN_LINES = 5;
+
+// The column of line numbers beside a longer code block. Each copies a link to
+// its line (chat-links.js). Kept apart from the code, so selecting or copying
+// that does not pick them up.
+function _lineNumbers(code) {
+  const count = code.split("\n").length;
+  if (count < CODE_NUMBERED_MIN_LINES) return "";
+  const numbers = Array.from(
+    { length: count },
+    (_, i) =>
+      `<span data-msg-action="copy-line" data-line="${i + 1}" title="Copy a link to line ${i + 1}">${i + 1}</span>`,
+  );
+  return `<div class="msg-code-numbers" aria-hidden="true">${numbers.join("")}</div>`;
+}
+
 function withReadReceipt(html, receipt) {
   if (!receipt) return html;
   const lastLi = html.lastIndexOf("</li>");
@@ -572,7 +655,7 @@ function withReadReceipt(html, receipt) {
   if (html.endsWith("</blockquote>")) {
     return html.slice(0, -"</blockquote>".length) + receipt + "</blockquote>";
   }
-  if (html.endsWith("</code></pre></div>")) {
+  if (html.endsWith("</code></pre></div></div>")) {
     return (
       html.slice(0, -"</div>".length) +
       `<span class="code-block-receipt">${receipt}</span></div>`
@@ -592,8 +675,8 @@ function formatText(text) {
   // message from *containing* them — and step 6 would then try to resolve a
   // placeholder that was never created, throw, and take down the render of
   // every message after it in the batch.
-  // \uE004 and \uE005 do the same for links in _formatInline().
-  text = text.replace(/[\uE002-\uE005]/g, "");
+  // \uE004 to \uE007 do the same for links in _formatInline().
+  text = text.replace(/[\uE002-\uE007]/g, "");
 
   // 1. Extract fenced code blocks before any escaping.
   // Strip the newline immediately before/after each fence so the block
@@ -632,7 +715,7 @@ function formatText(text) {
       ? `<span class="msg-code-lang">${escapeHtml(lang)}</span>`
       : `<span></span>`;
     const copyBtn = `<button class="code-copy-btn" data-msg-action="copy-code" title="Copy code" aria-label="Copy code">${_COPY_ICON}<span class="code-copy-label">Copy</span></button>`;
-    return `<div class="msg-code-block"><div class="msg-code-header">${langLabel}${copyBtn}</div><pre class="msg-code-pre"><code>${highlighted}</code></pre></div>`;
+    return `<div class="msg-code-block"><div class="msg-code-header">${langLabel}${copyBtn}</div><div class="msg-code-body">${_lineNumbers(trimmed)}<pre class="msg-code-pre"><code>${highlighted}</code></pre></div></div>`;
   });
 
   // 7. Custom emoji (`:name:` → image). Last, so it can skip code and links.
@@ -751,11 +834,6 @@ function _handleCtrlKey(e, isInput) {
     if (e.key === "j") {
       switchChannel(items[(currentIndex + 1) % items.length].dataset.channel);
       e.preventDefault();
-    } else if (e.key === "k") {
-      switchChannel(
-        items[(currentIndex - 1 + items.length) % items.length].dataset.channel,
-      );
-      e.preventDefault();
     }
     return;
   }
@@ -807,6 +885,8 @@ function _handleVisualKey(e) {
     document.querySelector(`#msg-${id} .react-btn`)?.click();
   } else if (key === "y") {
     _visualCopyMsg(id);
+  } else if (key === "l") {
+    void copyMessageLink(id);
   } else if (key === "p") {
     // Stay in visual mode: unlike reply or edit, pinning does not move focus
     // anywhere, so dropping the selection would just cost the user their place.
@@ -994,6 +1074,7 @@ function closeAllModalsAndFocusChat() {
   if (typeof closeAccount === "function") closeAccount();
   if (typeof closeStatusEditor === "function") closeStatusEditor();
   if (typeof closeMeetingsModal === "function") closeMeetingsModal();
+  if (typeof closePalette === "function") closePalette();
   if (typeof closeMeetingPrompt === "function") closeMeetingPrompt();
 
   // Reset DM input state
@@ -1021,7 +1102,7 @@ function scrollIntoViewIfNeeded(el) {
   }
 }
 
-// Jump to a search hit. revealMessage() (chat.html) owns the hard part: the
+// Jump to a search hit. revealMessage() (chat-links.js) owns the hard part: the
 // target is usually outside the loaded page, so the history in between has to
 // be pulled in before there is anything to scroll to.
 function _goToSearchResult(msgChannel, msgId, ts) {
@@ -1148,10 +1229,68 @@ searchInput.addEventListener("keydown", (e) => {
   }
 });
 
-// Starup
+// Open the conversation the page starts in: where the message link it was opened
+// with points (chat-links.js), or the one that was open before a reload
+// (chat-drafts.js), or "general".
+//
+// *sidebarReady* is loadSidebar()'s promise. It brings the names of private
+// channels, without which switching to one would title it "private:3", and says
+// which conversations still exist.
+async function startConversation(sidebarReady) {
+  const target = takePendingMessage();
+  const last = target ? null : globalThis.lastChannel?.();
+  if ((target ?? { channel: last ?? channel }).channel !== channel) {
+    document.getElementById("chan").innerText = "";
+    await Promise.resolve(sidebarReady).catch(() => {});
+    const fallback = channel;
+    // Nothing is open yet, so there is no draft to put away.
+    setChannel(null);
+    if (target) {
+      await revealMessage(target.channel, target.id, target.ts);
+      globalThis.revealLine?.(target.id, target.hash);
+      return;
+    }
+    if (_inSidebar(last)) {
+      switchChannel(last);
+      return;
+    }
+    setChannel(fallback);
+  }
+
+  // switchChannel() returns early for the channel that is already open, so do
+  // here what it would have done.
+  document.getElementById("chan").innerText = channel;
+  globalThis.restoreDraft?.(channel);
+  void updateMembersCount();
+  void refreshPins();
+  if (target)
+    void revealMessage(target.channel, target.id, target.ts).then(() =>
+      globalThis.revealLine?.(target.id, target.hash),
+    );
+
+  // Everything that changes from here on (messages, presence, typing, badges,
+  // calls and so on) arrives over a single Server-Sent Events stream; see
+  // chat-events.js. Load the first page, then open the stream at the cursor
+  // that load reached. Connecting straight away would open the stream at
+  // after=0 and have it deliver the channel's entire history, defeating the
+  // paging. If that first load fails (server not up yet, link down), still open
+  // the stream: EventSource keeps retrying on its own and the connection banner
+  // reports the state, whereas an unhandled rejection here would leave the app
+  // with no live stream at all and no way back short of a reload.
+  await fetchMessages().catch(() => {});
+  connectEvents();
+}
+
+function _inSidebar(ch) {
+  return [...document.querySelectorAll("#sidebar-dynamic .sidebar-item")].some(
+    (el) => el.dataset.channel === ch,
+  );
+}
+
+// Startup
 document.addEventListener("DOMContentLoaded", () => {
   initFavicon();
-  const sidebarReady = loadSidebar();
+  void startConversation(loadSidebar());
   void fetchMentions();
   // Bookmarks span every channel, so they load once here rather than on each
   // switch; the SSE stream keeps them current after that.
@@ -1175,8 +1314,6 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }, 30_000);
 
-  openStartupChannel(sidebarReady);
-
   setInterval(() => {
     if (
       document.visibilityState === "visible" &&
@@ -1188,56 +1325,6 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }, 5000);
 });
-
-// Go back to the conversation that was open before the page was reloaded, or to
-// the default one. The sidebar says which conversations still exist.
-function openStartupChannel(sidebarReady) {
-  const last = globalThis.lastChannel?.();
-  if (!last || last === channel) {
-    primeStartupChannel();
-    return;
-  }
-  document.getElementById("chan").innerText = "";
-  Promise.resolve(sidebarReady)
-    .catch(() => {})
-    .then(() => {
-      const known = [
-        ...document.querySelectorAll("#sidebar-dynamic .sidebar-item"),
-      ].some((el) => el.dataset.channel === last);
-      if (!known) {
-        primeStartupChannel();
-        return;
-      }
-      setChannel(null); // nothing is open yet, so there is no draft to stash
-      switchChannel(last);
-    });
-}
-
-function primeStartupChannel() {
-  document.getElementById("chan").innerText = channel;
-  if (typeof restoreDraft === "function") restoreDraft(channel);
-  void updateMembersCount();
-  // switchChannel() does nothing for the startup channel (it is already the
-  // open one), so its refreshPins() never runs — prime the pin list here the
-  // same way the first message page is primed below.
-  void refreshPins();
-
-  // All of the above per-interval polling (messages, presence, typing, DMs,
-  // channel/private-channel badges, read receipts, mentions, unread totals,
-  // incoming calls, screen shares) is now delivered over a single Server-Sent
-  // Events stream — see chat-events.js. The startup channel is "general", for
-  // which switchChannel() early-returns, so prime it here the same way that
-  // function does: load the first page, then open the stream at the cursor that
-  // load reached. Connecting straight away would open the stream at after=0 and
-  // have it deliver the channel's entire history, defeating the paging.
-  // If that first load fails (server not up yet, link down), still open the
-  // stream: EventSource keeps retrying on its own and the connection banner
-  // reports the state, whereas an unhandled rejection here would leave the app
-  // with no live stream at all and no way back short of a reload.
-  fetchMessages()
-    .catch(() => {})
-    .then(() => connectEvents());
-}
 
 // ── Link previews ─────────────────────────────────────────────────────────────
 
@@ -1897,10 +1984,13 @@ async function attachPreview(msgEl) {
   msgEl.dataset.previewLoading = "1";
   try {
     // Priority 1: HTTP link in message text (Bitbucket file or pull request /
-    // text file / OG). A meeting link has nothing to preview: fetched by the
-    // server, it is only ever the login page.
+    // text file / OG). A meeting or message link has nothing to preview:
+    // fetched by the server, it is only ever the login page.
     const firstLink = [...msgEl.querySelectorAll(".text a[href^='http']")].find(
-      (a) => !isMeetingUrl(a.href),
+      (a) =>
+        !isMeetingUrl(a.href) &&
+        !isMessageUrl(a.href) &&
+        !a.classList.contains("auto-link"),
     );
     if (firstLink) {
       let data;

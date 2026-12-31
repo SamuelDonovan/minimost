@@ -31,6 +31,10 @@
     const SERVER_PREFERENCES = {{ preferences | tojson }};
     // Set when the page was opened from a meeting link; see chat-meetings.js.
     const PENDING_MEETING = {{ meeting | tojson }};
+    // Set when the page was opened from a message link; see chat-links.js.
+    const PENDING_MESSAGE = {{ message | tojson }};
+    const PUBLIC_CHANNELS = {{ public_channels | tojson }};
+    const AUTO_LINKS = {{ auto_links | tojson }};
 </script>
 
 <button id="sidebar-backdrop" aria-label="Close sidebar" data-on-click="closeSidebar"></button>
@@ -47,6 +51,14 @@
             </svg>
         </button>
     </div>
+
+    <button type="button" id="palette-btn" class="icon-btn" data-on-click="openPalette">
+        <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
+            <path d="M11.742 10.344a6.500 6.500 0 1 0-1.397 1.398h-.001q.044.06.098.115l3.850 3.850a1 1 0 0 0 1.415-1.414l-3.850-3.850a1 1 0 0 0-.115-.1zM12 6.500a5.500 5.500 0 1 1-11 0 5.500 5.500 0 0 1 11 0"/>
+        </svg>
+        <span class="icon-text">Jump to…</span>
+        <kbd>Ctrl K</kbd>
+    </button>
 
     {% if meetings_enabled %}
     <button type="button" id="new-meeting-btn" class="icon-btn">
@@ -263,12 +275,26 @@
         </button>
     </div>
 
+    <section id="welcome-card" aria-labelledby="welcome-title" hidden>
+        <div class="welcome-header">
+            <b id="welcome-title">Welcome to MiniMost, {{ session.user }}</b>
+            <span id="welcome-progress"></span>
+            <button type="button" class="icon-btn" data-on-click="dismissWelcome" title="Don't show this again" aria-label="Don't show this again">&#x2715;</button>
+        </div>
+        <ul id="welcome-steps"></ul>
+    </section>
+
     <div id="typing-indicator"></div>
 
     <div id="input" class="dropzone">
         <div id="reply-banner" class="reply-preview hidden">
             <span>Replying to <strong id="reply-banner-sender"></strong>: <span id="reply-banner-preview"></span></span>
             <button class="reply-cancel-btn" data-on-click="cancelReply" title="Cancel reply">&times;</button>
+        </div>
+        <div id="paste-offer" hidden>
+            <span>That looks like code.</span>
+            <button type="button" id="paste-offer-btn" data-on-click="acceptPasteOffer">Format as code</button>
+            <button type="button" class="icon-btn" data-on-click="hidePasteOffer" title="Leave it as text" aria-label="Leave it as text">&#x2715;</button>
         </div>
         <div id="image-preview"></div>
         <div id="input-main">
@@ -577,6 +603,14 @@
             <button type="button" id="meeting-join-btn" class="meeting-primary">Join</button>
             <button type="button" data-on-click="closeMeetingPrompt">Not now</button>
         </div>
+    </dialog>
+</div>
+
+<!-- Jump to… (Ctrl+K): chat-palette.js -->
+<div id="palette-modal" class="modal">
+    <dialog open class="modal-content" aria-modal="true" aria-label="Jump to">
+        <input id="palette-input" type="text" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-autocomplete="list" aria-label="Jump to a person, channel, room or action" placeholder="Jump to a person, channel, room or action" autocomplete="off" spellcheck="false">
+        <div id="palette-list" role="listbox" aria-label="Results"></div>
     </dialog>
 </div>
 
@@ -918,7 +952,8 @@
             <li><kbd>Shift + Enter</kbd> – New line</li>
             <li><kbd>↑</kbd> – Edit your last message (with the box empty)</li>
             <li>While editing, the Enter key works as it does when sending (<kbd>Enter</kbd> saves unless you changed that in Settings); <kbd>Esc</kbd> cancels</li>
-            <li>Hover a message to reply, react with emoji, or edit your own; the <b>⋯</b> button opens the rest: pin, bookmark, remind me, mark unread and delete</li>
+            <li>Hover a message to reply, react with emoji, or edit your own; the <b>⋯</b> button opens the rest: pin, bookmark, remind me, copy link, mark unread and delete</li>
+            <li><b>⋯ → Copy link</b> copies an address that opens the conversation at that message. It only works for people who can already read the message, and stops working once the message is deleted or reaches the retention period</li>
             <li>Deleting asks twice: the first click on <b>Delete message</b> turns it into <b>Click again to delete</b>, the second deletes. <kbd>Shift</kbd>-click deletes straight away</li>
             <li>The envelope marks a message <b>unread</b> from that point on, so you can come back to it; the channel stays unread until you leave it</li>
             <li>On a touch screen, tap a message to show its actions</li>
@@ -950,7 +985,8 @@
             <li><kbd>j</kbd> / <kbd>k</kbd> – Scroll down / up</li>
             <li><kbd>d</kbd> / <kbd>u</kbd> – Scroll down / up (2×)</li>
             <li><kbd>G</kbd> / <kbd>gg</kbd> – Jump to bottom / top</li>
-            <li><kbd>Ctrl J</kbd> / <kbd>Ctrl K</kbd> – Next / previous channel</li>
+            <li><kbd>Ctrl K</kbd> – Jump to any person, channel, voice room or action by name. With nothing typed it lists unread conversations, then recent ones</li>
+            <li><kbd>Alt ↑</kbd> / <kbd>Alt ↓</kbd> – Previous / next conversation, even while typing. <kbd>Ctrl J</kbd> also goes to the next</li>
             <li><kbd>Esc</kbd> – Close menus / unfocus input</li>
             <li><kbd>?</kbd> – Open this help</li>
             <li>A <b>New messages</b> line marks where you left off in a channel</li>
@@ -980,6 +1016,7 @@
             <li><kbd>c</kbd> – Edit highlighted message (your own only)</li>
             <li><kbd>o</kbd> – Reply to highlighted message</li>
             <li><kbd>y</kbd> – Copy highlighted message text to clipboard</li>
+            <li><kbd>l</kbd> – Copy a link to the highlighted message</li>
             <li><kbd>e</kbd> – React to highlighted message with emoji</li>
             <li><kbd>p</kbd> – Pin or unpin highlighted message (everyone sees pins)</li>
             <li><kbd>b</kbd> – Bookmark or un-bookmark highlighted message (only you see bookmarks)</li>
@@ -999,6 +1036,8 @@
             <li>Tables work as they do on GitHub: <kbd>| a | b |</kbd>, then <kbd>|---|---|</kbd>, then the rows</li>
             <li>Start a line with <kbd>&gt; </kbd> to quote it, <kbd>- </kbd> for a bullet list, or <kbd>1. </kbd> for a numbered one</li>
             <li>Three backticks on their own line open and close a code block; add a language (<kbd>```python</kbd>) for syntax highlighting</li>
+            <li>Paste something that looks like code and a bar above the box offers to format it. In longer code blocks, click a line number to copy a link to that line</li>
+            <li><kbd>#channel</kbd> becomes a link to that channel</li>
             <li>The <b>&lt;/&gt;</b> button in the composer inserts a code block and picks the language for you</li>
             <li>Every code block gets a <b>Copy</b> button in its top corner</li>
             <li>Links are detected as you type them — no markup needed</li>
@@ -3732,6 +3771,7 @@ function send(sendAt = null) {
             // waiting out the throttle window.
             lastTypingSend = 0;
             clearSentDraft(sentChannel);
+            if (!sendAt) globalThis.welcomeStepDone?.("hello");
             // Replying means the messages above have been read.
             if (!sendAt && channel === sentChannel && !markReadHeld()) setUnreadBoundary(null);
             if (sendAt) {
@@ -4006,7 +4046,9 @@ function loadQuotedMsg(msgId, replyToId) {
     fetch(`/message/${replyToId}`)
         .then(r => r.ok ? r.json() : null)
         .then(data => {
-            if (!data) return;
+            // Refused, for example when the parent is from before the viewer
+            // joined this private channel: handled like a failed request below.
+            if (!data) throw new Error("quoted message unavailable");
             quotedMsgCache[replyToId] = data;
             renderQuotedBlock(containerId, data);
         })
@@ -4057,101 +4099,6 @@ function cancelReply() {
     document.getElementById("reply-banner").classList.add("hidden");
 }
 
-function scrollToMsg(msgId) {
-    const el = document.getElementById(`msg-${msgId}`);
-    if (!el) return;
-    stopFollowingBottom();
-    el.scrollIntoView({ behavior: "smooth", block: "center" });
-    el.classList.add("jump-flash");
-    setTimeout(() => el.classList.remove("jump-flash"), 1200);
-}
-
-// ── Jumping to a message (search results, mentions) ───────────────────────────
-// Channels render a page at a time, so the message a search hit or a mention
-// points at is usually *not* on screen — anything older than the newest
-// HISTORY_PAGE_SIZE messages has no element to scroll to. The jump used to poll
-// for one that could never appear and then tell the user the message had
-// probably been deleted, which was both a dead end and untrue. It now pulls in
-// the history between here and there first.
-
-// How long to wait for the incoming channel's first page to paint.
-const JUMP_RENDER_TIMEOUT_MS = 8000;
-// Let the reveal scroll settle before releasing the auto-scroll suppression, so
-// the next render pass doesn't snap the list straight back to the bottom.
-const JUMP_SETTLE_MS = 600;
-// Ceiling on how much history one jump will page in. At HISTORY_PAGE_SIZE a
-// page that is ~2000 messages back, past any realistic search hit, and bounded
-// so a jump into the distant past can't walk a whole channel a page at a time.
-const JUMP_MAX_PAGES = 20;
-const JUMP_POLL_MS = 50;
-
-// Poll *predicate* on a timer rather than requestAnimationFrame: frames stop in
-// a backgrounded tab, and a jump left waiting on one would never finish — which
-// stranded pendingJumpMsgId set, silently suppressing every scroll-to-bottom
-// for the rest of the session.
-function _waitUntil(predicate, timeoutMs) {
-    return new Promise(resolve => {
-        const deadline = Date.now() + timeoutMs;
-        const tick = () => {
-            if (predicate()) return resolve(true);
-            if (Date.now() >= deadline) return resolve(false);
-            setTimeout(tick, JUMP_POLL_MS);
-        };
-        tick();
-    });
-}
-
-// Page history backwards until the loaded window reaches back to *targetTs*.
-async function _loadHistoryBackTo(targetTs, requestedChannel) {
-    for (let page = 0; page < JUMP_MAX_PAGES; page++) {
-        if (channel !== requestedChannel) return false;
-        if (oldestLoadedTs !== null && oldestLoadedTs <= targetTs) return true;
-        if (!hasMoreHistory) return false;
-        const before = oldestLoadedTs;
-        await loadOlderMessages();
-        // A scroll-triggered load already running makes loadOlderMessages a
-        // no-op; wait for it rather than spinning through the page budget.
-        if (oldestLoadedTs === before) await new Promise(r => setTimeout(r, 120));
-    }
-    return oldestLoadedTs !== null && oldestLoadedTs <= targetTs;
-}
-
-// Open *msgChannel*, bring message *msgId* on screen, and flash it. *ts* is the
-// message's timestamp, which is what tells us how far back to load.
-async function revealMessage(msgChannel, msgId, ts) {
-    const present = () => document.getElementById(`msg-${msgId}`);
-    // Claim the jump before switching: switchChannel() requests a scroll to the
-    // bottom for the incoming channel, which would otherwise land on top of ours.
-    globalThis.pendingJumpMsgId = msgId;
-    try {
-        switchChannel(msgChannel);
-        // The first page is what sets oldestLoadedTs, and paging back needs it.
-        await _waitUntil(
-            () => channel !== msgChannel || present() || oldestLoadedTs !== null,
-            JUMP_RENDER_TIMEOUT_MS,
-        );
-        if (channel !== msgChannel) return;
-
-        if (!present() && Number.isFinite(ts)) {
-            await _loadHistoryBackTo(ts, msgChannel);
-            if (channel !== msgChannel) return;
-        }
-
-        if (present()) {
-            scrollToMsg(msgId);
-            await new Promise(r => setTimeout(r, JUMP_SETTLE_MS));
-        } else {
-            showToast("Couldn't reach that message — it may have been deleted.");
-        }
-    } catch {
-        // Paging back through history failed (offline, or the server refused):
-        // say so, rather than leaving the jump to fail silently.
-        showToast("Couldn't reach that message.");
-    } finally {
-        if (globalThis.pendingJumpMsgId === msgId) globalThis.pendingJumpMsgId = null;
-    }
-}
-
 </script>
 <script src="{{ url_for('static', filename='chat-drafts.js') }}"></script>
 <script src="{{ url_for('static', filename='chat-modals.js') }}"></script>
@@ -4163,6 +4110,7 @@ async function revealMessage(msgChannel, msgId, ts) {
 <script src="{{ url_for('static', filename='chat-reactions.js') }}"></script>
 <script src="{{ url_for('static', filename='chat-emojis.js') }}"></script>
 <script src="{{ url_for('static', filename='chat-search.js') }}"></script>
+<script src="{{ url_for('static', filename='chat-links.js') }}"></script>
 <script src="{{ url_for('static', filename='chat-mentions.js') }}"></script>
 <script src="{{ url_for('static', filename='chat-shortcodes.js') }}"></script>
 <script src="{{ url_for('static', filename='chat-pins.js') }}"></script>
@@ -4176,6 +4124,10 @@ async function revealMessage(msgChannel, msgId, ts) {
 <script src="{{ url_for('static', filename='chat-status.js') }}"></script>
 <script src="{{ url_for('static', filename='chat-calls.js') }}"></script>
 <script src="{{ url_for('static', filename='chat-meetings.js') }}"></script>
+<script src="{{ url_for('static', filename='chat-rooms.js') }}"></script>
+<script src="{{ url_for('static', filename='chat-paste.js') }}"></script>
+<script src="{{ url_for('static', filename='chat-palette.js') }}"></script>
+<script src="{{ url_for('static', filename='chat-welcome.js') }}"></script>
 <script src="{{ url_for('static', filename='chat-events.js') }}"></script>
 <script src="{{ url_for('static', filename='auth-password-rules.js') }}"></script>
 <script src="{{ url_for('static', filename='auth-password-field.js') }}"></script>

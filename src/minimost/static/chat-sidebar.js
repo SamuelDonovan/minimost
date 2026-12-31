@@ -34,6 +34,8 @@ async function loadSidebar() {
       sidebarEntry("# " + c, c);
     });
 
+    globalThis.addRoomsSection?.(sb);
+
     sb.appendChild(document.createElement("hr"));
 
     // Private channels
@@ -93,6 +95,7 @@ async function loadSidebar() {
     // the /user_avatars fetch above resolved, so they show the real image
     // without waiting for a channel switch.
     refreshAvatarImages();
+    globalThis.checkWelcome?.();
   }
 }
 
@@ -363,6 +366,7 @@ function ensureNotifPermission() {
   if (_notifPermAsked) return;
   if (!nativeNotifEnabled || !("Notification" in globalThis)) return;
   if (Notification.permission !== "default") return;
+  if (globalThis.welcomePending?.("notifications")) return;
   _notifPermAsked = true;
   Notification.requestPermission().catch(() => {});
 }

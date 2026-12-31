@@ -53,6 +53,7 @@ The factory is responsible for:
      signalling routes.
    - :mod:`minimost.events` — the Server-Sent Events push stream.
    - :mod:`minimost.meetings` — meeting links.
+   - :mod:`minimost.rooms` — voice rooms.
    - :mod:`minimost.scheduled` — scheduled messages.
 
 5. Resetting all presence records to ``"offline"`` and all in-progress call

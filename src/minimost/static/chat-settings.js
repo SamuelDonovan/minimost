@@ -113,6 +113,7 @@ function applyPreferences(prefs) {
       font ?? (typeof CHAT_FONT_DEFAULT === "number" ? CHAT_FONT_DEFAULT : 14),
     );
   }
+  globalThis.applyWelcome?.(prefs);
 }
 
 // The colour theme lives on <html data-theme>; theme_script() in

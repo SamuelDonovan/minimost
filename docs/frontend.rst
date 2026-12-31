@@ -292,8 +292,41 @@ implementation details:
 - ``gg`` is a real chord: the first ``g`` arms a 500 ms timer and the second
   jumps to the top. Any other key in between abandons it, so a stray ``g``
   while reading scrollback no longer throws you to the oldest message.
-- ``Ctrl+J/Ctrl+K`` — cycle through the channel list by finding the current
-  channel's index in the sidebar and activating the next/previous sibling.
+- ``Ctrl+J`` — go to the next channel by finding the current one's index in the
+  sidebar.  ``Ctrl+K`` and ``Alt+↑/↓`` are handled in ``chat-palette.js``, in the
+  capture phase so that they also work while typing.
+
+Jump to…
+--------
+
+``chat-palette.js`` is the ``Ctrl+K`` box.  It has no index of its own: each time
+the query changes, ``paletteMatches()`` collects the conversations in the sidebar,
+the people in ``allUsers``, ``voiceRooms`` and ``PALETTE_ACTIONS``, and ranks them
+with ``fuzzySearch()``, names that start with the query first.  The last row
+always searches messages for it.  With no query it lists unread conversations and
+then ``recentChannels()``, which ``chat-drafts.js`` keeps in ``localStorage`` and
+clears on sign-out.
+
+Automatic Links
+---------------
+
+``_autoLink()`` runs last in ``_formatInline()``, on the text outside tags, links
+and inline code.  ``#name`` links to a public channel of that name, and the
+patterns of the ``auto_links`` setting link to its addresses.  A pattern the
+browser cannot compile is logged to the console and skipped.  These links get no
+preview, since a ticket number is usually behind a login.
+
+Pasted Code
+-----------
+
+``chat-paste.js`` lets a paste go in unchanged, and when ``looksLikeCode()`` says
+so offers to wrap it in a code block, with the language from
+``guessCodeLanguage()``.  Both look at no more than the first 200 lines.  The
+offer goes away once the pasted text has been sent, deleted or edited.
+
+Code blocks of five lines or more have line numbers.  Clicking one copies a link
+to that line, ``/m/<id>#L12``, or ``#b2L12`` in a message's second block.
+``revealLine()`` in ``chat-links.js`` finds the line once the message is shown.
 
 Reactions
 ---------
@@ -346,6 +379,8 @@ menu of labelled items, each saying who it affects:
 - **Pin to channel** (everyone sees it) / **Unpin from channel**
 - **Bookmark** (only you) / **Remove bookmark**
 - **Remind me…** / **Change reminder…**, which opens the reminder menu
+- **Copy link**, saying who can open it: "anyone here" for a public channel,
+  "members only" for a private channel or DM
 - **Mark unread from here**
 - **Delete message**, on your own messages only, last and in red
 
@@ -359,6 +394,27 @@ arms the delete for four seconds and turns the menu item into "Click again to
 delete"; a second request for the same message deletes it, and Shift+click
 deletes straight away. Visual mode's ``d d`` uses the same function with no
 item, and a toast instead.
+
+Links to a Message
+------------------
+
+``chat-links.js`` holds ``revealMessage(channel, id, ts)``, the jump that search
+results, pins, bookmarks, mentions and reminders share, and the message links
+built on it. A link is ``<origin>/m/<id>``; the server turns the ID into the
+channel and timestamp the jump needs.
+
+- **From outside**, ``GET /m/<id>`` serves the normal page with
+  ``PENDING_MESSAGE`` set. ``startConversation()`` then opens that conversation
+  *instead of* ``general``, so that two channels are never loading at once, and
+  the address bar goes back to ``/``.
+- **From inside**, one click handler on ``#chat`` catches plain clicks on
+  same-origin ``/m/<number>`` links, asks ``GET /message/<id>/location``, and
+  jumps in place. Modified clicks and links to other servers are left alone.
+
+A jump loads at most 20 pages of 100 messages beyond the first, about 2,100
+messages back. Past that it says the message is too far back to open, which is
+kept apart from its having been deleted and from a request that failed. Message
+links are not previewed.
 
 Pinned Messages
 ---------------
@@ -1277,6 +1333,23 @@ the link for as long as the call lasts, so a refresh offers the way back in.
 A link to this server's own ``/meet/`` in a message opens in the current tab, as
 a second tab would put the same person in the call twice; while a call is running
 the click is refused instead of dropping it.  Meeting links are not previewed.
+
+Voice Rooms
+-----------
+
+``chat-rooms.js`` draws the rooms and who is in them from the SSE ``rooms`` event.
+Joining asks ``POST /rooms/join`` for the room's call and hands over to
+``_enterCall()``.  The call starts minimized, above the message box.  Clicking
+another room moves you there; from a call or a meeting the click is refused.
+
+Welcome Checklist
+-----------------
+
+A new account starts with every step of ``WELCOME_STEPS`` in its ``welcome``
+preference, set at sign-up.  ``chat-welcome.js`` shows them above the message box
+and saves the list again as each is done.  Dismissing it saves an empty list.
+Accounts from before this have no such preference and see nothing.  While the
+notifications step is waiting, the page does not ask for that permission itself.
 
 Mobile Support
 --------------

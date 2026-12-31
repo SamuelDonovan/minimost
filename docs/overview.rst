@@ -94,6 +94,8 @@ Real-time Interaction
   two split 50/50, three or more tile in a grid.  Each tile shows an
   independent speaking-ring animation driven by per-participant voice activity
   detection, and your own microphone button shows a live input-level meter.
+- **Message links** — every message has an address, ``/m/<id>``, that opens its
+  conversation at that message for anyone who can already read it.
 - **Meeting links** — create a link that anyone with an account can use to join
   a voice and screen-share meeting, logging in or signing up on the way if they
   need to.  One person can wait there for the rest, and the link keeps working
@@ -239,6 +241,7 @@ Project Structure
         ├── auth.py                 # Authentication routes & utilities
         ├── calls.py                # Voice calling: lifecycle + WebRTC signalling
         ├── meetings.py             # Meeting links: create, revoke, join
+        ├── rooms.py                # Voice rooms: list, join
         ├── events.py               # Server-Sent Events push stream (GET /events)
         ├── stun.py                 # Bundled stdlib STUN server for LAN WebRTC
         ├── chat.py                 # Messaging routes & channel logic

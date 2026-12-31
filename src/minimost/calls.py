@@ -79,6 +79,8 @@ _SQL_LIVE_PARTICIPANT = _SQL_LIVE_ACCEPTED + " AND COALESCE(pr.last_seen, 0) >= 
 # A meeting call's channel is ``meeting:<id>``.  No message channel of that name
 # exists: it only ties the call to the meeting whose link people joined by.
 MEETING_PREFIX = "meeting:"
+# Likewise ``room:<name>`` for a voice room (see minimost.rooms).
+ROOM_PREFIX = "room:"
 
 _SQL_CALL_STATE = "SELECT state, channel FROM calls WHERE call_id = ?"
 _SQL_DELETE_SIGNALS = "DELETE FROM call_signals WHERE call_id = ?"
@@ -114,18 +116,22 @@ def _db():
     return db
 
 
-def _is_meeting(channel: str) -> bool:
-    """Return whether *channel* is a meeting rather than a chat channel."""
-    return channel.startswith(MEETING_PREFIX)
+def _is_open_call(channel: str) -> bool:
+    """Return whether *channel* is a meeting or voice room, not a chat channel.
+
+    People come and go in these: nobody is rung, one person alone is enough to
+    keep the call going, and there is no conversation to leave a notice in.
+    """
+    return channel.startswith((MEETING_PREFIX, ROOM_PREFIX))
 
 
 def _min_live_members(channel: str) -> int:
     """Return how many live members a call in *channel* needs to carry on.
 
-    An ordinary call needs two people.  A meeting is somewhere people arrive
+    An ordinary call needs two people.  An open call is somewhere people arrive
     one at a time, so a single person waiting there is enough.
     """
-    return 1 if _is_meeting(channel) else 2
+    return 1 if _is_open_call(channel) else 2
 
 
 def _format_duration(seconds: float) -> str:
@@ -245,8 +251,8 @@ def _finish_call(db, call_id: str, now: float, state: str = "ended") -> bool:
         "SELECT channel, initiator, answered_ts FROM calls WHERE call_id = ?",
         (call_id,),
     ).fetchone()
-    # A meeting has no channel in which anybody could read the notice.
-    if call and not _is_meeting(call["channel"]):
+    # A meeting or room has no channel in which anybody could read the notice.
+    if call and not _is_open_call(call["channel"]):
         _post_call_notice(call, now)
     return True
 
@@ -573,7 +579,7 @@ def active_call_for_channel():
 def admit_participant(db, call_id: str, user: str, now: float) -> dict:
     """Put *user* on a live call and make the call ``'active'``.
 
-    Shared by :func:`accept_call` and :func:`minimost.meetings.join_meeting`.
+    Shared by :func:`accept_call` and :func:`minimost.meetings.enter_open_call`.
     Whether the user is *allowed* on the call is the caller's to decide first.
 
     Does not commit — the caller owns the transaction.
@@ -644,7 +650,7 @@ def accept_call(call_id):
     :rtype: flask.Response (application/json)
     """
     # Imported lazily because meetings imports this module at load time.
-    from . import meetings
+    from . import meetings, rooms
 
     user = session["user"]
     now = time.time()
@@ -672,10 +678,9 @@ def accept_call(call_id):
             # invite them by hand.
             if user not in _participants_for_channel(call["channel"]):
                 return jsonify({"error": "not a participant in this call"}), 403
-        elif _is_meeting(call["channel"]):
-            refusal = meetings.admission_refusal(
-                db, call["channel"], call_id, user, now
-            )
+        elif _is_open_call(call["channel"]):
+            kind = rooms if call["channel"].startswith(ROOM_PREFIX) else meetings
+            refusal = kind.admission_refusal(db, call["channel"], call_id, user, now)
             if refusal:
                 return jsonify({"error": refusal[0]}), refusal[1]
 
@@ -736,7 +741,7 @@ def reject_call(call_id):
         if (
             pending_count == 0
             and accepted_others == 0
-            and not _is_meeting(call["channel"])
+            and not _is_open_call(call["channel"])
         ):
             _finish_call(db, call_id, now, state="rejected")
 

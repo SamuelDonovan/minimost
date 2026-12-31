@@ -125,6 +125,40 @@ def admission_refusal(db, channel: str, call_id: str, user: str, now: float):
     return None
 
 
+def enter_open_call(db, channel: str, user: str, now: float):
+    """Put *user* on the call in *channel*, starting one if nobody is there.
+
+    Shared by meetings and voice rooms (:mod:`minimost.rooms`).  The call is
+    created already ``'active'``, so nothing rings.  Whether the user may enter
+    at all is the caller's to decide first.
+
+    :param db: An open ``presence.db`` connection that already holds the write
+        lock, so two people joining at once cannot both find no call and each
+        create one, or both take the last place.  The caller commits.
+    :returns: What :func:`minimost.calls.admit_participant` returns plus
+        ``call_id`` and ``channel``, or ``None`` if the call is full.
+    """
+    calls._sweep_stale_calls(db)
+    call = db.execute(
+        "SELECT call_id FROM calls"
+        " WHERE channel = ? AND state IN ('ringing', 'active')",
+        (channel,),
+    ).fetchone()
+    if call:
+        call_id = call["call_id"]
+        if _is_full(db, call_id, user, now):
+            return None
+    else:
+        call_id = str(uuid.uuid4())
+        db.execute(
+            "INSERT INTO calls (call_id, channel, initiator, state, started_ts)"
+            " VALUES (?, ?, ?, 'active', ?)",
+            (call_id, channel, user, now),
+        )
+    admitted = calls.admit_participant(db, call_id, user, now)
+    return dict(admitted, call_id=call_id, channel=channel)
+
+
 @meetings_bp.route("/meetings", methods=["POST"])
 @auth.login_required
 @ratelimit.rate_limit(
@@ -324,29 +358,12 @@ def join_meeting(token):
         if not meeting:
             return jsonify({"error": _ERR_NOT_FOUND}), 404
 
-        calls._sweep_stale_calls(db)
         channel = calls.MEETING_PREFIX + str(meeting["id"])
-        call = db.execute(
-            "SELECT call_id FROM calls"
-            " WHERE channel = ? AND state IN ('ringing', 'active')",
-            (channel,),
-        ).fetchone()
-        if call:
-            call_id = call["call_id"]
-            if _is_full(db, call_id, user, now):
-                return jsonify({"error": _ERR_FULL}), 409
-        else:
-            call_id = str(uuid.uuid4())
-            db.execute(
-                "INSERT INTO calls (call_id, channel, initiator, state, started_ts)"
-                " VALUES (?, ?, ?, 'active', ?)",
-                (call_id, channel, user, now),
-            )
-        admitted = calls.admit_participant(db, call_id, user, now)
+        admitted = enter_open_call(db, channel, user, now)
+        if admitted is None:
+            return jsonify({"error": _ERR_FULL}), 409
         db.commit()
     finally:
         db.close()
 
-    return jsonify(
-        dict(admitted, call_id=call_id, channel=channel, title=meeting["title"])
-    )
+    return jsonify(dict(admitted, title=meeting["title"]))

@@ -1,5 +1,7 @@
 {
   "channels": ["general", "software", "firmware", "systems", "off-topic"],
+  "voice_rooms": ["Lounge", "Pairing"],
+  "auto_links": [],
   "image_retention_days": 30,
   "file_retention_days": 30,
   "message_retention_days": 770,

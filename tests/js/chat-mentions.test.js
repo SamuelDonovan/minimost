@@ -315,7 +315,7 @@ describe("mentions channel", () => {
   });
 
   test("_goToMention delegates to revealMessage with the message timestamp", () => {
-    // revealMessage (chat.html) is what loads whatever history stands between
+    // revealMessage (chat-links.js) is what loads whatever history stands between
     // the loaded page and the mention; the timestamp is how it knows how far.
     _goToMention("dm:alice:bob", 42, 1700);
     expect(global.revealMessage).toHaveBeenCalledWith("dm:alice:bob", 42, 1700);

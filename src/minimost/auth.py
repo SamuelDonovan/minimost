@@ -93,11 +93,11 @@ _DEFAULT_PASSWORD_MAX_AGE_DAYS = 60  # APSC-DV-002000
 # scales with input length).
 _MAX_PASSWORD_LEN = 1024
 
-# Where a signed-out visitor to a meeting link is sent once they are signed in.
-# Only a path of exactly this shape is ever remembered, so what is stored can
+# Where a signed-out visitor to a meeting or message link is sent once they are signed in.
+# Only a path of exactly these shapes is ever remembered, so what is stored can
 # never lead off the site.
 _PENDING_KEY = "_pending_path"
-_PENDING_PATH_RE = re.compile(r"/meet/[A-Za-z0-9_\-]{1,128}")
+_PENDING_PATH_RE = re.compile(r"/meet/[A-Za-z0-9_\-]{1,128}|/m/[0-9]{1,20}")
 _PENDING_SECONDS = 15 * 60
 
 auth_bp = Blueprint("auth", __name__)
@@ -351,7 +351,7 @@ def _seed_channel_history(_new_user: str) -> None:
 def redirect_to_login():
     """Send a visitor without a valid session to ``/login``.
 
-    When they were opening a meeting link, the path is kept in the signed
+    When they were opening a meeting or message link, the path is kept in the signed
     session so that :func:`_take_pending_path` can return them to it.  A
     ``next`` query parameter would have to be checked against open redirects
     and would be lost when somebody follows the link from the login page to
@@ -373,7 +373,7 @@ def _take_pending_path() -> str:
     Must run before :func:`_start_authenticated_session`, which clears the
     session.
 
-    :returns: The meeting path saved by :func:`redirect_to_login` within the
+    :returns: The path saved by :func:`redirect_to_login` within the
         last 15 minutes, or ``"/"``.
     :rtype: str
     """
@@ -1044,6 +1044,7 @@ def signup_post():
     # isn't buried under an unread count for every message ever posted. Done
     # before the greeting so the greeting itself lands as their one unread.
     chat.seed_read_state(username, now)
+    chat.start_welcome(username)
     chat.post_welcome_message(username)
 
     destination = _take_pending_path()

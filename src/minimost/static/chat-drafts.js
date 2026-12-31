@@ -9,6 +9,8 @@
 
 const _DRAFTS_KEY = `minimost:drafts:${CURRENT_USER}`;
 const _LAST_CHANNEL_KEY = `minimost:last-channel:${CURRENT_USER}`;
+const _RECENT_KEY = `minimost:recent:${CURRENT_USER}`;
+const _RECENT_MAX = 20;
 const _OUTBOX_KEY = `minimost:outbox:${CURRENT_USER}`;
 const _DRAFT_SAVE_DELAY_MS = 300;
 
@@ -57,6 +59,14 @@ function saveDraftNow() {
 
 function rememberChannel(ch) {
   writeStored(_LAST_CHANNEL_KEY, ch);
+  const recent = [ch, ...recentChannels().filter((c) => c !== ch)];
+  writeStored(_RECENT_KEY, recent.slice(0, _RECENT_MAX));
+}
+
+// Conversations opened lately, newest first, for the Ctrl+K list.
+function recentChannels() {
+  const recent = readStored(_RECENT_KEY, []);
+  return Array.isArray(recent) ? recent : [];
 }
 
 function lastChannel() {
@@ -68,7 +78,12 @@ function forgetDrafts() {
   clearTimeout(_draftTimer);
   // The page is about to go away, which would save the draft again.
   removeEventListener("pagehide", saveDraftNow);
-  for (const key of [_DRAFTS_KEY, _LAST_CHANNEL_KEY, _OUTBOX_KEY]) {
+  for (const key of [
+    _DRAFTS_KEY,
+    _LAST_CHANNEL_KEY,
+    _RECENT_KEY,
+    _OUTBOX_KEY,
+  ]) {
     try {
       localStorage.removeItem(key);
     } catch {
@@ -98,4 +113,5 @@ globalThis.scheduleDraftSave = scheduleDraftSave;
 globalThis.saveDraftNow = saveDraftNow;
 globalThis.rememberChannel = rememberChannel;
 globalThis.lastChannel = lastChannel;
+globalThis.recentChannels = recentChannels;
 globalThis.forgetDrafts = forgetDrafts;

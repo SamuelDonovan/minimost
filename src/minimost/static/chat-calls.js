@@ -262,11 +262,21 @@ function _channelLabel(ch) {
     );
   }
   if (_isMeeting(ch)) return meetingTitles[ch] || "Meeting";
+  if (_isRoom(ch)) return ch.slice("room:".length);
   return "#" + ch;
 }
 
 function _isMeeting(ch) {
   return !!ch?.startsWith("meeting:");
+}
+
+function _isRoom(ch) {
+  return !!ch?.startsWith("room:");
+}
+
+// Somewhere people come and go, so being the only one there is just waiting.
+function _isOpenCall(ch) {
+  return _isMeeting(ch) || _isRoom(ch);
 }
 
 // Drop a meeting's link from the address bar. Left there once the call is over,
@@ -293,7 +303,7 @@ function openIncomingCallUI(callData) {
     // it is coming from rather than only who started it.
     const label = _channelLabel(callData.channel);
     const named =
-      callData.channel?.startsWith("private:") || _isMeeting(callData.channel);
+      callData.channel?.startsWith("private:") || _isOpenCall(callData.channel);
     ctx.textContent = named ? `in ${label}` : "";
   }
 
@@ -576,7 +586,7 @@ function _callStatusText(specs) {
   const sharing = specs.filter((s) => s.kind === "screen").length;
   if (sharing > 1) return `${sharing} screens shared`;
   if (sharing === 1) return "Screen shared";
-  if (_isMeeting(activeCallChannel) && remoteParticipants.size === 0)
+  if (_isOpenCall(activeCallChannel) && remoteParticipants.size === 0)
     return "Waiting for others to join";
   return "Connected";
 }
@@ -699,6 +709,16 @@ function cycleCallLayout() {
 
 // Minimizing keeps the call running while handing the channel back — the whole
 // point of a call inside a chat app is being able to talk *and* type.
+// The minimized panel sits above the message box, which grows as you type.
+if (typeof ResizeObserver !== "undefined" && document.getElementById("input")) {
+  new ResizeObserver(([entry]) => {
+    document.documentElement.style.setProperty(
+      "--composer-height",
+      `${entry.target.offsetHeight}px`,
+    );
+  }).observe(document.getElementById("input"));
+}
+
 function toggleCallMinimized(force) {
   callMinimized = force === undefined ? !callMinimized : !!force;
   document
@@ -2220,6 +2240,7 @@ function _cleanupCall() {
   // If the others are still talking, offer the way back in immediately rather
   // than leaving a gap until the next push.
   void refreshActiveChannelCall();
+  globalThis.renderRooms?.();
 }
 
 function toggleAudioMute() {
@@ -2282,10 +2303,9 @@ function _callIsOverForUs(state, participants) {
 // Everyone else is gone but the call is still marked active — the other side's
 // browser died without ending it, so no /end will ever arrive. Don't sit in an
 // empty call with the timer running; hanging up locally also releases the
-// channel for the next call. A meeting is different: its link still works, so
-// being alone in one is just waiting for the others.
+// channel for the next call. Meetings and rooms are different (_isOpenCall).
 function _isStranded(others) {
-  return others === 0 && !_isMeeting(activeCallChannel);
+  return others === 0 && !_isOpenCall(activeCallChannel);
 }
 
 // Somebody answered the call we were placing.

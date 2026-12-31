@@ -55,7 +55,7 @@ from flask import (
     stream_with_context,
 )
 
-from . import auth, calls, chat, presence, ratelimit, scheduled
+from . import auth, calls, chat, presence, rooms, ratelimit, scheduled
 
 events_bp = Blueprint("events", __name__)
 
@@ -215,6 +215,9 @@ _GLOBAL_COLLECTORS = (
     # other open tabs and machines.
     ("preferences", 1.0, False, chat.get_preferences),
     ("incoming_calls", 1.0, True, calls.incoming_calls),
+    # Who is in each voice room. Time-driven too: somebody whose browser died is
+    # dropped when their heartbeat goes stale, and nothing is written then.
+    ("rooms", 1.0, True, rooms.list_rooms),
     # The account list, so a new sign-up reaches open tabs at once: member
     # counts, @mention pills and the DM picker all read from it.
     ("users", 2.0, False, chat.users),

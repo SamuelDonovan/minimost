@@ -234,6 +234,17 @@ describe("formatText()", () => {
       `/link_preview?url=${encodeURIComponent("https://b.example/")}`,
     );
   });
+  test("a message link is not previewed, but other numbered pages are", async () => {
+    expect(isMessageUrl("https://a.example:6767/m/4812")).toBe(true);
+    expect(isMessageUrl("https://a.example/m/4812/edit")).toBe(false);
+    expect(isMessageUrl("https://a.example/x/m/4812")).toBe(false);
+    const msg = document.createElement("div");
+    msg.innerHTML =
+      '<div class="text"><a href="https://a.example/m/4812">m</a></div>';
+    fetch.mockClear();
+    await attachPreview(msg);
+    expect(fetch).not.toHaveBeenCalled();
+  });
   test("plain text passes through untransformed", () => {
     expect(formatText("no markup")).toBe("no markup");
   });
@@ -920,13 +931,11 @@ describe("_handleCtrlKey()", () => {
     _handleCtrlKey(makeCtrlEvent("j"), false);
     expect(switchChannel).toHaveBeenCalledWith("random");
   });
-  test("ctrl+k in non-input switches to previous channel", () => {
-    const sidebar = document.getElementById("sidebar-dynamic");
-    sidebar.innerHTML =
+  test("ctrl+k is left to the Jump to box", () => {
+    document.getElementById("sidebar-dynamic").innerHTML =
       '<div data-channel="general">g</div><div data-channel="random">r</div>';
-    global.channel = "random";
     _handleCtrlKey(makeCtrlEvent("k"), false);
-    expect(switchChannel).toHaveBeenCalledWith("general");
+    expect(switchChannel).not.toHaveBeenCalled();
   });
   test("ctrl+j with empty sidebar does nothing", () => {
     document.getElementById("sidebar-dynamic").innerHTML = "";
@@ -1024,6 +1033,12 @@ describe("_handleVisualKey() action keys", () => {
     );
     await Promise.resolve();
     expect(showToast).toHaveBeenCalledWith("Message copied", "success");
+  });
+  test("l copies a link and keeps the selection", () => {
+    global.copyMessageLink = jest.fn();
+    _handleVisualKey(makeVimEvent("l"));
+    expect(copyMessageLink).toHaveBeenCalledWith("42");
+    expect(visualMsgId).toBe("42");
   });
   test("no-op when visualMsgId is null", () => {
     global.visualMsgId = null;
@@ -1407,7 +1422,7 @@ describe("withReadReceipt()", () => {
   test("sits in the corner of a trailing code block", () => {
     const html = withReadReceipt(formatText("```\nx\n```"), tick);
     expect(html).toMatch(
-      /<\/pre><span class="code-block-receipt"><span class="read-receipt">✓<\/span><\/span><\/div>$/,
+      /<\/pre><\/div><span class="code-block-receipt"><span class="read-receipt">✓<\/span><\/span><\/div>$/,
     );
   });
   test("a list followed by text puts it after the text", () => {
@@ -1475,5 +1490,128 @@ describe("search terms", () => {
 
   test("finds whole words, not scattered letters", () => {
     expect(findTermIndices(["DMA"], "a dma mad")).toEqual([2, 3, 4]);
+  });
+});
+
+// ── startConversation ─────────────────────────────────────────────────────────
+describe("startConversation()", () => {
+  const stubs = {};
+
+  beforeEach(() => {
+    for (const name of [
+      "takePendingMessage",
+      "revealMessage",
+      "connectEvents",
+      "refreshPins",
+      "updateMembersCount",
+      "fetchMessages",
+    ]) {
+      stubs[name] = global[name];
+      global[name] = jest.fn(() => Promise.resolve());
+    }
+    global.channel = "general";
+    global.setChannel = (c) => (global.channel = c);
+    if (!document.getElementById("chan")) {
+      const chan = document.createElement("span");
+      chan.id = "chan";
+      document.body.append(chan);
+    }
+  });
+
+  afterEach(() => Object.assign(global, stubs));
+
+  test("starts in general without a link", async () => {
+    takePendingMessage.mockReturnValue(null);
+    await startConversation(Promise.resolve());
+    expect(fetchMessages).toHaveBeenCalledTimes(1);
+    expect(refreshPins).toHaveBeenCalledTimes(1);
+    expect(connectEvents).toHaveBeenCalledTimes(1);
+    expect(revealMessage).not.toHaveBeenCalled();
+  });
+
+  test("still connects when the first page fails", async () => {
+    takePendingMessage.mockReturnValue(null);
+    fetchMessages.mockRejectedValue(new Error("offline"));
+    await startConversation(Promise.resolve());
+    expect(connectEvents).toHaveBeenCalledTimes(1);
+  });
+
+  test("a link elsewhere replaces general, once names are known", async () => {
+    takePendingMessage.mockReturnValue({ id: 9, channel: "private:3", ts: 5 });
+    let sidebarLoaded;
+    const done = startConversation(new Promise((r) => (sidebarLoaded = r)));
+    await Promise.resolve();
+    expect(revealMessage).not.toHaveBeenCalled();
+    sidebarLoaded();
+    await done;
+    expect(revealMessage).toHaveBeenCalledWith("private:3", 9, 5);
+    // revealMessage() loads its own channel; loading general too would race it.
+    expect(fetchMessages).not.toHaveBeenCalled();
+    expect(connectEvents).not.toHaveBeenCalled();
+  });
+
+  test("a link elsewhere opens even if the sidebar fails", async () => {
+    takePendingMessage.mockReturnValue({ id: 9, channel: "software", ts: 5 });
+    await startConversation(Promise.reject(new Error("offline")));
+    expect(revealMessage).toHaveBeenCalledWith("software", 9, 5);
+  });
+
+  test("a link into general loads it as usual and jumps", async () => {
+    takePendingMessage.mockReturnValue({ id: 9, channel: "general", ts: 5 });
+    await startConversation(Promise.resolve());
+    expect(revealMessage).toHaveBeenCalledWith("general", 9, 5);
+    expect(fetchMessages).toHaveBeenCalledTimes(1);
+    expect(connectEvents).toHaveBeenCalledTimes(1);
+  });
+});
+
+// ── Automatic links and line numbers ─────────────────────────────────────────
+describe("automatic links", () => {
+  beforeAll(() => {
+    global.PUBLIC_CHANNELS = ["general"];
+    global._autoLinks = _compileAutoLinks([
+      { pattern: "TICKET-\\d+", url: "https://t.example/$0" },
+    ]);
+  });
+  afterAll(() => {
+    delete global.PUBLIC_CHANNELS;
+    global._autoLinks = [];
+  });
+
+  test("a ticket number becomes a link", () => {
+    expect(formatText("see TICKET-12, ok")).toContain(
+      'href="https://t.example/TICKET-12"',
+    );
+  });
+  test.each(["XTICKET-12", "TICKET-12-draft", "`TICKET-12`"])(
+    "%s is left alone",
+    (text) => {
+      expect(formatText(text)).not.toContain("t.example");
+    },
+  );
+  test("nothing inside another link is touched", () => {
+    const html = formatText("https://x.example/a/TICKET-1");
+    expect(html.match(/<a /g)).toHaveLength(1);
+  });
+  test("#name links to a public channel of that name only", () => {
+    const html = formatText("#general and #nope");
+    expect(html).toContain('data-channel="general"');
+    expect(html).not.toContain('data-channel="nope"');
+  });
+  test("a pattern that is not valid is skipped", () => {
+    const log = jest.spyOn(console, "error").mockImplementation(() => {});
+    expect(_compileAutoLinks([{ pattern: "([", url: "https://x/" }])).toEqual(
+      [],
+    );
+    expect(log).toHaveBeenCalled();
+    log.mockRestore();
+  });
+});
+
+describe("code line numbers", () => {
+  const block = (lines) => formatText("```\n" + "x\n".repeat(lines) + "```");
+  test("only longer blocks have them", () => {
+    expect(block(4)).not.toContain("msg-code-numbers");
+    expect(block(5).match(/data-line=/g)).toHaveLength(5);
   });
 });

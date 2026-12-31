@@ -51,10 +51,15 @@ Navigation
    * - ``gg``
      - Jump to the top of the chat (oldest messages). Press ``g`` twice
        within 500 ms.
-   * - ``Ctrl + J``
-     - Switch to the next channel in the sidebar (wraps around).
    * - ``Ctrl + K``
-     - Switch to the previous channel in the sidebar (wraps around).
+     - Open **Jump to…**: type part of a name to go to a person, channel, voice
+       room or action, or to search messages for what you typed. With nothing
+       typed it lists unread conversations, then recent ones. Works while typing.
+   * - ``Alt + ↑`` / ``Alt + ↓``
+     - Switch to the previous / next conversation in the sidebar (wraps
+       around). Works while typing.
+   * - ``Ctrl + J``
+     - Switch to the next conversation in the sidebar (wraps around).
 
 Search and DMs
 --------------
@@ -142,6 +147,10 @@ one message is highlighted and the following keys act on it directly.
    * - ``y``
      - Copy the highlighted message to the clipboard, as it was typed —
        formatting markers intact and without the read receipt.
+   * - ``l``
+     - Copy a link to the highlighted message. It opens the conversation at that
+       message, for people who can already read it. The selection stays put
+       afterwards.
    * - ``e``
      - Open the emoji reaction picker for the highlighted message.
    * - ``p``
@@ -162,9 +171,10 @@ Tips
 ----
 
 - Keyboard shortcuts are disabled when a modal is open or when the message
-  input has focus (except ``Esc``, ``Enter``, and ``Shift+Enter``).
-- ``Ctrl+J`` and ``Ctrl+K`` cycle through both public channels and DM
-  conversations in sidebar order.
+  input has focus (except ``Esc``, ``Enter``, ``Shift+Enter``, ``Ctrl+K`` and
+  ``Alt+↑/↓``).
+- ``Alt+↑/↓`` and ``Ctrl+J`` cycle through channels and DM conversations in
+  sidebar order.
 - The ``gg`` chord has a 500 ms window — type both ``g`` presses quickly.
 - Font size can be adjusted with ``Ctrl + mouse scroll`` (desktop) or pinch
   gesture (mobile). The preference is saved to your account, so it follows

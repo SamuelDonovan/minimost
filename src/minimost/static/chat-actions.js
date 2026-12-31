@@ -14,6 +14,7 @@
 const CLICK_ACTIONS = new Map(
   Object.entries({
     acceptCall: () => acceptCall(),
+    acceptPasteOffer: () => acceptPasteOffer(),
     askLeaveChannel: () => askLeaveChannel(),
     attachFile: () => fileInput.click(),
     cancelChangePassword: () => cancelChangePassword(),
@@ -34,8 +35,10 @@ const CLICK_ACTIONS = new Map(
     closeStatusEditor: () => closeStatusEditor(),
     closeUsersModal: () => closeUsersModal(),
     confirmDelete: () => confirmDelete(),
+    dismissWelcome: () => dismissWelcome(),
     cycleCallLayout: () => cycleCallLayout(),
     endCall: () => endCall(),
+    hidePasteOffer: () => hidePasteOffer(),
     formatMsg: (event, el) => formatMsg(el.dataset.marker),
     joinActiveCall: () => joinActiveCall(),
     jumpToLatest: () => jumpToLatest(),
@@ -48,6 +51,7 @@ const CLICK_ACTIONS = new Map(
       closeSidebar();
       openHelp();
     },
+    openPalette: () => openPalette(),
     openRenameChannel: () => openRenameChannel(),
     openScheduleMenu: (event) => openScheduleMenu(event),
     openSettings: () => openSettings(),
@@ -111,8 +115,10 @@ document
 const MSG_ACTIONS = new Map(
   Object.entries({
     "copy-code": (event, el) => copyCodeBlock(el),
+    "copy-line": (event, el) => void copyLineLink(el),
     edit: (event, el, id) => startEdit(id),
     jump: (event, el, id) => scrollToMsg(id),
+    "open-channel": (event, el) => switchChannel(el.dataset.channel),
     menu: (event, el, id) => openMsgMenu(id, event),
     react: (event, el, id) => openReactionPicker(id, event),
     reply: (event, el, id) => startReply(id),

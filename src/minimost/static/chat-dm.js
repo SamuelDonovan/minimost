@@ -374,6 +374,14 @@ document.getElementById("dm-start").onclick = () => {
     return;
   }
 
+  resetDmModal();
+  closeDmModal();
+  openDirectMessage(users);
+};
+
+// Open the conversation between the current user and *others*, new or not.
+function openDirectMessage(others) {
+  const users = [...new Set([...others, CURRENT_USER])];
   // Sort by code unit, NOT localeCompare: the server canonicalises the same
   // channel with Python's sorted() (chat.normalize_dm), which orders by code
   // point — so "Bob" sorts before "alice". A locale-aware collation would put
@@ -386,17 +394,13 @@ document.getElementById("dm-start").onclick = () => {
   });
 
   const dmChannel = "dm:" + users.join(":");
-
-  resetDmModal();
-  closeDmModal();
-
   addPendingDm(dmChannel);
   refreshDMs();
 
   switchChannel(dmChannel);
 
   focusMessageInput();
-};
+}
 
 async function closeDm(dmChannel) {
   const resp = await fetch("/dms/close", {

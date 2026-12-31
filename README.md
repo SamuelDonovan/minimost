@@ -92,6 +92,7 @@ _Full-text message search with highlighted results._
 - 🔖 **Private bookmarks** — save any message for yourself. Bookmarks are private: only you ever see them, and one list gathers them from every channel and DM, so you can jump back to anything you saved.
 - 🕒 **Scheduled messages** — write a message now and have it sent later: click the clock beside Send and pick a time. It waits at the bottom of the conversation where only you can see it, clearly marked as not sent yet, and you can move or cancel it. You don't need to be online when it goes out, and if the server is down at that moment the message is sent as soon as it is back. Everyone can see that it was scheduled.
 - ⏰ **Reminders** — choose **⋯ → Remind me…** on any message to be reminded about it later: in 20 minutes, in an hour, tomorrow morning, next week, or any date and time you pick. When the time comes you get a notification that jumps straight to the message. Only you are reminded; nobody else is told.
+- 🔗 **Message links** — choose **⋯ → Copy link** on any message to get an address that opens the conversation right there: paste it in a ticket, a commit or another channel. A link works only for people who can already read the message, even if they have to log in first.
 - 👀 **Presence, status & @mentions** — see who's online, watch the typing dots, and ping the right person with an @mention (or `@everyone` / `@here` for the whole channel). Set a status message with an emoji ("In a meeting", "Out sick") that clears itself after a time you choose. Mentions alert you with a sound and desktop notification even while the tab is focused, and read receipts show who's seen your messages.
 - 📬 **Unread tracking** — channels with new messages stand out in the sidebar, and you can mark a message unread to come back to it later.
 - 📞 **Voice & screen sharing** — jump on a call or share your screen right from the chat in any DM or private channel. Calls grow into group calls with the in-call "Add person" button, and participant tiles reflow automatically with live speaking indicators.
@@ -335,6 +336,8 @@ The shipped file:
   "max_avatar_size_mb": 5,
   "max_emoji_size_kb": 512,
   "stun_port": 3478,
+  "voice_rooms": ["Lounge", "Pairing"],
+  "auto_links": [],
   "meetings_enabled": true,
   "meeting_max_participants": 10,
   "max_login_attempts": 5,
@@ -366,33 +369,35 @@ MiniMost bounds disk usage two complementary ways: **age-based** retention delet
 
 MiniMost also includes built-in **denial-of-service throttles** (no external dependency): per-IP/per-user [rate limits](docs/security.rst) on abuse-prone routes (login, signup, message send, uploads) and a cap on concurrent live-update streams per user. They are generous enough that normal use never trips them; tune or disable them with the `rate_limit_enabled`, `max_event_streams_per_user`, and `rate_limits` keys.
 
-| Key                          | Shipped value | Description                                                                                                                                |
-| ---------------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `channels`                   | five channels | Public channel names shown in the sidebar, in order. If the key is missing, just `general`. Restart required.                              |
-| `image_retention_days`       | `30`          | Days before image attachments (GIFs included) are deleted. No restart needed.                                                              |
-| `file_retention_days`        | `30`          | Days before other attachments are deleted. No restart needed.                                                                              |
-| `message_retention_days`     | `770`         | Days before messages are permanently deleted. No restart needed.                                                                           |
-| `max_message_db_size_mb`     | `1024`        | Size cap (MB) for the message database; the heaviest sender's oldest messages go first. `0` disables. No restart needed.                   |
-| `max_upload_dir_size_mb`     | `2048`        | Size cap (MB) for all stored attachments together; the heaviest uploader's oldest files go first. `0` disables. No restart needed.         |
-| `max_upload_size_mb`         | `25`          | Largest single attachment, in MB. Restart required.                                                                                        |
-| `max_avatar_size_mb`         | `5`           | Largest profile picture upload, in MB. Restart required.                                                                                   |
-| `max_emoji_size_kb`          | `512`         | Largest custom emoji image, in KB. Restart required.                                                                                       |
-| `stun_port`                  | `3478`        | UDP port of the bundled STUN server used by calls and screen sharing (`1`–`65535`). Restart required.                                      |
-| `meetings_enabled`           | `true`        | Whether meeting links can be created and used. `false` turns them all off. No restart needed.                                              |
-| `meeting_max_participants`   | `10`          | Most people in one meeting (at least 2). Everyone connects to everyone else, so raise it with care. No restart needed.                     |
-| `max_login_attempts`         | `5`           | Failed logins in a row before an account is locked. `0` disables lockout. No restart needed.                                               |
-| `lockout_duration_minutes`   | `15`          | How long a locked account stays locked. No restart needed.                                                                                 |
-| `password_min_length`        | `15`          | Minimum password length. Can be raised, never lowered below 15. No restart needed.                                                         |
-| `password_history_count`     | `5`           | How many previous passwords can't be reused. `0` disables. No restart needed.                                                              |
-| `password_min_age_hours`     | `0`           | Hours before a user may change their password again. `0` disables. No restart needed.                                                      |
-| `password_max_age_days`      | `0`           | Days before a password expires. `0` disables. No restart needed.                                                                           |
-| `session_idle_minutes`       | `20160`       | Minutes of inactivity before a user is signed out (two weeks). `0` disables. Restart required.                                             |
-| `audit_log_max_size_mb`      | `10`          | Rotate the security audit log at this size. `0` disables. Restart required.                                                                |
-| `audit_log_max_age_days`     | `30`          | Rotate the security audit log after this many days. `0` disables. Restart required.                                                        |
-| `audit_log_backups`          | `12`          | Rotated audit logs to keep. `0` keeps all. Takes effect at the next rotation.                                                              |
-| `rate_limit_enabled`         | `true`        | Master switch for the built-in DoS throttles (request rate limits and the live-update stream cap). Restart required.                       |
-| `max_event_streams_per_user` | `12`          | Live-update (`/events`) streams one user may hold open; more get `429`. No restart needed.                                                 |
-| `rate_limits`                | _(see above)_ | Per-route limits as `{action: [max, window_seconds]}`. Omitted actions keep their default; exceeding one returns `429`. No restart needed. |
+| Key                          | Shipped value           | Description                                                                                                                                |
+| ---------------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `channels`                   | five channels           | Public channel names shown in the sidebar, in order. If the key is missing, just `general`. Restart required.                              |
+| `image_retention_days`       | `30`                    | Days before image attachments (GIFs included) are deleted. No restart needed.                                                              |
+| `file_retention_days`        | `30`                    | Days before other attachments are deleted. No restart needed.                                                                              |
+| `message_retention_days`     | `770`                   | Days before messages are permanently deleted. No restart needed.                                                                           |
+| `max_message_db_size_mb`     | `1024`                  | Size cap (MB) for the message database; the heaviest sender's oldest messages go first. `0` disables. No restart needed.                   |
+| `max_upload_dir_size_mb`     | `2048`                  | Size cap (MB) for all stored attachments together; the heaviest uploader's oldest files go first. `0` disables. No restart needed.         |
+| `max_upload_size_mb`         | `25`                    | Largest single attachment, in MB. Restart required.                                                                                        |
+| `max_avatar_size_mb`         | `5`                     | Largest profile picture upload, in MB. Restart required.                                                                                   |
+| `max_emoji_size_kb`          | `512`                   | Largest custom emoji image, in KB. Restart required.                                                                                       |
+| `stun_port`                  | `3478`                  | UDP port of the bundled STUN server used by calls and screen sharing (`1`–`65535`). Restart required.                                      |
+| `voice_rooms`                | `["Lounge", "Pairing"]` | Always-open voice rooms in the sidebar. `[]` removes them. No restart needed.                                                              |
+| `auto_links`                 | `[]`                    | Patterns to turn into links, such as ticket numbers and commit hashes. See the configuration docs for examples. No restart needed.         |
+| `meetings_enabled`           | `true`                  | Whether meeting links can be created and used. `false` turns them all off. No restart needed.                                              |
+| `meeting_max_participants`   | `10`                    | Most people in one meeting (at least 2). Everyone connects to everyone else, so raise it with care. No restart needed.                     |
+| `max_login_attempts`         | `5`                     | Failed logins in a row before an account is locked. `0` disables lockout. No restart needed.                                               |
+| `lockout_duration_minutes`   | `15`                    | How long a locked account stays locked. No restart needed.                                                                                 |
+| `password_min_length`        | `15`                    | Minimum password length. Can be raised, never lowered below 15. No restart needed.                                                         |
+| `password_history_count`     | `5`                     | How many previous passwords can't be reused. `0` disables. No restart needed.                                                              |
+| `password_min_age_hours`     | `0`                     | Hours before a user may change their password again. `0` disables. No restart needed.                                                      |
+| `password_max_age_days`      | `0`                     | Days before a password expires. `0` disables. No restart needed.                                                                           |
+| `session_idle_minutes`       | `20160`                 | Minutes of inactivity before a user is signed out (two weeks). `0` disables. Restart required.                                             |
+| `audit_log_max_size_mb`      | `10`                    | Rotate the security audit log at this size. `0` disables. Restart required.                                                                |
+| `audit_log_max_age_days`     | `30`                    | Rotate the security audit log after this many days. `0` disables. Restart required.                                                        |
+| `audit_log_backups`          | `12`                    | Rotated audit logs to keep. `0` keeps all. Takes effect at the next rotation.                                                              |
+| `rate_limit_enabled`         | `true`                  | Master switch for the built-in DoS throttles (request rate limits and the live-update stream cap). Restart required.                       |
+| `max_event_streams_per_user` | `12`                    | Live-update (`/events`) streams one user may hold open; more get `429`. No restart needed.                                                 |
+| `rate_limits`                | _(see above)_           | Per-route limits as `{action: [max, window_seconds]}`. Omitted actions keep their default; exceeding one returns `429`. No restart needed. |
 
 The [configuration docs](https://minimost.readthedocs.io/en/latest/configuration.html) explain each key in full, including the [STIG](https://minimost.readthedocs.io/en/latest/stig_compliance.html) values for the password and session keys.
 
@@ -414,17 +419,18 @@ When editing a message, `Enter` saves, the same as sending. If you set **Enter k
 
 ### Navigation
 
-| Key                     | Action                  |
-| ----------------------- | ----------------------- |
-| `i`                     | Focus message input     |
-| `o`                     | Start a new DM          |
-| `/` or `f`              | Search messages         |
-| `j` / `k`               | Scroll down / up        |
-| `d` / `u`               | Scroll down / up (2×)   |
-| `G`                     | Jump to bottom          |
-| `gg`                    | Jump to top             |
-| `Ctrl + J` / `Ctrl + K` | Next / previous channel |
-| `?`                     | Open help menu          |
+| Key                   | Action                                      |
+| --------------------- | ------------------------------------------- |
+| `i`                   | Focus message input                         |
+| `o`                   | Start a new DM                              |
+| `/` or `f`            | Search messages                             |
+| `j` / `k`             | Scroll down / up                            |
+| `d` / `u`             | Scroll down / up (2×)                       |
+| `G`                   | Jump to bottom                              |
+| `gg`                  | Jump to top                                 |
+| `Ctrl + K`            | Jump to any person, channel, room or action |
+| `Alt + ↑` / `Alt + ↓` | Previous / next conversation                |
+| `?`                   | Open help menu                              |
 
 ### Visual Mode
 
@@ -439,6 +445,7 @@ Press `v` in normal mode (input unfocused) to enter visual mode, which highlight
 | `c`       | Edit highlighted message                        |
 | `o`       | Reply to highlighted message                    |
 | `y`       | Copy highlighted message text to clipboard      |
+| `l`       | Copy a link to the highlighted message          |
 | `e`       | React to highlighted message with emoji         |
 | `p`       | Pin / unpin highlighted message (public)        |
 | `b`       | Bookmark / un-bookmark message (private)        |

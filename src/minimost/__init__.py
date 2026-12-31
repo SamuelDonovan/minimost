@@ -62,6 +62,7 @@ from .calls import calls_bp
 from .chat import chat_bp
 from .events import events_bp
 from .meetings import meetings_bp
+from .rooms import rooms_bp
 from .paths import data_dir, settings_file
 from .presence import presence_bp
 from .scheduled import scheduled_bp, start_dispatcher
@@ -112,6 +113,7 @@ _PASSIVE_ENDPOINTS = frozenset(
         "calls.get_signals",
         "calls.call_state",
         "calls.get_share_signals",
+        "rooms.list_rooms",
     }
 )
 
@@ -545,7 +547,8 @@ def _signal_state_change(response):
     if (
         request.method in ("POST", "PUT", "PATCH", "DELETE")
         and response.status_code < 400
-        and request.blueprint in ("chat", "presence", "calls", "meetings", "scheduled")
+        and request.blueprint
+        in ("chat", "presence", "calls", "meetings", "rooms", "scheduled")
         and not g.get("skip_event_signal")
     ):
         presence.bump_event_signal()
@@ -667,6 +670,7 @@ def create_app():
        :data:`chat_bp <minimost.chat.chat_bp>`,
        :data:`events_bp <minimost.events.events_bp>`,
        :data:`meetings_bp <minimost.meetings.meetings_bp>`,
+       :data:`rooms_bp <minimost.rooms.rooms_bp>`,
        :data:`presence_bp <minimost.presence.presence_bp>`, and
        :data:`scheduled_bp <minimost.scheduled.scheduled_bp>`.
     6. **Start the background threads** — the STUN server, the retention cleanup
@@ -763,6 +767,7 @@ def create_app():
     app.register_blueprint(chat_bp)
     app.register_blueprint(events_bp)
     app.register_blueprint(meetings_bp)
+    app.register_blueprint(rooms_bp)
     app.register_blueprint(presence_bp)
     app.register_blueprint(scheduled_bp)
 
