@@ -1041,6 +1041,7 @@ select {
      without inheriting the preceding message's bottom margin. */
   margin: 6px 0 0;
   font-family: var(--font-ui);
+  transition: background 0.2s;
 }
 /* "New messages" rule marking where the user left off. Deliberately warmer
    than the date dividers so the two don't read as the same thing. */
@@ -1208,9 +1209,6 @@ select {
 }
 /* Flashed on the message a jump lands on (scrollToMsg). After the mentioned and
    selected states, which it has to show through. */
-.msg {
-  transition: background 0.2s;
-}
 .msg.jump-target {
   background: var(--bg-selected);
 }

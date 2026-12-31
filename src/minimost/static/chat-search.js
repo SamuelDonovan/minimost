@@ -357,7 +357,10 @@ function _compileAutoLinks(entries) {
   for (const { pattern, url } of entries) {
     try {
       // Whole words only: TICKET-12 is not in XTICKET-12 or TICKET-12-draft.
-      const re = new RegExp(`(?<![\\w/#-])(?:${pattern})(?![\\w-])`, "g");
+      const re = new RegExp(
+        String.raw`(?<![\w/#-])(?:${pattern})(?![\w-])`,
+        "g",
+      );
       compiled.push({ re, url });
     } catch (err) {
       console.error("Ignoring an auto_links pattern:", pattern, err.message);
@@ -462,8 +465,12 @@ function _formatEmphasis(safe) {
 }
 
 // [text](https://…), or a code span, which is matched only to step over it.
-const _TEXT_LINK_REGEX =
-  /`[^`\n]+`|\[([^[\]\n]+)\]\((https?:\/\/[^\s()<>]+(?:\([^\s()<>]*\)[^\s()<>]*)*)\)/gi;
+// The address may hold brackets of its own, in pairs: /wiki/Orbit_(disambiguation)
+const _LINK_ADDRESS = String.raw`https?:\/\/[^\s()<>]+(?:\([^\s()<>]*\)[^\s()<>]*)*`;
+const _TEXT_LINK_REGEX = new RegExp(
+  "`[^`\n]+`|" + String.raw`\[([^[\]\n]+)\]\((${_LINK_ADDRESS})\)`,
+  "gi",
+);
 
 // Inline formatting of already-escaped text: links with their own text, code
 // spans, emphasis, bare links and @mention pills, in that order.

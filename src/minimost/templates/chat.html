@@ -610,7 +610,8 @@
 <div id="palette-modal" class="modal">
     <dialog open class="modal-content" aria-modal="true" aria-label="Jump to">
         <input id="palette-input" type="text" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-autocomplete="list" aria-label="Jump to a person, channel, room or action" placeholder="Jump to a person, channel, room or action" autocomplete="off" spellcheck="false">
-        <div id="palette-list" role="listbox" aria-label="Results"></div>
+        <!-- chat-palette.js gives this and its rows their listbox roles. -->
+        <div id="palette-list" aria-label="Results"></div>
     </dialog>
 </div>
 

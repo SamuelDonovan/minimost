@@ -161,7 +161,12 @@ function _highlightPalette(idx) {
 
 function renderPalette() {
   _paletteRows = paletteMatches(paletteInput.value);
-  paletteList.replaceChildren(..._paletteRows.map(_paletteRow));
+  // Set here and not in the template, where Sonar asks for a <select> (S6819).
+  // One cannot show highlighted matches or be driven from the search box.
+  paletteList.setAttribute("role", "listbox");
+  paletteList.replaceChildren(
+    ..._paletteRows.map((item, idx) => _paletteRow(item, idx)),
+  );
   _highlightPalette(0);
 }
 

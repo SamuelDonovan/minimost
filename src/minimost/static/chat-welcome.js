@@ -127,8 +127,10 @@ function renderWelcome() {
 // Take off the steps that were done somewhere else, such as in Settings.
 function checkWelcome() {
   if (!_welcomeLeft?.length) return;
-  const done = WELCOME_STEPS.filter((s) => s.done?.()).map((s) => s.id);
-  const left = _welcomeLeft.filter((id) => !done.includes(id));
+  const done = new Set(
+    WELCOME_STEPS.filter((s) => s.done?.()).map((s) => s.id),
+  );
+  const left = _welcomeLeft.filter((id) => !done.has(id));
   if (left.length === _welcomeLeft.length) return;
   _welcomeLeft = left;
   _saveWelcome();

@@ -97,7 +97,7 @@ _MAX_PASSWORD_LEN = 1024
 # Only a path of exactly these shapes is ever remembered, so what is stored can
 # never lead off the site.
 _PENDING_KEY = "_pending_path"
-_PENDING_PATH_RE = re.compile(r"/meet/[A-Za-z0-9_\-]{1,128}|/m/[0-9]{1,20}")
+_PENDING_PATH_RE = re.compile(r"/meet/[\w-]{1,128}|/m/\d{1,20}", re.ASCII)
 _PENDING_SECONDS = 15 * 60
 
 auth_bp = Blueprint("auth", __name__)

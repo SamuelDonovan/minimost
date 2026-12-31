@@ -58,27 +58,54 @@ function _isCodeLine(raw) {
 const _startsWith = (list) => (line) =>
   list.split("|").some((start) => line.startsWith(start));
 const _LANGUAGE_SIGNS = [
-  ["diff", _startsWith("diff --git |@@ -")],
-  ["bash", _startsWith("#!/bin/|#!/usr/bin/env bash|#!/usr/bin/env sh")],
-  ["cpp", (l) => l.includes("std::") || /^#include <\w+>/.test(l)],
-  [
-    "c",
-    (l) =>
+  { lang: "diff", sign: _startsWith("diff --git |@@ -") },
+  {
+    lang: "bash",
+    sign: _startsWith("#!/bin/|#!/usr/bin/env bash|#!/usr/bin/env sh"),
+  },
+  {
+    lang: "cpp",
+    sign: (l) => l.includes("std::") || /^#include <\w+>/.test(l),
+  },
+  {
+    lang: "c",
+    sign: (l) =>
       _startsWith("#include |#define |#ifdef |#ifndef ")(l) ||
       /\bint\d+_t\b/.test(l),
-  ],
-  ["go", (l) => /^package \w+$|^func [\w(]|\w := /.test(l)],
-  ["rust", (l) => /^(?:pub )?fn \w|^let mut |^impl[ <]/.test(l)],
-  ["java", (l) => /^(?:public|private) (?:static|final|class|void) /.test(l)],
-  ["python", _isPythonLine],
-  ["vhdl", (l) => /^(?:entity|architecture) \w+ (?:is|of)\b/i.test(l)],
-  ["verilog", (l) => /^(?:module \w|endmodule|always ?@|always_ff)/.test(l)],
-  ["cmake", _startsWith("cmake_minimum_required|add_executable(|target_")],
-  ["typescript", (l) => /^(?:export )?(?:interface|type) \w/.test(l)],
-  ["javascript", (l) => /^(?:const|let|var) \w|=> |^function /.test(l)],
-  ["html", (l) => /^<(?:!doctype|html|div|span|head|body|script)\b/i.test(l)],
-  ["xml", (l) => /^<[?\w][^>]*>/.test(l)],
-  ["bash", _startsWith("sudo |export |cd |echo |git |pip |apt ")],
+  },
+  { lang: "go", sign: (l) => /^package \w+$|^func [\w(]|\w := /.test(l) },
+  { lang: "rust", sign: (l) => /^(?:pub )?fn \w|^let mut |^impl[ <]/.test(l) },
+  {
+    lang: "java",
+    sign: (l) => /^(?:public|private) (?:static|final|class|void) /.test(l),
+  },
+  { lang: "python", sign: _isPythonLine },
+  {
+    lang: "vhdl",
+    sign: (l) => /^(?:entity|architecture) \w+ (?:is|of)\b/i.test(l),
+  },
+  {
+    lang: "verilog",
+    sign: (l) => /^(?:module \w|endmodule|always ?@|always_ff)/.test(l),
+  },
+  {
+    lang: "cmake",
+    sign: _startsWith("cmake_minimum_required|add_executable(|target_"),
+  },
+  {
+    lang: "typescript",
+    sign: (l) => /^(?:export )?(?:interface|type) \w/.test(l),
+  },
+  {
+    lang: "javascript",
+    sign: (l) => /^(?:const|let|var) \w|=> |^function /.test(l),
+  },
+  {
+    lang: "html",
+    sign: (l) => /^<(?:!doctype|html|div|span|head|body|script)\b/i.test(l),
+  },
+  { lang: "xml", sign: (l) => /^<[?\w][^>]*>/.test(l) },
+  { lang: "bash", sign: _startsWith("sudo |export |cd |echo |git |pip |apt ") },
 ];
 
 function _isPythonLine(line) {
@@ -107,7 +134,7 @@ function _isJson(text) {
 function guessCodeLanguage(text) {
   if (_isJson(text)) return "json";
   const lines = _scanLines(text).map((line) => line.trim());
-  return _LANGUAGE_SIGNS.find(([, sign]) => lines.some(sign))?.[0] ?? "";
+  return _LANGUAGE_SIGNS.find(({ sign }) => lines.some(sign))?.lang ?? "";
 }
 
 const _UNMISTAKABLE = _startsWith(

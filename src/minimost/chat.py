@@ -2640,7 +2640,7 @@ def _search_terms(query):
     terms = []
     for phrase, word in re.findall(r'"([^"]+)"|(\S+)', query):
         # A lone quote is one still being typed, not part of the text.
-        term = phrase.strip() or re.sub(r'^"|"$', "", word)
+        term = phrase.strip() or re.sub(r'^"', "", re.sub(r'"$', "", word))
         if term:
             terms.append(term)
     return terms[:_MAX_SEARCH_TERMS]
@@ -2667,6 +2667,7 @@ def _compose_search_sql(query, clauses, params):
         if len(term) < common.SEARCH_MIN_TOKEN:
             clauses.append("m.content LIKE ?")
             params.append(f"%{term}%")
+    where = " AND ".join(clauses)
 
     if indexed:
         # Trigram-indexed substring match: the MATCH is served from messages_fts
@@ -2680,7 +2681,7 @@ def _compose_search_sql(query, clauses, params):
         sql = (
             "SELECT m.id, m.channel, m.sender, m.content, m.ts "  # nosec B608
             "FROM messages_fts f JOIN messages m ON m.id = f.rowid "
-            "WHERE f.content MATCH ? AND " + " AND ".join(clauses) + " "
+            "WHERE f.content MATCH ? AND " + where + " "
             "ORDER BY f.rowid DESC LIMIT 50"
         )
         return sql, [match, *params]
@@ -2688,7 +2689,7 @@ def _compose_search_sql(query, clauses, params):
     # No keyword, or only short ones: a plain scan.
     sql = (
         "SELECT m.id, m.channel, m.sender, m.content, m.ts FROM messages m "  # nosec B608
-        "WHERE " + " AND ".join(clauses) + " ORDER BY m.ts DESC LIMIT 50"
+        "WHERE " + where + " ORDER BY m.ts DESC LIMIT 50"
     )
     return sql, params
 
