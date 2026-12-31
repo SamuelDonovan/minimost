@@ -552,3 +552,30 @@ describe("channel modal openers", () => {
     ).toBe("block");
   });
 });
+
+describe("openPeopleDialog()", () => {
+  test("can ask for people only, leaving out those already there", async () => {
+    globalThis.allUsers = ["bob", "charlie"];
+    globalThis.usersLoaded = true;
+    const submit = jest.fn();
+    openPeopleDialog({
+      title: "Add people",
+      button: "Add",
+      noun: null,
+      taken: ["bob"],
+      submit,
+    });
+    const add = document.getElementById("private-ch-create-btn");
+    expect(document.getElementById("private-ch-name-field").hidden).toBe(true);
+
+    add.click();
+    expect(submit).not.toHaveBeenCalled();
+    pickPCMember("bob");
+    pickPCMember("charlie");
+    add.click();
+    expect(submit).toHaveBeenCalledWith("", ["charlie"]);
+
+    openCreatePrivateChannel();
+    expect(document.getElementById("private-ch-name-field").hidden).toBe(false);
+  });
+});

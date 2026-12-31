@@ -27,10 +27,41 @@ let addMemberCurrentSuggestions = [];
 
 const MAX_CHANNEL_NAME_LEN = 80;
 
+// What the dialog is open for. New voice rooms, and adding people to one, use it
+// as well (chat-rooms.js):
+//   title, button — its wording
+//   noun, maxName, example — for the name field, which noun: null hides
+//   taken — people who cannot be picked
+//   submit(name, members) — does the work, and closes the dialog if it worked
+const NEW_CHANNEL_DIALOG = {
+  title: "New private channel",
+  button: "Create",
+  noun: "Channel",
+  maxName: MAX_CHANNEL_NAME_LEN,
+  example: "e.g. minimost-enjoyers",
+  taken: [],
+  submit: _createPrivateChannel,
+};
+let pcDialog = NEW_CHANNEL_DIALOG;
+
 function openCreatePrivateChannel() {
+  openPeopleDialog(NEW_CHANNEL_DIALOG);
+}
+
+function openPeopleDialog(dialog) {
+  pcDialog = dialog;
+  document.getElementById("create-private-ch-title").textContent = dialog.title;
+  document.getElementById("private-ch-create-btn").textContent = dialog.button;
+  document.getElementById("private-ch-name-field").hidden = !dialog.noun;
+  if (dialog.noun) {
+    document.getElementById("private-ch-name-label").textContent =
+      `${dialog.noun} name`;
+    privateChNameInput.maxLength = dialog.maxName;
+    privateChNameInput.placeholder = dialog.example;
+  }
   openModal(createPrivateChModal, {
-    label: "Create a private channel",
-    focus: privateChNameInput,
+    label: dialog.title,
+    focus: dialog.noun ? privateChNameInput : privateChMembersInput,
   });
   privateChNameInput.value = "";
   privateChMembersInput.value = "";
@@ -64,36 +95,48 @@ createPrivateChModal.addEventListener("click", (e) => {
   if (e.target === createPrivateChModal) closeCreatePrivateChannel();
 });
 
-document.getElementById("private-ch-create-btn").onclick = async () => {
+// The name typed, or null after pointing out what is wrong with it.
+function _checkedPCName() {
   const name = privateChNameInput.value.trim();
-  const nameError = document.getElementById("private-ch-name-error");
-  nameError.textContent = "";
-  if (!name) {
-    privateChNameInput.focus();
-    return;
-  }
-  if (name.length > MAX_CHANNEL_NAME_LEN) {
-    nameError.textContent = `Channel name must be ${MAX_CHANNEL_NAME_LEN} characters or fewer (${name.length}/${MAX_CHANNEL_NAME_LEN}).`;
-    privateChNameInput.focus();
-    return;
-  }
+  const { noun, maxName } = pcDialog;
+  const tooLong = name.length > maxName;
+  document.getElementById("private-ch-name-error").textContent = tooLong
+    ? `${noun} name must be ${maxName} characters or fewer (${name.length}/${maxName}).`
+    : "";
+  if (name && !tooLong) return name;
+  privateChNameInput.focus();
+  return null;
+}
 
-  // A name typed out in full but not picked still counts. Anything else left
-  // in the box is a mistake worth pointing out, not something to drop quietly.
+// A name typed out in full but not picked still counts. Anything else left in
+// the box is a mistake worth pointing out, not something to drop quietly.
+function _pickTypedMember() {
   const typed = privateChMembersInput.value.trim();
-  if (typed) {
-    const user = globalThis.allUsers.find(
-      (u) => u.toLowerCase() === typed.toLowerCase(),
-    );
-    if (!user) {
-      privateChMembersError.textContent = `There is no one called "${typed}".`;
-      privateChMembersInput.focus();
-      return;
-    }
+  if (!typed) return true;
+  const user = globalThis.allUsers.find(
+    (u) => u.toLowerCase() === typed.toLowerCase(),
+  );
+  if (user) {
     pickPCMember(user);
+    return true;
   }
-  const members = pcSelected;
+  privateChMembersError.textContent = `There is no one called "${typed}".`;
+  privateChMembersInput.focus();
+  return false;
+}
 
+document.getElementById("private-ch-create-btn").onclick = async () => {
+  const name = pcDialog.noun ? _checkedPCName() : "";
+  if (name === null || !_pickTypedMember()) return;
+  if (!pcDialog.noun && !pcSelected.length) {
+    privateChMembersError.textContent = "Choose somebody to add.";
+    privateChMembersInput.focus();
+    return;
+  }
+  await pcDialog.submit(name, pcSelected);
+};
+
+async function _createPrivateChannel(name, members) {
   const resp = await fetch("/private_channels/create", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -118,7 +161,7 @@ document.getElementById("private-ch-create-btn").onclick = async () => {
   void loadSidebar();
   switchChannel(data.channel);
   focusMessageInput();
-};
+}
 
 // ── Picking members ──────────────────────────────────────────────────────────
 // The same picker as the New message dialog, whose helpers it uses (chat-dm.js).
@@ -140,7 +183,10 @@ function updatePCSuggestions() {
     return;
   }
   const q = privateChMembersInput.value.trim().toLowerCase();
-  const matches = rankPeople(q, new Set([...pcSelected, CURRENT_USER]));
+  const matches = rankPeople(
+    q,
+    new Set([...pcSelected, ...pcDialog.taken, CURRENT_USER]),
+  );
   pcCurrentSuggestions = matches.map((m) => m.user);
   renderPeopleList(privateChSuggestions, matches, q, (idx) =>
     pickPCMember(pcCurrentSuggestions[idx]),
@@ -159,8 +205,8 @@ function highlightPCSuggestion(idx) {
 
 function pickPCMember(user) {
   if (!user) return;
-  if (!pcSelected.includes(user) && user !== CURRENT_USER)
-    pcSelected.push(user);
+  const taken = [...pcSelected, ...pcDialog.taken, CURRENT_USER];
+  if (!taken.includes(user)) pcSelected.push(user);
   privateChMembersInput.value = "";
   renderPCChips();
   updatePCSuggestions();
@@ -177,7 +223,7 @@ function removePCMember(user) {
 privateChMembersInput.addEventListener("input", updatePCSuggestions);
 
 // Pick the highlighted match for the name being typed; with the box empty,
-// create the channel.
+// submit the dialog.
 function _submitPCSearch() {
   const wanted = privateChMembersInput.value.trim() || pcSuggestionIndex >= 0;
   if (wanted && pcCurrentSuggestions.length) {

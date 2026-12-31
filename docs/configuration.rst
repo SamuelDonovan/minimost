@@ -177,7 +177,8 @@ content. The two are independent, so you can cap by age, by size, or both.
 ``voice_rooms``
     Names of the voice rooms in the sidebar, in order, up to 40 characters each.
     Anyone with an account can see who is in a room and join it. An empty list
-    removes the section; without the setting there is one room, ``Lounge``. A
+    removes the section, and private voice rooms with it; without the setting
+    there is one room, ``Lounge``. A
     room holds as many people as a meeting (``meeting_max_participants``). Read
     fresh on each request, so changes take effect without a restart.
 

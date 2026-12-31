@@ -24,7 +24,8 @@ let activeCallId = null;
 // the header must keep naming the call, not whatever is on screen behind it.
 let activeCallChannel = null;
 // Titles of the meetings this page has met, by channel ("meeting:<id>"). A
-// meeting is not in any channel list, so nothing else could name its call.
+// meeting is not in any channel list, so nothing else could name its call. Also
+// holds private voice rooms this user was invited into without being a member.
 const meetingTitles = {};
 let incomingCallData = null;
 let localStream = null;
@@ -262,7 +263,11 @@ function _channelLabel(ch) {
     );
   }
   if (_isMeeting(ch)) return meetingTitles[ch] || "Meeting";
-  if (_isRoom(ch)) return ch.slice("room:".length);
+  if (_isRoom(ch)) {
+    const room = globalThis.voiceRooms?.find((r) => r.channel === ch);
+    // Someone invited into a private room is not a member, so has no list entry.
+    return room?.name || meetingTitles[ch] || ch.replace(/^room:/, "");
+  }
   return "#" + ch;
 }
 
@@ -271,7 +276,7 @@ function _isMeeting(ch) {
 }
 
 function _isRoom(ch) {
-  return !!ch?.startsWith("room:");
+  return /^(private-)?room:/.test(ch || "");
 }
 
 // Somewhere people come and go, so being the only one there is just waiting.
@@ -2611,8 +2616,11 @@ document.addEventListener(
     const action = actions[key];
     if (!action) return;
     // Minimized, the panel is a dock over a usable channel — the keys belong
-    // to the chat again, apart from Esc to bring the call back.
-    if (callMinimized && key !== "escape") return;
+    // to the chat again, apart from Esc to bring the call back. With a dialog
+    // open, Esc closes that instead.
+    const dialogOpen =
+      typeof openModalStack !== "undefined" && openModalStack.length > 0;
+    if (callMinimized && (key !== "escape" || dialogOpen)) return;
     e.stopPropagation();
     e.preventDefault();
     action();

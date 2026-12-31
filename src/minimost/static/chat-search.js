@@ -1081,6 +1081,7 @@ function closeAllModalsAndFocusChat() {
   if (typeof closeAccount === "function") closeAccount();
   if (typeof closeStatusEditor === "function") closeStatusEditor();
   if (typeof closeMeetingsModal === "function") closeMeetingsModal();
+  if (typeof closeRoomModal === "function") closeRoomModal();
   if (typeof closePalette === "function") closePalette();
   if (typeof closeMeetingPrompt === "function") closeMeetingPrompt();
 

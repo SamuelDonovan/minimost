@@ -239,6 +239,7 @@ The self-service flow above is the recommended path whenever possible.
     sqlite3 presence.db "DELETE FROM presence WHERE user = 'alice';"
     sqlite3 presence.db "DELETE FROM typing WHERE user = 'alice';"
     sqlite3 presence.db "DELETE FROM private_channel_members WHERE username = 'alice';"
+    sqlite3 presence.db "DELETE FROM private_room_members WHERE username = 'alice';"
     sqlite3 presence.db "DELETE FROM call_participants WHERE username = 'alice';"
 
 **Add a channel:**

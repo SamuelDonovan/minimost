@@ -993,7 +993,9 @@ an ordinary one whose channel is ``room:<name>``, so leaving is
 
    **Requires authentication.**
 
-   :>json array: ``{"name", "participants"}`` objects, in the setting's order.
+   :>json array: ``{"name", "channel", "participants"}`` objects: the setting's
+       rooms in its order, then the caller's private rooms, which also have
+       ``id`` and ``members``.
 
 .. http:post:: /rooms/join
 
@@ -1008,6 +1010,65 @@ an ordinary one whose channel is ``room:<name>``, so leaving is
    :>json int last_signal_id: Where to start reading signals.
    :status 404: No such room.
    :status 409: The room is full.
+
+Private voice rooms work like private channels: only members see them, and any
+member may rename one or add people. The call's channel is ``private-room:<id>``.
+Somebody invited from inside the call can join it once without becoming a
+member. The routes with a ``room_id`` answer ``404`` to anybody who is not a
+member, exactly as for a room that does not exist.
+
+.. http:post:: /rooms/private
+
+   Create a private room. Shares the ``create_channel`` rate limit.
+
+   **Requires authentication.**
+
+   :<json string name: Up to 40 characters.
+   :<json array members: Usernames. The creator is always a member.
+   :>json int id: Room ID.
+   :>json string name: The name, with runs of whitespace collapsed.
+   :>json string channel: ``private-room:<id>``.
+   :status 400: Missing or overlong ``name``.
+   :status 404: Voice rooms are turned off.
+   :status 429: Too many rooms and channels created.
+
+.. http:post:: /rooms/private/(int:room_id)/join
+
+   Join a private room. Answers as ``POST /rooms/join`` does.
+
+   **Requires authentication.**
+
+   :status 404: Not a member, or no such room.
+   :status 409: The room is full.
+
+.. http:post:: /rooms/private/(int:room_id)/rename
+
+   Rename a private room.
+
+   **Requires authentication.**
+
+   :<json string name: Up to 40 characters.
+   :status 400: Missing or overlong ``name``.
+   :status 404: Not a member, or no such room.
+
+.. http:post:: /rooms/private/(int:room_id)/members
+
+   Add people to a private room.
+
+   **Requires authentication.**
+
+   :<json array members: Usernames. Existing members are left alone.
+   :status 400: None of them has an account.
+   :status 404: Not a member, or no such room.
+
+.. http:post:: /rooms/private/(int:room_id)/leave
+
+   Give up membership, and leave the room's call if on it. The room is deleted
+   with its last member.
+
+   **Requires authentication.**
+
+   :status 404: Not a member, or no such room.
 
 Meetings
 --------

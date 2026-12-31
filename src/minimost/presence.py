@@ -42,6 +42,10 @@ private channel.
        ``history_start_ts`` (the timestamp from which a member can see
        messages; ``NULL`` means from the beginning of the channel).
 
+   * - ``private_rooms`` and ``private_room_members``
+     - The voice rooms people made for themselves, and who may use each
+       (see :mod:`minimost.rooms`).
+
 The tables are created at module import time by :func:`_init_tables`.
 
 Module-level attributes
@@ -123,6 +127,8 @@ def _init_tables():
     * ``private_channel_members`` — one row per (channel_id, username) pair
       recording membership and join timestamp.
     * ``meetings`` — one row per meeting link (see :mod:`minimost.meetings`).
+    * ``private_rooms`` — one row per private voice room.
+    * ``private_room_members`` — one row per (room_id, username) pair.
 
     :returns: None
     """
@@ -282,6 +288,24 @@ def _init_tables():
             created_ts REAL NOT NULL,
             expires_ts REAL NOT NULL,
             revoked_ts REAL
+        )
+    """)
+    # AUTOINCREMENT for the same reason: a room's call is "private-room:<id>".
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS private_rooms (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            name       TEXT NOT NULL,
+            created_by TEXT NOT NULL,
+            created_ts REAL NOT NULL
+        )
+    """)
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS private_room_members (
+            room_id   INTEGER NOT NULL,
+            username  TEXT NOT NULL,
+            joined_ts REAL NOT NULL,
+            PRIMARY KEY (room_id, username),
+            FOREIGN KEY (room_id) REFERENCES private_rooms(id)
         )
     """)
     # A single monotonic counter bumped on every state-changing write. The SSE

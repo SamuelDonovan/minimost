@@ -1342,6 +1342,11 @@ Joining asks ``POST /rooms/join`` for the room's call and hands over to
 ``_enterCall()``.  The call starts minimized, above the message box.  Clicking
 another room moves you there; from a call or a meeting the click is refused.
 
+Rooms with ``members`` are private ones.  They get a lock and a button for the
+dialog that lists members, renames the room, adds people and leaves.  Creating
+one and adding people both use the private channel dialog, which
+``openPeopleDialog()`` words for the occasion.
+
 Welcome Checklist
 -----------------
 

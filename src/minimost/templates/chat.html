@@ -615,16 +615,48 @@
     </dialog>
 </div>
 
-<!-- Create Private Channel Modal -->
+<!-- A private voice room's members and settings (chat-rooms.js) -->
+<div id="room-modal" class="modal">
+    <dialog open class="modal-content modal-narrow" aria-modal="true" aria-labelledby="room-modal-title">
+        <div class="modal-header">
+            <h3 id="room-modal-title">Private voice room</h3>
+            <button class="modal-close-x" data-on-click="closeRoomModal" title="Close" aria-label="Close">&#x2715;</button>
+        </div>
+        <label for="room-name-input">Name</label>
+        <form id="room-rename-form">
+            <input class="channel-name-input" type="text" id="room-name-input" maxlength="40" autocomplete="off">
+            <button type="submit">Rename</button>
+        </form>
+        <div class="channel-name-error" id="room-error" role="alert"></div>
+        <div id="room-members-header">
+            <span id="room-members-title"></span>
+            <button type="button" data-on-click="addRoomMembers">Add people</button>
+        </div>
+        <ul id="room-members"></ul>
+        <hr>
+        <button id="leave-room-btn" class="settings-danger-btn settings-danger-btn-confirm" data-on-click="askLeaveRoom">Leave room</button>
+        <div id="leave-room-confirm" hidden>
+            <p id="leave-room-prompt" class="leave-prompt"></p>
+            <div class="leave-channel-actions">
+                <button class="settings-danger-btn settings-danger-btn-confirm" data-on-click="leaveRoom">Leave</button>
+                <button id="leave-room-cancel-btn" class="leave-cancel-btn" data-on-click="cancelLeaveRoom">Cancel</button>
+            </div>
+        </div>
+    </dialog>
+</div>
+
+<!-- Create Private Channel Modal. Also for private voice rooms (openPeopleDialog). -->
 <div id="create-private-ch-modal" class="modal">
     <dialog open class="modal-content" aria-modal="true" aria-labelledby="create-private-ch-title">
         <div class="modal-header">
             <h3 id="create-private-ch-title">New private channel</h3>
             <button class="modal-close-x" data-on-click="closeCreatePrivateChannel" title="Close" aria-label="Close">&#x2715;</button>
         </div>
-        <label for="private-ch-name">Channel name</label><br>
-        <input class="channel-name-input" type="text" id="private-ch-name" placeholder="e.g. minimost-enjoyers" maxlength="80">
-        <div class="channel-name-error" id="private-ch-name-error"></div>
+        <div id="private-ch-name-field">
+            <label id="private-ch-name-label" for="private-ch-name">Channel name</label><br>
+            <input class="channel-name-input" type="text" id="private-ch-name" placeholder="e.g. minimost-enjoyers" maxlength="80">
+            <div class="channel-name-error" id="private-ch-name-error"></div>
+        </div>
         <div class="dm-picker">
             <label for="private-ch-members-input">Members</label>
             <!-- A label, so a click anywhere in the field focuses the search. -->
@@ -841,10 +873,10 @@
             <!-- Two-step confirm in place of a native confirm(), matching the
                  account-deletion flow above. -->
             <div id="leave-channel-confirm" data-start-hidden>
-                <p id="leave-channel-prompt"></p>
+                <p id="leave-channel-prompt" class="leave-prompt"></p>
                 <div class="leave-channel-actions">
                     <button class="settings-danger-btn settings-danger-btn-confirm" data-on-click="leaveChannel">Leave</button>
-                    <button id="leave-channel-cancel-btn" data-on-click="cancelLeaveChannel">Cancel</button>
+                    <button id="leave-channel-cancel-btn" class="leave-cancel-btn" data-on-click="cancelLeaveChannel">Cancel</button>
                 </div>
             </div>
         </div>
@@ -987,6 +1019,7 @@
             <li><kbd>d</kbd> / <kbd>u</kbd> – Scroll down / up (2×)</li>
             <li><kbd>G</kbd> / <kbd>gg</kbd> – Jump to bottom / top</li>
             <li><kbd>Ctrl K</kbd> – Jump to any person, channel, voice room or action by name. With nothing typed it lists unread conversations, then recent ones</li>
+            <li><b>Private voice room</b> – Press <b>+</b> beside <b>Voice Rooms</b> to make a room only its members can see. The <b>…</b> beside its name has the members, renaming and leaving</li>
             <li><kbd>Alt ↑</kbd> / <kbd>Alt ↓</kbd> – Previous / next conversation, even while typing. <kbd>Ctrl J</kbd> also goes to the next</li>
             <li><kbd>Esc</kbd> – Close menus / unfocus input</li>
             <li><kbd>?</kbd> – Open this help</li>

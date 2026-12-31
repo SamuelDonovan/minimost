@@ -309,6 +309,9 @@ const IDS = [
   // Private channels
   "create-private-ch-modal",
   "rename-private-ch-modal",
+  "create-private-ch-title",
+  "private-ch-name-field",
+  "private-ch-name-label",
   "private-ch-name",
   "private-ch-name-error",
   "private-ch-members-input",

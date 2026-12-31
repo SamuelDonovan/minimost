@@ -67,7 +67,7 @@ from .paths import settings_file
 #   password_reset 30/hour per IP   — another PBKDF2-hashing endpoint.
 #   send          240/min  per user — message + attachment flood (4/s sustained).
 #   avatar         60/hour per user — avatar upload churn.
-#   create_channel 60/hour per user — private-channel creation spam.
+#   create_channel 60/hour per user — private channel and voice room creation spam.
 #   create_meeting 60/hour per user — meeting-link creation spam.
 DEFAULT_LIMITS = {
     "login": (60, 60),

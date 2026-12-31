@@ -164,6 +164,12 @@ _MSG_LOOKUP_SQL = (
 _MAX_ROWID = 2**63 - 1
 # Identifier prefix for private channels (``"private:<id>"``); see module docstring.
 PRIVATE_CHANNEL_PREFIX = "private:"
+
+# A private voice room goes when its last member does (see minimost.rooms).
+_DELETE_EMPTY_ROOMS_SQL = (
+    "DELETE FROM private_rooms"
+    " WHERE id NOT IN (SELECT room_id FROM private_room_members)"
+)
 # Reused JSON error body for missing-message responses.
 _NOT_FOUND = "not found"
 # Ceiling on how many messages one channel may have pinned at once. The pin list
@@ -315,6 +321,16 @@ def _canonical_username(name: str) -> Optional[str]:
         if existing.lower() == lowered:
             return existing
     return None
+
+
+def existing_users(names) -> List[str]:
+    """Return those of *names* that are accounts, in the accounts' own casing.
+
+    :param names: Usernames from a client; anything else in the list is skipped.
+    """
+    canonical = {u.lower(): u for u in all_users()}
+    wanted = [n.strip().lower() for n in names if isinstance(n, str)]
+    return _dedupe([canonical[n] for n in wanted if n in canonical])
 
 
 def opt_float(value):
@@ -1789,6 +1805,8 @@ def delete_account():
     pdb.execute("DELETE FROM presence WHERE user = ?", (user,))
     pdb.execute("DELETE FROM typing WHERE user = ?", (user,))
     pdb.execute("DELETE FROM private_channel_members WHERE username = ?", (user,))
+    pdb.execute("DELETE FROM private_room_members WHERE username = ?", (user,))
+    pdb.execute(_DELETE_EMPTY_ROOMS_SQL)
     pdb.execute("DELETE FROM call_participants WHERE username = ?", (user,))
     pdb.execute("DELETE FROM meetings WHERE created_by = ?", (user,))
     pdb.commit()
@@ -4553,7 +4571,6 @@ def create_private_channel():
     user = session["user"]
     data = request.get_json(silent=True) or {}
     name = (data.get("name") or "").strip()
-    members = [m.strip() for m in (data.get("members") or []) if str(m).strip()]
 
     if not name:
         return "name required", 400
@@ -4566,8 +4583,7 @@ def create_private_channel():
     # (is_valid_channel), so keeping the submitted casing would enrol a "member"
     # who can never open the channel: "ALICE" is admitted as real because the
     # lookup is case-insensitive, then never matches the account "alice".
-    canonical = {u.lower(): u for u in all_users()}
-    members = _dedupe([canonical[m.lower()] for m in members if m.lower() in canonical])
+    members = existing_users(data.get("members") or [])
 
     if user not in members:
         members.append(user)

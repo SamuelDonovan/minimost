@@ -16,6 +16,11 @@ const PALETTE_RECENT_ROWS = 7;
 const PALETTE_ACTIONS = [
   ["New message", () => openDmModal()],
   ["New private channel", () => openCreatePrivateChannel()],
+  [
+    "New private voice room",
+    () => openCreatePrivateRoom(),
+    "new-private-room-btn",
+  ],
   ["New meeting", () => openMeetingsModal(), "new-meeting-btn"],
   ["Set your status", () => openStatusEditor()],
   ["Change your photo", () => openAccount()],
@@ -76,8 +81,8 @@ function _paletteItems() {
   const conversations = _paletteConversations();
   const rooms = (globalThis.voiceRooms || []).map((room) => ({
     label: room.name,
-    kind: "Voice room",
-    run: () => void joinRoom(room.name),
+    kind: room.members ? "Private voice room" : "Voice room",
+    run: () => void joinRoom(room),
   }));
   const actions = PALETTE_ACTIONS.filter(
     ([, , needs]) => !needs || document.getElementById(needs),

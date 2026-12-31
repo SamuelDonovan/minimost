@@ -5622,7 +5622,7 @@ a {
 
 /* In-place "Leave channel?" confirmation, styled off the same danger palette
    as the account-deletion warning it sits beside. */
-#leave-channel-prompt {
+.leave-prompt {
   background: var(--danger-soft-bg);
   border: 1px solid #7a1f1f;
   border-radius: 8px;
@@ -5639,7 +5639,7 @@ a {
 .leave-channel-actions .settings-danger-btn {
   flex: 1;
 }
-#leave-channel-cancel-btn {
+.leave-cancel-btn {
   flex: 1;
   background: transparent;
   color: var(--fg-soft);
@@ -5653,7 +5653,7 @@ a {
     background 0.15s,
     border-color 0.15s;
 }
-#leave-channel-cancel-btn:hover {
+.leave-cancel-btn:hover {
   background: var(--bg-elevated);
   border-color: var(--line-heavy);
 }
@@ -6575,15 +6575,6 @@ a {
   padding: 0;
   cursor: default;
 }
-#voice-rooms > b {
-  display: block;
-  padding: 4px 6px;
-  font-size: 11px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.07em;
-  color: var(--fg-dim);
-}
 .room-open {
   display: flex;
   align-items: center;
@@ -6602,6 +6593,35 @@ a {
   background: var(--bg-hover);
   color: var(--fg-strong);
 }
+.room-open svg {
+  flex-shrink: 0;
+}
+.room-open .label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#sidebar .room-row {
+  position: relative;
+}
+.room-more {
+  position: absolute;
+  top: 2px;
+  right: 4px;
+  opacity: 0;
+}
+.room-row:hover .room-more,
+.room-more:focus-visible {
+  opacity: 1;
+}
+/* Nothing to hover with on a touch screen. */
+@media (hover: none) {
+  .room-more {
+    top: -3px;
+    opacity: 1;
+  }
+}
 .room-row.joined .room-open {
   color: var(--fg-success);
   font-weight: 600;
@@ -6618,6 +6638,49 @@ a {
   align-items: center;
   gap: 6px;
   padding: 2px 0;
+}
+
+#room-rename-form,
+#room-members-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+#room-rename-form {
+  margin-top: 4px;
+}
+.modal-content #room-name-input {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+#room-members-header {
+  justify-content: space-between;
+  margin-top: 12px;
+}
+#room-members {
+  max-height: min(280px, 40vh);
+  margin: 8px 0 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+#room-members li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 0;
+}
+#room-rename-form button,
+#room-members-header button {
+  padding: 6px 12px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+#room-modal .settings-danger-btn {
+  width: 100%;
 }
 
 /* ── The offer to format pasted code ───────────────────────────────────────── */

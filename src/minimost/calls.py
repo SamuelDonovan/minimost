@@ -81,6 +81,10 @@ _SQL_LIVE_PARTICIPANT = _SQL_LIVE_ACCEPTED + " AND COALESCE(pr.last_seen, 0) >= 
 MEETING_PREFIX = "meeting:"
 # Likewise ``room:<name>`` for a voice room (see minimost.rooms).
 ROOM_PREFIX = "room:"
+# ``private-room:<id>`` for a private one. Its own prefix, so that no name in the
+# ``voice_rooms`` setting can be mistaken for it.
+PRIVATE_ROOM_PREFIX = "private-room:"
+ROOM_PREFIXES = (ROOM_PREFIX, PRIVATE_ROOM_PREFIX)
 
 _SQL_CALL_STATE = "SELECT state, channel FROM calls WHERE call_id = ?"
 _SQL_DELETE_SIGNALS = "DELETE FROM call_signals WHERE call_id = ?"
@@ -122,7 +126,7 @@ def _is_open_call(channel: str) -> bool:
     People come and go in these: nobody is rung, one person alone is enough to
     keep the call going, and there is no conversation to leave a notice in.
     """
-    return channel.startswith((MEETING_PREFIX, ROOM_PREFIX))
+    return channel.startswith((MEETING_PREFIX, *ROOM_PREFIXES))
 
 
 def _min_live_members(channel: str) -> int:
@@ -477,7 +481,7 @@ def incoming_calls():
 
     :returns: JSON array of call objects with ``call_id``, ``channel``,
         ``initiator``, ``started_ts``, and ``title``, which names the meeting
-        for an invitation into one and is ``null`` otherwise.
+        or private room for an invitation into one and is ``null`` otherwise.
     :rtype: flask.Response (application/json)
     """
     user = session["user"]
@@ -486,10 +490,12 @@ def incoming_calls():
     db = _db()
     rows = db.execute(
         """
-        SELECT c.call_id, c.channel, c.initiator, c.started_ts, m.title
+        SELECT c.call_id, c.channel, c.initiator, c.started_ts,
+               COALESCE(m.title, r.name) AS title
           FROM calls c
           JOIN call_participants cp ON c.call_id = cp.call_id
           LEFT JOIN meetings m ON c.channel = 'meeting:' || m.id
+          LEFT JOIN private_rooms r ON c.channel = 'private-room:' || r.id
          WHERE cp.username = ?
            AND cp.state   = 'pending'
            AND c.state IN ('ringing', 'active')
@@ -679,7 +685,7 @@ def accept_call(call_id):
             if user not in _participants_for_channel(call["channel"]):
                 return jsonify({"error": "not a participant in this call"}), 403
         elif _is_open_call(call["channel"]):
-            kind = rooms if call["channel"].startswith(ROOM_PREFIX) else meetings
+            kind = rooms if call["channel"].startswith(ROOM_PREFIXES) else meetings
             refusal = kind.admission_refusal(db, call["channel"], call_id, user, now)
             if refusal:
                 return jsonify({"error": refusal[0]}), refusal[1]
@@ -752,6 +758,39 @@ def reject_call(call_id):
     return jsonify({"status": "ok"})
 
 
+def leave_call(db, call_id: str, channel: str, user: str, now: float) -> None:
+    """Take *user* off a call, ending it if too few people remain.
+
+    Shared by :func:`end_call` and :func:`minimost.rooms.leave_private_room`.
+    Does not commit — the caller owns the transaction.
+    """
+    db.execute(
+        "UPDATE call_participants SET state = 'left', left_ts = ?"
+        " WHERE call_id = ? AND username = ?",
+        (now, call_id, user),
+    )
+
+    # If the leaver was screensharing, clear it so remaining participants
+    # stop receiving their frozen last frame.
+    db.execute(
+        _SQL_CLEAR_SCREENSHARE,
+        (call_id, user),
+    )
+
+    # Their signalling rows describe peer connections that just died. Drop
+    # them now so they cannot be replayed if this user rejoins, and so a
+    # long call does not accumulate the debris of everyone who passed
+    # through it.
+    db.execute(
+        _SQL_DELETE_USER_SIGNALS,
+        (call_id, user, user),
+    )
+
+    remaining = _live_members(db, call_id, now, exclude=user)
+    if remaining < _min_live_members(channel):
+        _finish_call(db, call_id, now)
+
+
 @calls_bp.route("/calls/<call_id>/end", methods=["POST"])
 @auth.login_required
 def end_call(call_id):
@@ -780,32 +819,7 @@ def end_call(call_id):
         if not call:
             return jsonify({"error": _ERR_NOT_FOUND}), 404
 
-        db.execute(
-            "UPDATE call_participants SET state = 'left', left_ts = ?"
-            " WHERE call_id = ? AND username = ?",
-            (now, call_id, user),
-        )
-
-        # If the leaver was screensharing, clear it so remaining participants
-        # stop receiving their frozen last frame.
-        db.execute(
-            _SQL_CLEAR_SCREENSHARE,
-            (call_id, user),
-        )
-
-        # Their signalling rows describe peer connections that just died. Drop
-        # them now so they cannot be replayed if this user rejoins, and so a
-        # long call does not accumulate the debris of everyone who passed
-        # through it.
-        db.execute(
-            _SQL_DELETE_USER_SIGNALS,
-            (call_id, user, user),
-        )
-
-        remaining = _live_members(db, call_id, now, exclude=user)
-        if remaining < _min_live_members(call["channel"]):
-            _finish_call(db, call_id, now)
-
+        leave_call(db, call_id, call["channel"], user, now)
         db.commit()
         db.execute(_INCREMENTAL_VACUUM)
     finally:

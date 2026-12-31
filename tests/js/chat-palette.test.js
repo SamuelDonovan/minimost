@@ -37,7 +37,7 @@ beforeAll(() => {
     MENTIONS_CHANNEL: "__mentions__",
     openModalStack: [],
     allUsers: ["alice", "bob", "carol"],
-    voiceRooms: [{ name: "Lounge", participants: [] }],
+    voiceRooms: [{ name: "Lounge", channel: "room:Lounge", participants: [] }],
     recentChannels: () => ["general", "dm:alice:bob"],
     switchChannel: jest.fn(),
     openDirectMessage: jest.fn(),
@@ -87,7 +87,7 @@ test("finds people with no conversation yet, each only once", () => {
 test("finds rooms and actions", () => {
   type("lounge");
   press($("palette-input"), "Enter");
-  expect(joinRoom).toHaveBeenCalledWith("Lounge");
+  expect(joinRoom).toHaveBeenCalledWith(voiceRooms[0]);
   press($("msg"), "k", { ctrlKey: true });
   type("theme");
   press($("palette-input"), "Enter");

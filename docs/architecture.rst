@@ -196,6 +196,8 @@ Shared State: auth.db and presence.db
 - **Typing indicators** — shown to channel members in real time.
 - **Private channels** — ``private_channels`` and ``private_channel_members``
   (the latter carries each member's ``history_start_ts``).
+- **Private voice rooms** — ``private_rooms`` and ``private_room_members``
+  store the rooms people made and who may use them.
 - **Call state** — ``calls`` and ``call_participants`` track the full
   lifecycle of every call; ``call_signals`` relays WebRTC
   offer/answer/ICE-candidate messages between peers during connection setup.
