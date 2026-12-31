@@ -170,8 +170,9 @@ size (a plain ``LIKE '%q%'`` would scan the whole table). The index is
 *external-content* (it stores only trigram postings, not a second copy of the
 text) and is kept in sync with ``messages`` by insert/update/delete triggers.
 
-- Queries shorter than 3 characters can't use the trigram index and fall back to
-  a ``LIKE`` scan.
+- The query is split into words and "quoted phrases", and a message must contain
+  all of them. Words shorter than 3 characters can't use the trigram index and
+  are matched with ``LIKE``.
 - Ordering by the FTS rowid descending returns newest-first results and lets
   FTS5 stop after 50 rows instead of sorting the full match set (``id`` is
   monotonic with ``ts``).
@@ -419,7 +420,12 @@ The server-side pipeline in :mod:`minimost.preview`:
 
 The client renders the result as a card below the message:
 - Code previews use client-side syntax highlighting with regex-based rules.
-- OpenGraph previews show the title, description, and thumbnail image.
+- OpenGraph previews show the title, description, and thumbnail image. The
+  image is served through ``GET /preview_image/<token>``: the
+  Content-Security-Policy only allows images from this server, and users'
+  addresses are not disclosed to the linked site.
+
+On a network without internet access the fetch fails and no card is shown.
 
 Calling Architecture
 --------------------

@@ -118,8 +118,67 @@ function _dmQuery() {
   return parts[parts.length - 1].trim().toLowerCase();
 }
 
+// The people matching *query*, best match first; with no query, those who are
+// online first, then A–Z. Shared with the private channel dialog.
+function rankPeople(query, taken) {
+  const online = (u) =>
+    typeof presenceMapCache === "object" &&
+    presenceMapCache &&
+    presenceMapCache[u] &&
+    presenceMapCache[u] !== "offline";
+  return globalThis.allUsers
+    .filter((u) => !taken.has(u))
+    .map((u) => ({
+      user: u,
+      result: query ? fuzzySearch(query, u) : { score: 0, indices: [] },
+    }))
+    .filter(({ result }) => result !== null)
+    .sort(
+      (a, b) =>
+        b.result.score - a.result.score ||
+        Number(online(b.user)) - Number(online(a.user)) ||
+        (a.user < b.user ? -1 : 1),
+    );
+}
+
+// Fill *listEl* with one row per match, or a line saying there are none.
+function renderPeopleList(listEl, matches, query, onPick) {
+  listEl.innerHTML = "";
+  listEl.style.display = "block";
+  if (!matches.length) {
+    const empty = document.createElement("div");
+    empty.className = "dm-people-empty";
+    empty.textContent = query
+      ? `No one matches "${query}".`
+      : "No one else here yet.";
+    listEl.appendChild(empty);
+    return;
+  }
+  matches.forEach(({ user, result }, idx) => {
+    listEl.appendChild(_dmPersonRow(user, result.indices, () => onPick(idx)));
+  });
+}
+
+// One picked person, with a button to take them out again.
+function personChip(user, onRemove) {
+  const chip = document.createElement("span");
+  chip.className = "dm-chip";
+  if (typeof makeAvatarWrap === "function") {
+    chip.appendChild(makeAvatarWrap(user, 18, null, false));
+  }
+  chip.appendChild(document.createTextNode(user));
+  const x = document.createElement("button");
+  x.type = "button";
+  x.className = "dm-chip-remove";
+  x.setAttribute("aria-label", `Remove ${user}`);
+  x.textContent = "×";
+  x.onclick = () => onRemove(user);
+  chip.appendChild(x);
+  return chip;
+}
+
 // One row of the people list: avatar with presence, name, and status.
-function _dmPersonRow(user, indices, idx) {
+function _dmPersonRow(user, indices, onPick) {
   const row = document.createElement("div");
   row.className = "autocomplete-suggestion dm-person";
   row.dataset.username = user;
@@ -145,7 +204,7 @@ function _dmPersonRow(user, indices, idx) {
   }
   row.appendChild(text);
   row.onmousedown = (e) => e.preventDefault(); // keep focus in the search box
-  row.onclick = () => selectSuggestion(idx);
+  row.onclick = onPick;
   return row;
 }
 
@@ -157,65 +216,18 @@ function updateSuggestions() {
     .slice(0, -1)
     .map((p) => p.trim());
   const taken = new Set([...dmSelected, ...typedBefore, CURRENT_USER]);
-  const online = (u) =>
-    typeof presenceMapCache === "object" &&
-    presenceMapCache &&
-    presenceMapCache[u] &&
-    presenceMapCache[u] !== "offline";
-  const matches = globalThis.allUsers
-    .filter((u) => !taken.has(u))
-    .map((u) => ({
-      user: u,
-      result: q ? fuzzySearch(q, u) : { score: 0, indices: [] },
-    }))
-    .filter(({ result }) => result !== null)
-    // Best match first; with no search, people who are online first, then A–Z.
-    .sort(
-      (a, b) =>
-        b.result.score - a.result.score ||
-        Number(online(b.user)) - Number(online(a.user)) ||
-        (a.user < b.user ? -1 : 1),
-    );
-
+  const matches = rankPeople(q, taken);
   currentSuggestions = matches.map((m) => m.user);
-  dmSuggestions.innerHTML = "";
-  if (!matches.length) {
-    const empty = document.createElement("div");
-    empty.className = "dm-people-empty";
-    empty.textContent = q ? `No one matches "${q}".` : "No one else here yet.";
-    dmSuggestions.appendChild(empty);
-    dmSuggestions.style.display = "block";
-    suggestionIndex = -1;
-    return;
-  }
-  matches.forEach(({ user, result }, idx) => {
-    dmSuggestions.appendChild(_dmPersonRow(user, result.indices, idx));
-  });
-  dmSuggestions.style.display = "block";
+  renderPeopleList(dmSuggestions, matches, q, selectSuggestion);
   // Highlight the best match while searching, so Enter picks it.
-  suggestionIndex = q ? 0 : -1;
+  suggestionIndex = q && matches.length ? 0 : -1;
   updateActiveSuggestion();
 }
 
 function renderDmChips() {
   if (!dmChips) return;
   dmChips.innerHTML = "";
-  for (const user of dmSelected) {
-    const chip = document.createElement("span");
-    chip.className = "dm-chip";
-    if (typeof makeAvatarWrap === "function") {
-      chip.appendChild(makeAvatarWrap(user, 18, null, false));
-    }
-    chip.appendChild(document.createTextNode(user));
-    const x = document.createElement("button");
-    x.type = "button";
-    x.className = "dm-chip-remove";
-    x.setAttribute("aria-label", `Remove ${user}`);
-    x.textContent = "×";
-    x.onclick = () => removeDmPick(user);
-    chip.appendChild(x);
-    dmChips.appendChild(chip);
-  }
+  dmChips.append(...dmSelected.map((user) => personChip(user, removeDmPick)));
   dmUsersInput.placeholder = dmSelected.length
     ? "Add someone else…"
     : "Search for people";

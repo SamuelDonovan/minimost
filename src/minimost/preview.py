@@ -298,7 +298,7 @@ class _MetaParser(HTMLParser):
                 self.og.setdefault(prop[3:], content)
             elif name == "description":
                 self.og.setdefault("description", content)
-            elif name in ("twitter:title", "twitter:card"):
+            elif name == "twitter:title":
                 self.og.setdefault("title", content)
             elif name == "twitter:description":
                 self.og.setdefault("description", content)
@@ -981,7 +981,8 @@ def _og_preview(url):
         "type": "og",
         "title": title[:200],
         "description": parser.description[:400],
-        "image": parser.image,
+        # og:image may be relative to the page.
+        "image": urllib.parse.urljoin(url, parser.image) if parser.image else "",
         "domain": domain,
         "url": url,
     }
@@ -1013,6 +1014,57 @@ def _text_file_preview(url):
         return {}
 
     return _build_code_result(raw, filepath, None, None, url)
+
+
+# Leading bytes of the image types a preview card may show. SVG is left out on
+# purpose: it can carry script.
+_IMAGE_SIGNATURES = (
+    (b"\x89PNG\r\n\x1a\n", "image/png"),
+    (b"\xff\xd8\xff", "image/jpeg"),
+    (b"GIF87a", "image/gif"),
+    (b"GIF89a", "image/gif"),
+)
+_IMAGE_MAX_BYTES = 4 * 1024 * 1024
+
+
+def _image_mimetype(data):
+    """Return the MIME type of image *data* from its leading bytes, or ``None``.
+
+    The type is never taken from the remote server's ``Content-Type``, so a
+    page cannot have something other than an image served from this origin.
+    """
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    for signature, mimetype in _IMAGE_SIGNATURES:
+        if data.startswith(signature):
+            return mimetype
+    return None
+
+
+def fetch_image(url):
+    """Fetch the picture for a preview card.
+
+    The browser cannot load it directly: the Content-Security-Policy allows
+    images from this server only, which also keeps users' addresses from being
+    disclosed to every site someone links to. Held to the same SSRF rules as
+    every other preview fetch (see :func:`_fetch`).
+
+    :param url: The image URL named by the previewed page.
+    :type url: str
+    :returns: ``(data, mimetype)``, or ``None`` if it could not be fetched, is
+        over :data:`_IMAGE_MAX_BYTES`, or is not a PNG, JPEG, GIF or WebP image.
+    :rtype: tuple or None
+    """
+    if not _is_safe_url(url):
+        return None
+    try:
+        data = _fetch(url, max_bytes=_IMAGE_MAX_BYTES + 1)
+    except Exception:
+        return None
+    mimetype = _image_mimetype(data)
+    if mimetype is None or len(data) > _IMAGE_MAX_BYTES:
+        return None
+    return data, mimetype
 
 
 def fetch_preview(url):

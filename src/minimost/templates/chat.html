@@ -520,7 +520,7 @@
         <div class="dm-picker">
             <!-- A label, so a click anywhere in the field focuses the search. -->
             <label class="dm-picker-field" for="dm-users">
-                <span id="dm-chips"></span>
+                <span id="dm-chips" class="dm-chips"></span>
                 <input
                     id="dm-users"
                     placeholder="Search for people"
@@ -590,10 +590,15 @@
         <label for="private-ch-name">Channel name</label><br>
         <input class="channel-name-input" type="text" id="private-ch-name" placeholder="e.g. minimost-enjoyers" maxlength="80">
         <div class="channel-name-error" id="private-ch-name-error"></div>
-        <label for="private-ch-members-input">Members</label>
-        <div class="input-suggest-wrap">
-            <input id="private-ch-members-input" placeholder="Enter usernames (comma separated)" autocomplete="off">
-            <div id="private-ch-suggestions" class="autocomplete-suggestions"></div>
+        <div class="dm-picker">
+            <label for="private-ch-members-input">Members</label>
+            <!-- A label, so a click anywhere in the field focuses the search. -->
+            <label class="dm-picker-field" for="private-ch-members-input">
+                <span id="private-ch-chips" class="dm-chips"></span>
+                <input id="private-ch-members-input" placeholder="Search for people" aria-label="Search for people to add" autocomplete="off">
+            </label>
+            <div id="private-ch-suggestions" class="dm-people"></div>
+            <div class="channel-name-error" id="private-ch-members-error" role="alert"></div>
         </div>
         <div class="modal-actions">
             <button id="private-ch-create-btn">Create</button>
@@ -990,6 +995,8 @@
             <li><kbd>Ctrl U</kbd> – Underline · <kbd>Ctrl S</kbd> – Strikethrough</li>
             <li>The same marks work by hand: <kbd>**bold**</kbd>, <kbd>*italic*</kbd>, <kbd>__underline__</kbd>, <kbd>~~strikethrough~~</kbd></li>
             <li>Wrap a snippet in <kbd>`backticks`</kbd> for inline code</li>
+            <li>Start a line with <kbd># </kbd>, <kbd>## </kbd> or <kbd>### </kbd> for a heading, and write <kbd>[text](https://…)</kbd> for a link with its own text</li>
+            <li>Tables work as they do on GitHub: <kbd>| a | b |</kbd>, then <kbd>|---|---|</kbd>, then the rows</li>
             <li>Start a line with <kbd>&gt; </kbd> to quote it, <kbd>- </kbd> for a bullet list, or <kbd>1. </kbd> for a numbered one</li>
             <li>Three backticks on their own line open and close a code block; add a language (<kbd>```python</kbd>) for syntax highlighting</li>
             <li>The <b>&lt;/&gt;</b> button in the composer inserts a code block and picks the language for you</li>
@@ -1357,6 +1364,7 @@ function updateSendState() {
     const overLimit = len > MAX_MESSAGE_CHARS;
     const hasContent = len > 0 || pendingFiles.length > 0;
     sendBtn.classList.toggle("inactive", !hasContent || overLimit);
+    scheduleDraftSave();
     updateCharCount();
     autosizeComposer();
 }
@@ -1598,6 +1606,7 @@ const CODE_BLOCK_LANGS = [
     ["HTML", "html"],
     ["XML", "xml"],
     ["JSON", "json"],
+    ["Diff", "diff"],
 ];
 
 // Matches currently shown in the picker, and the keyboard-selected index.
@@ -1835,17 +1844,19 @@ const IMAGE_FILE_RE = /\.(png|jpg|jpeg|gif|webp)$/i;
 const channelDrafts = new Map();
 
 function saveDraft(ch) {
-    if (!ch) return;
+    // The Mentions list has no composer, so nothing in the box belongs to it.
+    if (!ch || ch === MENTIONS_CHANNEL) return;
     const text = msgBox.value;
     if (!text && pendingFiles.length === 0 && currentReplyId === null) {
         channelDrafts.delete(ch);
-        return;
+    } else {
+        channelDrafts.set(ch, {
+            text,
+            files: [...pendingFiles],
+            replyId: currentReplyId,
+        });
     }
-    channelDrafts.set(ch, {
-        text,
-        files: [...pendingFiles],
-        replyId: currentReplyId,
-    });
+    storeDraft(ch);  // chat-drafts.js: keeps the text across a reload
 }
 
 function restoreDraft(ch) {
@@ -2578,14 +2589,14 @@ function switchChannel(c) {
 
     // The "Mentions" pseudo-channel is a read-only aggregated list, not a real
     // channel — it has its own render path and must skip mark_read/polling.
+    // Stash the outgoing channel's compose state before anything clears it
+    // (openMentionsChannel() and cancelReply() below drop the reply target).
+    saveDraft(channel);
     if (c === MENTIONS_CHANNEL) {
         openMentionsChannel();
         return;
     }
-
-    // Stash the outgoing channel's compose state before anything clears it
-    // (cancelReply() below drops the reply target).
-    saveDraft(channel);
+    rememberChannel(c);
 
     closeSidebar();
 
@@ -2659,6 +2670,8 @@ function switchChannel(c) {
     // Read the watermark before mark_read advances it past everything, then
     // mark read. Ordered, not fired in parallel, or the two race.
     unreadBoundaryTs = null;
+    unreadBoundarySettled = false;
+    awayRunStarts = pageActive();
     unreadScrollPending = true;
     suppressBottomScroll = false;
     fetch(`/last_read/${c}`)
@@ -2668,6 +2681,7 @@ function switchChannel(c) {
             unreadBoundaryTs = data?.last_read_ts ?? null;
             renderUnreadDivider();
             scrollToUnreadDivider();
+            settleUnreadBoundary();
             // This runs outside any render pass, so there is no pass-level
             // scroll for the flag to hold off. Left set, it would swallow the
             // next incoming message's auto-scroll instead.
@@ -2900,34 +2914,69 @@ function armChatLog() {
 // they actually left off and doesn't creep down as messages arrive. Null when
 // the channel has no unread history to divide.
 let unreadBoundaryTs = null;
+// Whether the backlog has been checked against that watermark.
+let unreadBoundarySettled = false;
+// Whether the next message to arrive while the user is away starts a new run of
+// unread ones. Set each time they come back, so the line marks what they missed
+// this time rather than what they missed an hour ago.
+let awayRunStarts = true;
+globalThis.addEventListener("focus", () => { awayRunStarts = true; });
 
-// Draw (or redraw) the divider above the first message newer than the
-// boundary. Runs after every render pass because messages arrive piecemeal.
 // Move the "New messages" line, e.g. after marking a message unread.
 function setUnreadBoundary(ts) {
     unreadBoundaryTs = ts;
+    unreadBoundarySettled = true;
     renderUnreadDivider();
 }
 
+// Once the backlog is on screen: if none of it was unread, drop the watermark.
+// Otherwise the next message to arrive would be marked "New messages" while the
+// user is looking straight at it.
+function settleUnreadBoundary() {
+    if (unreadBoundarySettled || unreadBoundaryTs === null || !mentionNotifyArmed) return;
+    unreadBoundarySettled = true;
+    unreadScrollPending = false;
+    if (!document.querySelector("#chat .unread-divider")) unreadBoundaryTs = null;
+}
+
+// Someone else's message (sent at *ts*) arrived in the open conversation. If
+// the user is not here to see it, that is where the line goes.
+function noteArrivedWhileAway(ts) {
+    if (pageActive() || !awayRunStarts || markReadHeld()) return;
+    awayRunStarts = false;
+    unreadBoundarySettled = true;
+    unreadBoundaryTs = ts - 0.0001;
+}
+
+// Draw (or redraw) the divider above the first message newer than the
+// boundary. Runs after every render pass because messages arrive piecemeal.
 function renderUnreadDivider() {
     const chat = document.getElementById("chat");
     if (!chat) return;
 
-    chat.querySelector(".unread-divider")?.remove();
-    if (unreadBoundaryTs === null) return;
-
     // Own messages don't count as "new to you" — landing the divider above
     // something you just sent yourself reads as a bug.
-    const target = [...chat.querySelectorAll(".msg")].find(el =>
-        parseFloat(el.dataset.ts) > unreadBoundaryTs
-        && el.dataset.sender !== CURRENT_USER
-    );
+    const target = unreadBoundaryTs === null
+        ? undefined
+        : [...chat.querySelectorAll(".msg")].find(el =>
+            parseFloat(el.dataset.ts) > unreadBoundaryTs
+            && el.dataset.sender !== CURRENT_USER
+        );
+
+    const old = chat.querySelector(".unread-divider");
+    if (old && old.nextElementSibling === target) return;
+    // The line breaks up a run of messages from one person, so whatever follows
+    // it needs its name and avatar, and loses them again once it moves on.
+    const uncovered = old?.nextElementSibling;
+    old?.remove();
+    if (uncovered) regroupMessages(uncovered);
     if (!target) return;
 
     const divider = document.createElement("div");
     divider.className = "unread-divider";
     divider.innerHTML = `<span class="unread-divider-label">New messages</span>`;
     target.parentNode.insertBefore(divider, target);
+    regroupMessages(target);
 }
 
 // On opening a channel with unread messages, park the view on the divider
@@ -3341,6 +3390,7 @@ function applyMessages(data, requestedChannel = channel) {
             // dividers and for the user's own sends — neither is something the
             // user "missed" and needs offering a ride back down to.
             let newFromOthers = 0;
+            let firstFromOthersTs = null;
             // Everything appended in this batch lands after whatever is last
             // right now, which lets the regroup and receipt passes below touch
             // only the new tail instead of re-walking the whole channel.
@@ -3428,6 +3478,7 @@ function applyMessages(data, requestedChannel = channel) {
                     if (m.sender !== CURRENT_USER && !isSystem) {
                         playNewMsgSound = true;
                         newFromOthers++;
+                        firstFromOthersTs ??= m.ts;
                         if (isMentioned(m)) mentionMsg = m;
                     }
                 }
@@ -3521,8 +3572,10 @@ function applyMessages(data, requestedChannel = channel) {
             updateReadReceiptUI([...newNodes, ...rerendered]);
             refreshDMs();
             updateEmptyState();
+            if (firstFromOthersTs !== null && !isFirstPage) noteArrivedWhileAway(firstFromOthersTs);
             renderUnreadDivider();
             scrollToUnreadDivider();
+            settleUnreadBoundary();
             // Backlog for this channel is on screen; anything appended from
             // here on is genuinely new and worth announcing.
             armChatLog();
@@ -3597,6 +3650,23 @@ async function showResponseToast(response, fallback) {
     showToast(message || fallback);
 }
 
+// Empty the composer of a message that has been dealt with.
+function clearSentDraft(sentChannel) {
+    if (channel === sentChannel) {
+        msgBox.value = "";
+        pendingFiles = [];
+        preview.innerHTML = "";
+        updateSendState();
+        cancelReply();
+    } else {
+        // The user moved on while it was sending; the sent message is parked as
+        // that conversation's draft. Drop it so it does not come back as unsent
+        // text on return.
+        channelDrafts.delete(sentChannel);
+        storeDraft(sentChannel);
+    }
+}
+
 // Send what is in the composer: now, or at *sendAt* (a Date) if one is given,
 // in which case the server holds on to it until then (chat-scheduled.js).
 function send(sendAt = null) {
@@ -3616,17 +3686,15 @@ function send(sendAt = null) {
         return;
     }
 
-    const form = new FormData();
-    form.append("text", text);
+    const message = {
+        id: newClientMsgId(),
+        channel,
+        text,
+        replyId: currentReplyId,
+        files: [...pendingFiles],
+    };
+    const form = messageForm(message);
     if (sendAt) form.append("send_at", sendAt.getTime() / 1000);
-
-    if (currentReplyId !== null) {
-        form.append("reply_to_id", currentReplyId);
-    }
-
-    pendingFiles.forEach(f => {
-        form.append("files", f);
-    });
 
     // Either way it lands at the bottom, so go there. A scheduled message brings
     // no batch of messages with it to act on forceScrollToBottom.
@@ -3636,6 +3704,16 @@ function send(sendAt = null) {
     // Captured so the reply still goes where it was sent from, and is cleared
     // from the right place, even if the user switches conversation meanwhile.
     const sentChannel = channel;
+
+    // Earlier messages here are still waiting for the connection: go behind
+    // them rather than arriving first.
+    if (!sendAt && outboxHolds(sentChannel)) {
+        clearSentDraft(sentChannel);
+        queueUnsent(message);
+        void flushOutbox();
+        return;
+    }
+
     sendInFlight = { channel: sentChannel };
     applySendingState();
 
@@ -3643,23 +3721,19 @@ function send(sendAt = null) {
         method: "POST",
         body: form
     }).then(r =>  {
-        if (r.ok) {
+        if (r.redirected) {
+            // The session ended and this is the login page, not an answer. The
+            // text is kept as a draft and is back in the box after signing in.
+            saveDraftNow();
+            globalThis.location.assign("/login");
+        } else if (r.ok) {
             // The server cleared our typing row with the send; let the next
             // keystroke announce typing again straight away rather than
             // waiting out the throttle window.
             lastTypingSend = 0;
-            if (channel === sentChannel) {
-                msgBox.value = "";
-                pendingFiles = [];
-                preview.innerHTML = "";
-                updateSendState();
-                cancelReply();
-            } else {
-                // The user moved on while it was sending; the sent message is
-                // parked as that conversation's draft. Drop it so it does not
-                // come back as unsent text on return.
-                channelDrafts.delete(sentChannel);
-            }
+            clearSentDraft(sentChannel);
+            // Replying means the messages above have been read.
+            if (!sendAt && channel === sentChannel && !markReadHeld()) setUnreadBoundary(null);
             if (sendAt) {
                 showToast(`Will be sent ${formatReminderTime(sendAt)}`, "success");
                 r.json().then(applyScheduled).catch(() => {});
@@ -3694,12 +3768,15 @@ function send(sendAt = null) {
             // of what was sent; the text stays in the box either way.
             showToast("Couldn't send that message — it's still in the box, try again.");
         }
-    }).catch(() => {
-        // The request never reached the server: offline, server down, or the
-        // link dropped mid-flight. Without this the promise rejected unhandled
-        // and pressing Enter did nothing at all — no error, no sent message,
-        // and no reason to doubt it had worked.
-        showToast("Couldn't send — you appear to be offline. The message is still in the box.");
+    }, () => {
+        // No answer: offline, server down, or the link dropped mid-flight.
+        if (sendAt) {
+            // The time may pass before the connection is back; leave it to the user.
+            showToast("Couldn't schedule that. You appear to be offline. The message is still in the box.");
+            return;
+        }
+        clearSentDraft(sentChannel);
+        queueUnsent(message);
     }).finally(() => {
         sendInFlight = null;
         applySendingState();
@@ -3891,6 +3968,8 @@ let currentReplyId = null;
 function messagePreviewText(content, maxLen) {
     let text = (content || "")
         .replace(/```[a-z]*\n?([\s\S]*?)```/gi, "$1")  // fenced code → its body
+        .replace(/^#{1,3} +/gm, "")
+        .replace(/\[([^[\]\n]+)\]\(https?:\/\/[^\s)]+\)/g, "$1")
         .replace(/`([^`]+)`/g, "$1")
         .replace(/\*\*(.+?)\*\*/gs, "$1")
         .replace(/__(.+?)__/gs, "$1")
@@ -3983,9 +4062,8 @@ function scrollToMsg(msgId) {
     if (!el) return;
     stopFollowingBottom();
     el.scrollIntoView({ behavior: "smooth", block: "center" });
-    el.style.transition = "background 0.2s";
-    el.style.background = "#2a3a4a";
-    setTimeout(() => { el.style.background = ""; }, 1200);
+    el.classList.add("jump-flash");
+    setTimeout(() => el.classList.remove("jump-flash"), 1200);
 }
 
 // ── Jumping to a message (search results, mentions) ───────────────────────────
@@ -4075,6 +4153,7 @@ async function revealMessage(msgChannel, msgId, ts) {
 }
 
 </script>
+<script src="{{ url_for('static', filename='chat-drafts.js') }}"></script>
 <script src="{{ url_for('static', filename='chat-modals.js') }}"></script>
 <script src="{{ url_for('static', filename='chat-image-viewer.js') }}"></script>
 <script src="{{ url_for('static', filename='chat-sidebar.js') }}"></script>
@@ -4091,6 +4170,7 @@ async function revealMessage(msgChannel, msgId, ts) {
 <script src="{{ url_for('static', filename='chat-bookmarks.js') }}"></script>
 <script src="{{ url_for('static', filename='chat-reminders.js') }}"></script>
 <script src="{{ url_for('static', filename='chat-scheduled.js') }}"></script>
+<script src="{{ url_for('static', filename='chat-outbox.js') }}"></script>
 <script src="{{ url_for('static', filename='chat-msg-menu.js') }}"></script>
 <script src="{{ url_for('static', filename='chat-notify.js') }}"></script>
 <script src="{{ url_for('static', filename='chat-status.js') }}"></script>

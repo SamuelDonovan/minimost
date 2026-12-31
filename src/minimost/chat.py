@@ -62,6 +62,9 @@ import sqlite3
 import os
 import re
 import uuid
+import base64
+import hashlib
+import hmac
 import html
 import json
 import math
@@ -71,12 +74,15 @@ from typing import List, Optional
 # From Flask
 from flask import (
     abort,
+    current_app,
     request,
     jsonify,
     render_template,
     send_from_directory,
     session,
+    url_for,
     Blueprint,
+    Response,
 )
 from werkzeug.utils import secure_filename as _secure_filename
 from werkzeug.security import check_password_hash
@@ -1633,7 +1639,10 @@ def _apply_delete_to_messages(user, delete_type):
     db = get_db()
     if delete_type == "soft":
         db.execute(
-            "UPDATE messages SET sender = 'Deleted User' WHERE sender = ?", (user,)
+            # client_msg_id is unique per sender, and senders merge here.
+            "UPDATE messages SET sender = 'Deleted User', client_msg_id = NULL"
+            " WHERE sender = ?",
+            (user,),
         )
     else:
         db.execute("DELETE FROM messages WHERE sender = ?", (user,))
@@ -2065,27 +2074,50 @@ def _insert_message(
     filenames,
     mentions=None,
     scheduled_for=None,
+    client_msg_id=None,
 ):
     """Insert a message (and/or its file attachments) as canonical rows.
 
     One row per text body and one per uploaded file, all in the single shared
     database. Does not commit or close — the caller owns the transaction.
     *scheduled_for* is set only for a scheduled message: the time it was due.
+    *client_msg_id* goes on the first row only, as it is unique per sender.
+
+    :raises sqlite3.IntegrityError: If *client_msg_id* was already used.
     """
     if text:
         db.execute(
             "INSERT INTO messages (channel, sender, content, filename, ts,"
-            " reply_to_id, mentions, scheduled_for)"
-            " VALUES (?, ?, ?, NULL, ?, ?, ?, ?)",
-            (channel, sender, text, ts, reply_to_id, mentions, scheduled_for),
+            " reply_to_id, mentions, scheduled_for, client_msg_id)"
+            " VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?)",
+            (
+                channel,
+                sender,
+                text,
+                ts,
+                reply_to_id,
+                mentions,
+                scheduled_for,
+                client_msg_id,
+            ),
         )
+        client_msg_id = None
     for filename in filenames:
         db.execute(
             "INSERT INTO messages (channel, sender, content, filename, ts,"
-            " reply_to_id, scheduled_for)"
-            " VALUES (?, ?, '', ?, ?, ?, ?)",
-            (channel, sender, filename, ts, reply_to_id, scheduled_for),
+            " reply_to_id, scheduled_for, client_msg_id)"
+            " VALUES (?, ?, '', ?, ?, ?, ?, ?)",
+            (
+                channel,
+                sender,
+                filename,
+                ts,
+                reply_to_id,
+                scheduled_for,
+                client_msg_id,
+            ),
         )
+        client_msg_id = None
 
 
 def seed_read_state(user: str, ts: Optional[float] = None) -> None:
@@ -2183,6 +2215,27 @@ def read_outgoing(channel, sender):
     return {"text": text, "reply_to_id": reply_to_id, "filenames": filenames}, None
 
 
+def _client_msg_id():
+    """The ``client_id`` of the send request, or ``None`` if absent or malformed."""
+    value = request.form.get("client_id") or ""
+    return value if re.fullmatch(r"[A-Za-z0-9_-]{8,64}", value) else None
+
+
+def _already_sent(sender, client_msg_id):
+    """Return True if *sender* has already posted a message with this id."""
+    if client_msg_id is None:
+        return False
+    db = get_db()
+    try:
+        row = db.execute(
+            "SELECT 1 FROM messages WHERE sender = ? AND client_msg_id = ?",
+            (sender, client_msg_id),
+        ).fetchone()
+    finally:
+        db.close()
+    return row is not None
+
+
 @chat_bp.route("/send/<channel>", methods=["POST"])
 @auth.login_required
 @ratelimit.rate_limit("send", by="user")
@@ -2203,6 +2256,10 @@ def send(channel):
     * ``files`` (multipart file list, optional) — One or more image files.
       Only files with extensions in :data:`ALLOWED_EXTENSIONS` are saved;
       others are silently skipped.
+    * ``client_id`` (str, optional) — An id the client makes up for this
+      message (8–64 letters, digits, ``-`` or ``_``). Sending the same id again
+      returns ``"ok"`` without posting a second copy, so a client that lost the
+      connection before the answer arrived can safely retry.
 
     At least one of *text* or *files* must be non-empty; a request with
     neither returns ``400 empty``.
@@ -2235,6 +2292,9 @@ def send(channel):
     :raises: ``400 empty`` — if neither text nor valid files were provided.
     """
     sender = session["user"]
+    client_msg_id = _client_msg_id()
+    if _already_sent(sender, client_msg_id):
+        return "ok"
     message, refusal = read_outgoing(channel, sender)
     if refusal:
         return refusal
@@ -2253,10 +2313,22 @@ def send(channel):
             message["reply_to_id"],
             message["filenames"],
             mentions,
+            client_msg_id=client_msg_id,
         )
         # The sender has implicitly read up to their own message.
         _advance_read(db, sender, channel, ts)
         db.commit()
+    except sqlite3.IntegrityError:
+        if client_msg_id is None:
+            raise
+        db.rollback()
+        if not _already_sent(sender, client_msg_id):
+            raise
+        # The same message arrived twice at once and the other copy won. Drop
+        # the files this one saved; nothing refers to them.
+        for filename in message["filenames"]:
+            (UPLOAD_DIR / filename).unlink()
+        return "ok"
     finally:
         db.close()
     presence.clear_typing(sender, channel)
@@ -2431,6 +2503,30 @@ def file_preview(filename):
     return jsonify(result)
 
 
+# Bounds how much SQL one request can build; no real search has this many words.
+_MAX_SEARCH_TERMS = 20
+
+
+def _search_terms(query):
+    """Split a search query into the pieces a message must all contain.
+
+    Words are matched separately, in any order. Text in double quotes is kept
+    together, so ``"red on main" libusb`` needs that exact phrase and the word.
+    ``searchTerms()`` in ``chat-search.js`` splits the same way for highlighting.
+
+    :param query: The query as typed.
+    :returns: The non-empty terms.
+    :rtype: list[str]
+    """
+    terms = []
+    for phrase, word in re.findall(r'"([^"]+)"|(\S+)', query):
+        # A lone quote is one still being typed, not part of the text.
+        term = phrase.strip() or re.sub(r'^"|"$', "", word)
+        if term:
+            terms.append(term)
+    return terms[:_MAX_SEARCH_TERMS]
+
+
 def _compose_search_sql(query, clauses, params):
     """Build the SQL statement and bound parameters for :func:`search_messages`.
 
@@ -2445,15 +2541,23 @@ def _compose_search_sql(query, clauses, params):
     :returns: A ``(sql, params)`` tuple ready for execution.
     :rtype: tuple[str, list]
     """
-    if query and len(query) >= common.SEARCH_MIN_TOKEN:
+    terms = _search_terms(query)
+    indexed = [t for t in terms if len(t) >= common.SEARCH_MIN_TOKEN]
+    # Words too short for the trigram index (< 3 chars) are matched by scanning.
+    for term in terms:
+        if len(term) < common.SEARCH_MIN_TOKEN:
+            clauses.append("m.content LIKE ?")
+            params.append(f"%{term}%")
+
+    if indexed:
         # Trigram-indexed substring match: the MATCH is served from messages_fts
-        # in sub-millisecond time however large the history is. Wrapping the query
+        # in sub-millisecond time however large the history is. Wrapping each term
         # in a quoted FTS5 phrase (doubling any embedded quote) makes it a literal
         # substring with no special-character handling, matching LIKE semantics.
         # `id` is AUTOINCREMENT and so monotonic with `ts`, so ordering by the FTS
         # rowid descending is newest-first and lets FTS5 stop after 50 rows
         # instead of sorting the full match set.
-        match = '"' + query.replace('"', '""') + '"'
+        match = " AND ".join('"' + t.replace('"', '""') + '"' for t in indexed)
         sql = (
             "SELECT m.id, m.channel, m.sender, m.content, m.ts "  # nosec B608
             "FROM messages_fts f JOIN messages m ON m.id = f.rowid "
@@ -2462,10 +2566,7 @@ def _compose_search_sql(query, clauses, params):
         )
         return sql, [match, *params]
 
-    # No keyword, or one too short for the trigram index (< 3 chars): a plain scan.
-    if query:
-        clauses.append("m.content LIKE ?")
-        params.append(f"%{query}%")
+    # No keyword, or only short ones: a plain scan.
     sql = (
         "SELECT m.id, m.channel, m.sender, m.content, m.ts FROM messages m "  # nosec B608
         "WHERE " + " AND ".join(clauses) + " ORDER BY m.ts DESC LIMIT 50"
@@ -2480,8 +2581,9 @@ def search_messages():
 
     Route: ``GET /search_messages?q=<query>``
 
-    Requires authentication.  Performs a case-insensitive substring search
-    across the ``content`` column of the current user's ``messages`` table,
+    Requires authentication.  Performs a case-insensitive substring search,
+    for messages containing every word of the query (see
+    :func:`_search_terms`), across the ``content`` column of the current user's ``messages`` table,
     excluding deleted messages.  The keyword match is served by the trigram
     FTS5 index (:func:`~minimost.common._ensure_search_index`) so it stays
     sub-millisecond regardless of history size; queries shorter than
@@ -2496,8 +2598,8 @@ def search_messages():
     private-channel backlog hidden from late joiners.
 
     Query parameters (all optional, combined with ``AND``):
-        **q** (str): Keyword matched as a case-insensitive ``LIKE`` substring
-        of the message content.
+        **q** (str): Words to look for, each matched as a case-insensitive
+        substring of the message content. Quote a phrase to keep it together.
 
         **from** (str): Restrict to messages from this sender (matched
         case-insensitively).
@@ -4285,7 +4387,58 @@ def link_preview():
     url = request.args.get("url", "").strip()
     if not url:
         return jsonify({})
-    return jsonify(preview_mod.fetch_preview(url))
+    result = preview_mod.fetch_preview(url)
+    if result.get("image"):
+        # A copy: the original is shared through the preview cache.
+        token = _preview_image_token(result["image"])
+        result = dict(result, image=url_for("chat.preview_image", token=token))
+    return jsonify(result)
+
+
+def _preview_image_token(url):
+    """Return *url* encoded for a path, after a signature showing it is ours."""
+    encoded = base64.urlsafe_b64encode(url.encode())
+    # The prefix keeps these apart from anything else signed with the same key.
+    signature = hmac.new(
+        current_app.secret_key.encode(), b"preview-image:" + encoded, hashlib.sha256
+    )
+    return signature.hexdigest() + "." + encoded.decode()
+
+
+def _preview_image_url(token):
+    """Return the URL in *token*, or ``None`` if this server did not sign it."""
+    try:
+        url = base64.urlsafe_b64decode(token.partition(".")[2].encode()).decode()
+    except ValueError:
+        return None
+    genuine = _preview_image_token(url).encode()
+    return url if hmac.compare_digest(genuine, token.encode()) else None
+
+
+@chat_bp.route("/preview_image/<token>", methods=["GET"])
+@auth.login_required
+def preview_image(token):
+    """Serve the picture of a link preview card from this server.
+
+    Route: ``GET /preview_image/<token>``
+
+    Requires authentication. *token* is the image's URL signed by
+    :func:`link_preview`, so this only fetches pictures MiniMost itself found
+    in a preview and cannot be used to fetch arbitrary addresses. See
+    :func:`minimost.preview.fetch_image` for the limits on what is fetched.
+
+    :returns: The image, or ``404`` if the token is not genuine or the image
+        could not be fetched.
+    :rtype: flask.Response
+    """
+    url = _preview_image_url(token)
+    image = preview_mod.fetch_image(url) if url else None
+    if image is None:
+        return "not found", 404
+    data, mimetype = image
+    response = Response(data, mimetype=mimetype)
+    response.headers["Cache-Control"] = "private, max-age=86400"
+    return response
 
 
 @chat_bp.route("/private_channels/create", methods=["POST"])

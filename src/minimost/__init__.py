@@ -107,6 +107,7 @@ _PASSIVE_ENDPOINTS = frozenset(
         "chat.channel_unreads",
         "chat.mentions",
         "chat.dms",
+        "chat.preview_image",
         "calls.incoming_calls",
         "calls.get_signals",
         "calls.call_state",

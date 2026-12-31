@@ -74,10 +74,46 @@ def test_meta_parser_empty_defaults():
     assert p.image == ""
 
 
-def test_meta_parser_twitter_card_as_title():
+def test_meta_parser_twitter_card_is_not_a_title():
+    # It names a card layout ("summary_large_image"), not the page.
     p = preview._MetaParser()
-    p.feed('<meta name="twitter:card" content="summary">')
-    assert p.title == "summary"
+    p.feed('<meta name="twitter:card" content="summary"><title>Real</title>')
+    assert p.title == "Real"
+
+
+# ── fetch_image ───────────────────────────────────────────────────────────────
+
+_PNG = b"\x89PNG\r\n\x1a\n" + b"\0" * 20
+
+
+@pytest.mark.parametrize(
+    "data, mimetype",
+    [
+        (_PNG, "image/png"),
+        (b"\xff\xd8\xff\xe0", "image/jpeg"),
+        (b"GIF89a...", "image/gif"),
+        (b"RIFF\0\0\0\0WEBPVP8 ", "image/webp"),
+    ],
+)
+def test_fetch_image_types(monkeypatch, data, mimetype):
+    monkeypatch.setattr(preview, "_fetch", lambda url, max_bytes: data)
+    assert preview.fetch_image("https://example.com/i") == (data, mimetype)
+
+
+@pytest.mark.parametrize("data", [b"<svg></svg>", b"<html>", b""])
+def test_fetch_image_rejects_other_content(monkeypatch, data):
+    monkeypatch.setattr(preview, "_fetch", lambda url, max_bytes: data)
+    assert preview.fetch_image("https://example.com/i") is None
+
+
+def test_fetch_image_rejects_oversized(monkeypatch):
+    monkeypatch.setattr(preview, "_IMAGE_MAX_BYTES", 10)
+    monkeypatch.setattr(preview, "_fetch", lambda url, max_bytes: _PNG)
+    assert preview.fetch_image("https://example.com/i") is None
+
+
+def test_fetch_image_private_address():
+    assert preview.fetch_image("http://127.0.0.1/i.png") is None
 
 
 # ── _is_safe_url ──────────────────────────────────────────────────────────────

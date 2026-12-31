@@ -108,6 +108,7 @@ async function _onSessionEnded() {
     connectEvents();
     return;
   }
+  globalThis.forgetDrafts?.();
   globalThis.location.href = "/login?logged_out=revoked";
 }
 
@@ -154,7 +155,10 @@ function connectEvents() {
 
   _bindEvent(es, "session_ended", _onSessionEnded);
 
-  es.onopen = _markConnected;
+  es.onopen = () => {
+    _markConnected();
+    void globalThis.flushOutbox?.();
+  };
 
   es.onerror = () => {
     if (_eventSource === es) _markMaybeDisconnected();

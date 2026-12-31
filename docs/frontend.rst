@@ -257,6 +257,18 @@ Text Formatting
    * - ``https://...``
      - ``<a href="...">...</a>``
      - Auto-linked URLs (``http`` and ``https`` only)
+   * - ``[text](https://...)``
+     - ``<a href="..." title="...">text</a>``
+     - ``http`` and ``https`` only. Left as typed if *text* is itself an
+       address, since it could claim to lead somewhere else.
+   * - ``# text``
+     - ``<div class="msg-heading msg-heading-1">``
+     - Heading, one to three ``#``. The space is required, so ``#general``
+       stays text.
+   * - ``| a | b |`` over ``|---|--:|``
+     - ``<table class="msg-table">``
+     - Table with a header row; colons in the second row set the alignment and
+       ``\|`` is a literal bar.
    * - ``@username``
      - ``<span class="mention">@username</span>``
      - Mention pill, rendered only for known users, ``@everyone`` and ``@here`` (see
@@ -518,19 +530,21 @@ Search
 
 The search modal uses two matching strategies:
 
-1. **Server-side search** — ``GET /search_messages?q=<query>`` performs a
-   case-insensitive substring match and returns up to 50 results (restricted to
+1. **Server-side search** — ``GET /search_messages?q=<query>`` finds messages
+   containing every word of the query, in any order (``"quoted phrases"`` are
+   kept whole), case-insensitively, and returns up to 50 results (restricted to
    channels the caller can read). The match is served by a trigram FTS5 index
-   over the full message history, so it stays fast as history grows; queries
-   shorter than three characters fall back to a ``LIKE`` scan.
+   over the full message history, so it stays fast as history grows; words
+   shorter than three characters are matched with ``LIKE``.
 
-2. **Client-side fuzzy search** — ``fuzzySearch(query, text)`` scores the
-   returned candidates based on how well a fuzzy (out-of-order character) match
-   works. Used to rank results and highlight matches in the UI.
+2. **Client-side presentation** — results that contain the words exactly as
+   typed come first, then the rest, newest first. ``searchTerms(query)`` splits
+   the query the way the server does, and ``findTermIndices(terms, text)``
+   gives the positions that ``highlightFuzzyMatch(text, indices)`` wraps in
+   ``<mark>`` tags.
 
-Results are displayed with the matched text highlighted using
-``highlightFuzzyMatch(text, indices)``, which wraps matched character
-positions in ``<mark>`` tags.
+``fuzzySearch(query, text)`` is not used for messages; it ranks names in the
+people pickers and autocomplete lists.
 
 The search input is debounced (250 ms) to avoid sending a request on every
 keypress.
@@ -784,6 +798,58 @@ to another conversation mid-send, that one stays editable, and the sent
 message is dropped from the old conversation's saved draft once the server
 confirms it.
 
+Drafts
+------
+
+``channelDrafts`` holds what is unsent in each conversation: text, attachments
+and reply target. ``chat-drafts.js`` copies the text and reply target to
+``localStorage`` when typing pauses and when the page closes, so they survive a
+reload. Attachments cannot be stored there and are lost. The open conversation
+is remembered too, and ``openStartupChannel()`` returns to it if it still
+exists.
+
+The keys include the username, and ``forgetDrafts()`` removes them on sign-out,
+when the session is revoked and when the account is deleted, so the next person
+at a shared computer does not find them.
+
+Unsent Messages
+---------------
+
+When a send gets no answer, ``chat-outbox.js`` takes the message over. It is
+shown at the bottom of its conversation as not sent, with **Try now** and
+**Cancel**, and is posted again when the connection returns, in the order
+written.
+
+* Each message has an id made up by the browser (``client_id``). The server
+  ignores an id it has already posted, so a message that did arrive, but whose
+  answer was lost, is not posted twice.
+* Text is kept in ``localStorage`` and survives a reload. Attachments do not,
+  so the browser asks before leaving the page while one is waiting.
+* A message found after a reload that is over an hour old waits for the user to
+  press **Send now**.
+* If the server refuses a message, the reason is shown and nothing is retried.
+* Scheduled messages are not queued: their time may pass before the connection
+  is back.
+
+New Messages Line
+-----------------
+
+``unreadBoundaryTs`` places the "New messages" line. On opening a conversation
+it is the user's read watermark, and ``settleUnreadBoundary()`` drops it if
+nothing turned out to be unread. After that the line appears only for messages
+that arrive while the page is hidden or not focused
+(``noteArrivedWhileAway()``), and sending a message removes it.
+
+Emoji Font
+----------
+
+``static/fonts/TwemojiMozilla.woff2`` is the last font in ``--font-ui``
+and ``--font-mono``. Browsers fetch it, from the MiniMost server, only when a
+page has an emoji that no installed font can draw. ``chat-emojis.js`` then has
+the page draw its text again, as Chrome would leave the emoji already on screen
+as empty boxes. The font predates Unicode 15, so three emoji in the picker (jellyfish,
+shaking face and pink heart) are missing from it.
+
 Link Previews
 -------------
 
@@ -792,13 +858,14 @@ called asynchronously:
 
 1. Extracts the first URL from the message text.
 2. Calls ``GET /link_preview?url=<url>``.
-3. If ``type === "og"``, ``_previewOgEl(data)`` renders an OpenGraph card.
+3. If ``type === "og"``, ``_previewOgEl(data)`` renders an OpenGraph card. Its
+   picture comes from ``GET /preview_image/<token>``, not the other site.
 4. If ``type === "code"``, ``_previewCodeEl(data)`` renders a code block
    with ``_syntaxHighlight(text, ext)`` applied.
 
 ``_syntaxHighlight`` uses regex-based rules for these languages:
 ``python``, ``js``, ``c``, ``sh``, ``make``, ``cmake``, ``vhdl``,
-``verilog``, ``java``, ``go``, ``rust``.
+``verilog``, ``java``, ``go``, ``rust``, ``diff``.
 
 Avatar System
 -------------

@@ -108,12 +108,15 @@ describe("openCreatePrivateChannel()", () => {
     expect(document.getElementById("private-ch-name").value).toBe("");
   });
 
-  test("hides suggestions", () => {
-    document.getElementById("private-ch-suggestions").style.display = "block";
+  test("starts with nobody picked", () => {
+    globalThis.allUsers = ["bob", "charlie"];
+    globalThis.usersLoaded = true;
     openCreatePrivateChannel();
-    expect(
-      document.getElementById("private-ch-suggestions").style.display,
-    ).toBe("none");
+    pickPCMember("bob");
+    openCreatePrivateChannel();
+    expect(document.getElementById("private-ch-chips").children).toHaveLength(
+      0,
+    );
   });
 
   test("fetches users if not loaded", () => {
@@ -389,65 +392,84 @@ describe("add-member-input keyboard navigation", () => {
   });
 });
 
-// ── privateChMembersInput keyboard navigation ─────────────────────────────────
-describe("private-ch-members-input keyboard navigation", () => {
-  function makeKeyEvent(key) {
-    return new KeyboardEvent("keydown", {
-      key,
-      bubbles: true,
-      cancelable: true,
-    });
-  }
+// ── Picking members for a new private channel ─────────────────────────────────
+describe("private channel member picker", () => {
+  const $ = (id) => document.getElementById(id);
+  const press = (key) =>
+    $("private-ch-members-input").dispatchEvent(
+      new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
+    );
+  const type = (text) => {
+    $("private-ch-members-input").value = text;
+    $("private-ch-members-input").dispatchEvent(new Event("input"));
+  };
+  const rows = () => [...$("private-ch-suggestions").children];
+  const active = () => rows().findIndex((r) => r.classList.contains("active"));
 
   beforeEach(() => {
-    const sugg = document.getElementById("private-ch-suggestions");
-    sugg.style.display = "block";
-    sugg.innerHTML = "";
-    ["bob", "charlie"].forEach((name) => {
-      const div = document.createElement("div");
-      div.className = "autocomplete-suggestion";
-      div.textContent = name;
-      sugg.appendChild(div);
-    });
+    globalThis.allUsers = ["bob", "charlie"];
+    globalThis.usersLoaded = true;
+    openCreatePrivateChannel();
   });
 
-  test("ArrowDown moves selection down", () => {
-    document
-      .getElementById("private-ch-members-input")
-      .dispatchEvent(makeKeyEvent("ArrowDown"));
-    const items = document.getElementById("private-ch-suggestions").children;
-    expect(items[0].classList.contains("active")).toBe(true);
+  test("lists everyone to begin with", () => {
+    expect(rows()).toHaveLength(2);
+    expect(active()).toBe(-1);
   });
 
-  test("ArrowUp wraps to last", () => {
-    document
-      .getElementById("private-ch-members-input")
-      .dispatchEvent(makeKeyEvent("ArrowUp"));
-    const items = document.getElementById("private-ch-suggestions").children;
-    expect(items[1].classList.contains("active")).toBe(true);
+  test("arrow keys move the highlight and wrap", () => {
+    press("ArrowDown");
+    expect(active()).toBe(0);
+    press("ArrowUp");
+    expect(active()).toBe(1);
+    press("ArrowDown");
+    expect(active()).toBe(0);
   });
 
-  test("Escape hides suggestions", () => {
-    document
-      .getElementById("private-ch-members-input")
-      .dispatchEvent(makeKeyEvent("Escape"));
-    expect(
-      document.getElementById("private-ch-suggestions").style.display,
-    ).toBe("none");
+  test.each(["Enter", "Tab"])("%s picks the best match", (key) => {
+    type("char");
+    press(key);
+    expect(pcSelected).toEqual(["charlie"]);
+    expect($("private-ch-members-input").value).toBe("");
+    expect(rows()).toHaveLength(1); // charlie is no longer offered
   });
 
-  test("Tab selects first suggestion", () => {
-    document.getElementById("private-ch-members-input").value = "b";
-    document
-      .getElementById("private-ch-members-input")
-      .dispatchEvent(makeKeyEvent("Tab"));
-    expect(
-      document.getElementById("private-ch-suggestions").style.display,
-    ).toBe("none");
+  test("Backspace in the empty box removes the last person", () => {
+    pickPCMember("bob");
+    pickPCMember("charlie");
+    press("Backspace");
+    expect(pcSelected).toEqual(["bob"]);
+  });
+
+  test("Escape clears the search first", () => {
+    type("bo");
+    press("Escape");
+    expect($("private-ch-members-input").value).toBe("");
+    expect(rows()).toHaveLength(2);
+  });
+
+  test("creates the channel with the people picked and the name typed", () => {
+    $("private-ch-name").value = "crew";
+    pickPCMember("bob");
+    type("Charlie");
+    $("private-ch-create-btn").click();
+    const [, options] = fetch.mock.calls.find(
+      ([url]) => url === "/private_channels/create",
+    );
+    expect(JSON.parse(options.body).members).toEqual(["bob", "charlie"]);
+  });
+
+  test("points out a name that matches nobody", () => {
+    $("private-ch-name").value = "crew";
+    type("nobody");
+    $("private-ch-create-btn").click();
+    expect($("private-ch-members-error").textContent).toContain("nobody");
+    expect(fetch).not.toHaveBeenCalledWith(
+      "/private_channels/create",
+      expect.anything(),
+    );
   });
 });
-
-// ── selectPCSuggestion ────────────────────────────────────────────────────────
 
 // ── leaveChannel ──────────────────────────────────────────────────────────────
 describe("leaveChannel()", () => {

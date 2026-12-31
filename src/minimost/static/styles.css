@@ -52,6 +52,22 @@
   }
 }
 
+/* Emoji for computers without an emoji font, common on minimal Linux installs,
+   where they would otherwise show as empty boxes. Last in the font stacks, and only
+   downloaded when the page contains an emoji no installed font can draw.
+   The address is absolute because the dev server inlines this file. */
+@font-face {
+  font-family: "MiniMost Emoji";
+  src: url("/static/fonts/TwemojiMozilla.woff2") format("woff2");
+  font-display: swap;
+}
+/* Chrome keeps the empty boxes it drew before the font arrived until something
+   about the text's font changes. Kerning is on by default, so this changes
+   nothing else. Set by chat-emojis.js. */
+.emoji-font-loaded * {
+  font-feature-settings: "kern" 1;
+}
+
 :root {
   /* One UI stack for the whole app. Previously body said `sans-serif`, .msg
      said `system-ui, sans-serif`, and every form control fell back to the UA
@@ -60,8 +76,11 @@
      draft in a font the posted message would not use. */
   --font-ui:
     system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial,
-    sans-serif;
-  --font-mono: "Cascadia Code", "Fira Code", Consolas, "Courier New", monospace;
+    sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji",
+    "MiniMost Emoji";
+  --font-mono:
+    "Cascadia Code", "Fira Code", Consolas, "Courier New", monospace,
+    "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", "MiniMost Emoji";
 }
 
 /* ── Theme tokens ────────────────────────────────────────────────────────────
@@ -1488,6 +1507,12 @@ select {
 .name-color {
   color: var(--name);
 }
+/* Dark is the default, so it also covers a page whose theme is not resolved. */
+@supports (color: oklch(from red l c h)) {
+  .name-color {
+    color: oklch(from var(--name) max(l, 0.72) c h);
+  }
+}
 :root[data-resolved-theme="light"] .name-color {
   color: oklch(from var(--name) min(l, 0.5) c h);
 }
@@ -1927,10 +1952,11 @@ select {
   border-color: var(--accent);
   box-shadow: 0 0 0 2px var(--accent-ring, rgba(0, 120, 212, 0.25));
 }
-#dm-chips {
+.dm-chips {
   display: contents;
 }
-.dm-picker-field input#dm-users {
+.dm-picker-field input#dm-users,
+.dm-picker-field input#private-ch-members-input {
   flex: 1 1 120px;
   min-width: 120px;
   border: none;
@@ -2929,6 +2955,12 @@ a {
 .hl-kw {
   color: var(--syn-kw);
 }
+.hl-add {
+  color: var(--fg-success);
+}
+.hl-del {
+  color: var(--fg-danger);
+}
 .hl-str {
   color: var(--syn-str);
 }
@@ -3530,6 +3562,21 @@ a {
 
   #input {
     padding: 6px 8px;
+  }
+  /* Send must always be in reach. It drops its label (its title still names
+     it), and the formatting buttons scroll sideways in what room is left. */
+  #send-btn .icon-text {
+    display: none;
+  }
+  #format-actions {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  #format-actions .icon-btn,
+  #input-actions-main {
+    flex-shrink: 0;
   }
 
   #msg {
@@ -6292,6 +6339,56 @@ a {
 }
 .msg-list li {
   margin: 1px 0;
+}
+.msg-heading {
+  margin: 6px 0 2px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--fg-strong);
+}
+.msg-heading:first-child {
+  margin-top: 0;
+}
+.msg-heading-1 {
+  font-size: 1.35em;
+}
+.msg-heading-2 {
+  font-size: 1.2em;
+}
+.msg-heading-3 {
+  font-size: 1.05em;
+}
+/* A wide table scrolls inside its message instead of widening the page. */
+.msg-table-wrap {
+  margin: 4px 0;
+  overflow-x: auto;
+}
+.msg-table {
+  border-collapse: collapse;
+  white-space: normal;
+}
+.msg-table th,
+.msg-table td {
+  padding: 4px 10px;
+  border: 1px solid var(--line-strong);
+  text-align: left;
+}
+.msg-table th {
+  background: var(--bg-panel);
+  font-weight: 600;
+}
+.msg-table .align-center {
+  text-align: center;
+}
+.msg-table .align-right {
+  text-align: right;
+}
+/* The message a jump landed on. After every other row background, to win. */
+.msg {
+  transition: background-color 0.2s;
+}
+.msg.jump-flash {
+  background-color: rgba(var(--accent-rgb), 0.25);
 }
 
 /* A read receipt for a message that ends in a code block sits in the block's

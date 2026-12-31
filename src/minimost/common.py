@@ -245,11 +245,13 @@ def init_messages_db():
     )
     """)
     # Migration: ``scheduled_for`` (when a scheduled message was meant to be
-    # sent; NULL on every other message) for databases that predate it.
-    try:
-        cur.execute("ALTER TABLE messages ADD COLUMN scheduled_for REAL")
-    except sqlite3.OperationalError:
-        pass
+    # sent; NULL on every other message) and ``client_msg_id`` (see its index
+    # below) for databases that predate them.
+    for column in ("scheduled_for REAL", "client_msg_id TEXT"):
+        try:
+            cur.execute("ALTER TABLE messages ADD COLUMN " + column)
+        except sqlite3.OperationalError:
+            pass
     # The hot path (channel poll + unread counts) filters by channel and ts.
     cur.execute(
         "CREATE INDEX IF NOT EXISTS idx_messages_channel_ts ON messages(channel, ts)"
@@ -262,6 +264,14 @@ def init_messages_db():
     cur.execute(
         "CREATE INDEX IF NOT EXISTS idx_messages_filename ON messages(filename) "
         "WHERE filename IS NOT NULL"
+    )
+
+    # ``client_msg_id`` is chosen by the browser for each message it sends, and
+    # repeated when it retries one after losing the connection. Unique, so a
+    # retry of a message that did arrive cannot post it twice (chat.send).
+    cur.execute(
+        "CREATE UNIQUE INDEX IF NOT EXISTS idx_messages_client_msg_id"
+        " ON messages(sender, client_msg_id) WHERE client_msg_id IS NOT NULL"
     )
 
     cur.execute("""

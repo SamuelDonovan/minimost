@@ -108,6 +108,7 @@ function renderScheduled() {
   for (const s of here) {
     if (s.reply_to_id) loadQuotedMsg(`scheduled-${s.id}`, s.reply_to_id);
   }
+  globalThis.placeOutbox?.();
 }
 
 // Keep the pending messages below everything already sent. The render paths in
@@ -117,6 +118,7 @@ function placeScheduled() {
   const list = document.getElementById("scheduled-list");
   if (!list) renderScheduled();
   else if (list.nextElementSibling) list.parentNode.appendChild(list);
+  globalThis.placeOutbox?.(); // unsent messages go below the scheduled ones
 }
 
 // Entry point for the SSE `scheduled` event and every route's response.

@@ -109,7 +109,7 @@ _Full-text message search with highlighted results._
 
 ## Free, MIT licensed, and fully auditable
 
-MiniMost is released under the [MIT License](https://github.com/SamuelDonovan/minimost/blob/main/LICENSE) — free to use, free to modify, and free to redistribute, with no strings attached.
+MiniMost is released under the [MIT License](https://github.com/SamuelDonovan/minimost/blob/main/LICENSE) — free to use, free to modify, and free to redistribute, with no strings attached. The one exception is the bundled emoji font, which has its own [free licenses](src/minimost/static/fonts/README.txt) that ask for credit.
 
 - 💯 **Truly free** — there's no license to set up, no activation key, no seat count to track, and no paid tier hiding features behind a paywall.
 - 👥 **No user limit** — invite your whole team, your whole company, or your whole LAN. The software never counts heads or asks you to upgrade.

@@ -240,6 +240,10 @@ Messages
    :form files: One or more files of any type (multipart). Images (``.jpg``,
        ``.jpeg``, ``.png``, ``.gif``, ``.webp``) are shown inline; all other
        types are served as downloads with the original filename preserved.
+   :form client_id: An id the client makes up for this message (optional; 8–64
+       letters, digits, ``-`` or ``_``). Sending the same id again returns
+       ``"ok"`` without posting a second copy, so a request that got no answer
+       can be retried safely.
    :status 200: Returns the string ``"ok"``.
    :status 400: Empty message (no text and no files).
    :status 403: User is not permitted to post to the channel.
@@ -284,15 +288,15 @@ Messages
 
 .. http:get:: /search_messages
 
-   Search message history. The keyword is a case-insensitive **substring**
-   match served by the trigram full-text index, so it stays fast regardless of
+   Search message history for messages containing every word of the query, in
+   any order. Each word is a case-insensitive **substring** match served by the trigram full-text index, so it stays fast regardless of
    history size. Results are confined to channels the caller may read (public
    channels, private channels they belong to, and their own DMs). At least one
    filter must be supplied; with none, an empty array is returned.
 
    **Requires authentication.**
 
-   :query string q: Search term (substring match).
+   :query string q: Words to find. ``"Double quotes"`` keep a phrase together.
    :query string from: Restrict to a sender (case-insensitive).
    :query string channel: Restrict to a single channel the caller can access.
    :query float start: Only messages at or after this Unix timestamp.
@@ -1030,6 +1034,18 @@ Files
 
 Link Previews
 -------------
+
+.. http:get:: /preview_image/(token)
+
+   The picture of a link preview card, fetched by the server. ``/link_preview``
+   returns this address in ``image``; *token* is the original address, signed,
+   so the endpoint cannot be used to fetch anything else. PNG, JPEG, GIF and
+   WebP images up to 4 MB are served.
+
+   **Requires authentication.**
+
+   :status 200: The image.
+   :status 404: The token is not genuine, or the image could not be fetched.
 
 .. http:get:: /link_preview
 

@@ -1,5 +1,6 @@
 """Tests for chat routes: messages, send, edit, delete, react, search, etc."""
 
+import pytest
 import io
 import json
 import sqlite3
@@ -515,6 +516,20 @@ def test_send_stores_in_db(alice):
     assert row[0] == "stored msg"
 
 
+def test_send_same_client_id_posts_once(alice):
+    form = {"text": "only once", "client_id": "abcdef0123456789"}
+    assert alice.post("/send/general", data=form).data == b"ok"
+    assert alice.post("/send/general", data=form).data == b"ok"
+    assert len(alice.get("/search_messages?q=only once").get_json()) == 1
+
+
+def test_send_ignores_malformed_client_id(alice):
+    form = {"text": "twice then", "client_id": "no spaces!"}
+    alice.post("/send/general", data=form)
+    alice.post("/send/general", data=form)
+    assert len(alice.get("/search_messages?q=twice then").get_json()) == 2
+
+
 def test_send_propagates_to_all_users(alice_and_bob):
     alice_and_bob.post("/send/general", data={"text": "broadcast"})
     bob_db = sqlite3.connect(str(common_mod.shared_db_path()))
@@ -721,6 +736,23 @@ def test_search_finds_match(alice):
     data = alice.get("/search_messages?q=find me").get_json()
     assert len(data) == 1
     assert data[0]["content"] == "find me please"
+
+
+@pytest.mark.parametrize(
+    "query, found",
+    [
+        ("nightly libusb", True),  # any order, not adjacent
+        ("nightly ci", True),  # "ci" is too short for the index
+        ('"nightly build"', True),
+        ('"build nightly"', False),
+        ("nightly missing", False),
+        ('"nightly bui', True),  # still typing the closing quote
+    ],
+)
+def test_search_matches_every_word(alice, query, found):
+    _insert_message("alice", "general", "CI: nightly build is red, libusb again")
+    data = alice.get("/search_messages", query_string={"q": query}).get_json()
+    assert bool(data) is found
 
 
 def test_search_no_filters_returns_empty(alice):
@@ -1088,6 +1120,32 @@ def test_link_preview_missing_url(alice):
 def test_link_preview_ssrf_blocked(alice):
     resp = alice.get("/link_preview?url=http://192.168.1.1/")
     assert resp.get_json() == {}
+
+
+def test_link_preview_image_goes_through_this_server(alice, monkeypatch):
+    original = {"type": "og", "title": "T", "image": "https://example.com/i.png"}
+    monkeypatch.setattr(chat_mod.preview_mod, "fetch_preview", lambda url: original)
+    monkeypatch.setattr(
+        chat_mod.preview_mod,
+        "fetch_image",
+        lambda url: (url.encode(), "image/png"),
+    )
+    data = alice.get("/link_preview?url=https://example.com").get_json()
+    assert data["image"].startswith("/preview_image/")
+    assert original["image"] == "https://example.com/i.png"  # cache untouched
+    resp = alice.get(data["image"])
+    assert resp.data == b"https://example.com/i.png"
+    assert resp.mimetype == "image/png"
+
+
+def test_preview_image_rejects_forged_token(alice):
+    url = "aHR0cHM6Ly9leGFtcGxlLmNvbS8="  # https://example.com/
+    for token in ("forged", "x." + url, "0" * 64 + "." + url, "é.é"):
+        assert alice.get("/preview_image/" + token).status_code == 404
+
+
+def test_preview_image_unauthenticated(client):
+    assert client.get("/preview_image/x").status_code == 302
 
 
 def test_link_preview_unauthenticated(client):

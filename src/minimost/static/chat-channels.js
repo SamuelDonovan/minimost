@@ -11,7 +11,13 @@ const privateChSuggestions = document.getElementById("private-ch-suggestions");
 const addMemberInput = document.getElementById("add-member-input");
 const addMemberSuggestions = document.getElementById("add-member-suggestions");
 
-let pcSuggestionIndex = -1;
+const privateChChips = document.getElementById("private-ch-chips");
+const privateChMembersError = document.getElementById(
+  "private-ch-members-error",
+);
+
+let pcSelected = []; // usernames picked so far, in the order picked
+let pcSuggestionIndex = -1; // highlighted row (-1 = none)
 let pcCurrentSuggestions = [];
 let addMemberSuggIndex = -1;
 let addMemberCurrentSuggestions = [];
@@ -28,14 +34,20 @@ function openCreatePrivateChannel() {
   });
   privateChNameInput.value = "";
   privateChMembersInput.value = "";
-  privateChSuggestions.style.display = "none";
+  pcSelected = [];
   document.getElementById("private-ch-name-error").textContent = "";
+  renderPCChips();
+  updatePCSuggestions();
   if (!globalThis.usersLoaded) {
     void fetch("/users")
       .then((r) => r.json())
       .then((u) => {
         globalThis.allUsers = u;
         globalThis.usersLoaded = true;
+        updatePCSuggestions();
+      })
+      .catch(() => {
+        privateChMembersError.textContent = "Couldn't load the list of people.";
       });
   }
 }
@@ -66,11 +78,21 @@ document.getElementById("private-ch-create-btn").onclick = async () => {
     return;
   }
 
-  const raw = privateChMembersInput.value;
-  const members = raw
-    .split(",")
-    .map((u) => u.trim())
-    .filter(Boolean);
+  // A name typed out in full but not picked still counts. Anything else left
+  // in the box is a mistake worth pointing out, not something to drop quietly.
+  const typed = privateChMembersInput.value.trim();
+  if (typed) {
+    const user = globalThis.allUsers.find(
+      (u) => u.toLowerCase() === typed.toLowerCase(),
+    );
+    if (!user) {
+      privateChMembersError.textContent = `There is no one called "${typed}".`;
+      privateChMembersInput.focus();
+      return;
+    }
+    pickPCMember(user);
+  }
+  const members = pcSelected;
 
   const resp = await fetch("/private_channels/create", {
     method: "POST",
@@ -98,91 +120,107 @@ document.getElementById("private-ch-create-btn").onclick = async () => {
   focusMessageInput();
 };
 
-privateChMembersInput.addEventListener("input", () => {
-  if (!globalThis.usersLoaded) return;
-  const raw = privateChMembersInput.value;
-  const parts = raw.split(",").map((p) => p.trim());
-  const lastPart = parts[parts.length - 1].toLowerCase();
-  pcSuggestionIndex = -1;
-  if (!lastPart) {
-    privateChSuggestions.style.display = "none";
-    return;
-  }
-  const already = parts.slice(0, -1);
-  const matches = globalThis.allUsers
-    .filter((u) => !already.includes(u))
-    .map((u) => ({ user: u, result: fuzzySearch(lastPart, u) }))
-    .filter(({ result }) => result !== null)
-    .sort((a, b) => b.result.score - a.result.score);
-  pcCurrentSuggestions = matches.map((m) => m.user);
-  if (!pcCurrentSuggestions.length) {
-    privateChSuggestions.style.display = "none";
-    return;
-  }
-  privateChSuggestions.innerHTML = "";
-  matches.forEach(({ user, result }, idx) => {
-    const div = document.createElement("div");
-    div.className = "autocomplete-suggestion";
-    div.innerHTML = highlightFuzzyMatch(user, result.indices);
-    div.onclick = () => selectPCSuggestion(idx);
-    privateChSuggestions.appendChild(div);
-  });
-  privateChSuggestions.style.display = "block";
-});
+// ── Picking members ──────────────────────────────────────────────────────────
+// The same picker as the New message dialog, whose helpers it uses (chat-dm.js).
 
-function selectPCSuggestion(idx) {
-  const raw = privateChMembersInput.value;
-  const parts = raw.split(",").map((p) => p.trim());
-  parts[parts.length - 1] = pcCurrentSuggestions[idx];
-  privateChMembersInput.value = parts.join(", ") + ", ";
-  privateChSuggestions.style.display = "none";
-  pcSuggestionIndex = -1;
+function renderPCChips() {
+  privateChChips.innerHTML = "";
+  privateChChips.append(
+    ...pcSelected.map((user) => personChip(user, removePCMember)),
+  );
+  privateChMembersInput.placeholder = pcSelected.length
+    ? "Add someone else…"
+    : "Search for people";
+}
+
+function updatePCSuggestions() {
+  privateChMembersError.textContent = "";
+  if (!globalThis.usersLoaded) {
+    privateChSuggestions.style.display = "none";
+    return;
+  }
+  const q = privateChMembersInput.value.trim().toLowerCase();
+  const matches = rankPeople(q, new Set([...pcSelected, CURRENT_USER]));
+  pcCurrentSuggestions = matches.map((m) => m.user);
+  renderPeopleList(privateChSuggestions, matches, q, (idx) =>
+    pickPCMember(pcCurrentSuggestions[idx]),
+  );
+  // Highlight the best match while searching, so Enter picks it.
+  highlightPCSuggestion(q && matches.length ? 0 : -1);
+}
+
+function highlightPCSuggestion(idx) {
+  pcSuggestionIndex = idx;
+  Array.from(privateChSuggestions.children).forEach((el, i) => {
+    el.classList.toggle("active", i === idx);
+    if (i === idx) el.scrollIntoView?.({ block: "nearest" });
+  });
+}
+
+function pickPCMember(user) {
+  if (!user) return;
+  if (!pcSelected.includes(user) && user !== CURRENT_USER)
+    pcSelected.push(user);
+  privateChMembersInput.value = "";
+  renderPCChips();
+  updatePCSuggestions();
   privateChMembersInput.focus();
 }
 
-privateChMembersInput.addEventListener("keydown", (e) => {
-  const items = privateChSuggestions.children;
-  const visible = privateChSuggestions.style.display === "block";
-  if (e.key === "Tab" && visible && items.length) {
-    e.preventDefault();
-    selectPCSuggestion(Math.max(pcSuggestionIndex, 0));
-    return;
-  }
-  if (e.key === "Enter") {
-    e.preventDefault();
-    if (visible && items.length) {
-      selectPCSuggestion(Math.max(pcSuggestionIndex, 0));
-      return;
-    }
-    document.getElementById("private-ch-create-btn").click();
-    return;
-  }
-  if (!visible) return;
-  if (e.key === "ArrowDown") {
-    e.preventDefault();
-    pcSuggestionIndex = (pcSuggestionIndex + 1) % items.length;
-    Array.from(items).forEach((el, i) =>
-      el.classList.toggle("active", i === pcSuggestionIndex),
-    );
-  } else if (e.key === "ArrowUp") {
-    e.preventDefault();
-    pcSuggestionIndex = (pcSuggestionIndex - 1 + items.length) % items.length;
-    Array.from(items).forEach((el, i) =>
-      el.classList.toggle("active", i === pcSuggestionIndex),
-    );
-  } else if (e.key === "Escape") {
-    privateChSuggestions.style.display = "none";
-    pcSuggestionIndex = -1;
-  }
-});
+function removePCMember(user) {
+  pcSelected = pcSelected.filter((u) => u !== user);
+  renderPCChips();
+  updatePCSuggestions();
+  privateChMembersInput.focus();
+}
 
-document.addEventListener("click", (e) => {
-  if (
-    !privateChMembersInput.contains(e.target) &&
-    !privateChSuggestions.contains(e.target)
-  ) {
-    privateChSuggestions.style.display = "none";
+privateChMembersInput.addEventListener("input", updatePCSuggestions);
+
+// Pick the highlighted match for the name being typed; with the box empty,
+// create the channel.
+function _submitPCSearch() {
+  const wanted = privateChMembersInput.value.trim() || pcSuggestionIndex >= 0;
+  if (wanted && pcCurrentSuggestions.length) {
+    pickPCMember(pcCurrentSuggestions[Math.max(pcSuggestionIndex, 0)]);
+  } else {
+    document.getElementById("private-ch-create-btn").click();
   }
+}
+
+function _movePCSuggestion(step) {
+  const count = pcCurrentSuggestions.length;
+  if (!count) return;
+  const from = pcSuggestionIndex < 0 && step < 0 ? 0 : pcSuggestionIndex;
+  highlightPCSuggestion((from + step + count) % count);
+}
+
+// What each key does; returns false to leave it to the browser.
+const _PC_KEYS = {
+  Enter: _submitPCSearch,
+  Tab: () => {
+    if (!privateChMembersInput.value.trim()) return false;
+    if (!pcCurrentSuggestions.length) return false;
+    return _submitPCSearch();
+  },
+  ArrowDown: () => _movePCSuggestion(1),
+  ArrowUp: () => _movePCSuggestion(-1),
+  Backspace: () => {
+    if (privateChMembersInput.value || !pcSelected.length) return false;
+    return removePCMember(pcSelected.at(-1));
+  },
+  // First Escape clears the search; the next one closes the dialog.
+  Escape: () => {
+    if (!privateChMembersInput.value) return false;
+    privateChMembersInput.value = "";
+    return updatePCSuggestions();
+  },
+};
+
+privateChMembersInput.addEventListener("keydown", (e) => {
+  const run = _PC_KEYS[e.key];
+  if (!run || run() === false) return;
+  e.preventDefault();
+  if (e.key === "Escape") e.stopPropagation();
 });
 
 // Rename channel

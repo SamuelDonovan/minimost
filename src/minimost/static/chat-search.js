@@ -64,12 +64,38 @@ function highlightFuzzyMatch(text, indices) {
 function plainSearchText(content) {
   return String(content || "")
     .replace(/^```[^\n]*$/gm, "")
-    .replace(/^\s{0,3}(?:>\s?|[-*+]\s+|\d+[.)]\s+)/gm, "")
+    .replace(/^\s{0,3}(?:>\s?|#{1,3}\s+|[-*+]\s+|\d+[.)]\s+)/gm, "")
+    .replace(/^[ \t|:-]+$/gm, "") // the rule under a table's header
+    .replace(/\[([^[\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g, "$1 ($2)")
     .replace(/(\*\*|__|~~)(?=\S)([\s\S]*?\S)\1/g, "$2")
     .replace(/(^|[^\w*])\*(?=\S)([^*\n]*?\S)\*(?!\w)/g, "$1$2")
     .replace(/`([^`\n]+)`/g, "$1")
     .replace(/\s+/g, " ")
     .trim();
+}
+
+// The pieces a result must contain: words, and "quoted phrases" kept whole.
+// Splits the same way as _search_terms() in chat.py, which does the matching.
+function searchTerms(query) {
+  return Array.from(
+    query.matchAll(/"([^"]+)"|(\S+)/g),
+    ([, phrase, word]) => phrase?.trim() || (word || "").replace(/^"|"$/g, ""),
+  ).filter(Boolean);
+}
+
+// Positions in *text* covered by any of *terms*, in order.
+function findTermIndices(terms, text) {
+  const lower = text.toLowerCase();
+  const found = new Set();
+  for (const term of terms) {
+    const needle = term.toLowerCase();
+    let at = lower.indexOf(needle);
+    while (at !== -1) {
+      for (let i = at; i < at + needle.length; i++) found.add(i);
+      at = lower.indexOf(needle, at + needle.length);
+    }
+  }
+  return [...found].sort((a, b) => a - b);
 }
 
 // Returns an HTML snippet of content (~maxLen chars) centered on the first match,
@@ -280,8 +306,9 @@ globalThis.onclick = (e) => {
 
 // URL run inside a message body. `<` terminates the match so a link that
 // happens to sit at the end of a formatted span (**https://x/y**) doesn't
-// swallow the `</strong>` the formatting step just emitted.
-const _URL_REGEX = /(https?:\/\/|www\.)[^\s<]+/gi;
+// swallow the `</strong>` the formatting step just emitted. The
+// placeholders formatText() leaves for code blocks and links end it too.
+const _URL_REGEX = /(https?:\/\/|www\.)[^\s<\uE002-\uE005]+/gi;
 
 // True when *url* ends in an HTML entity (`&amp;`, `&#39;`). The text has
 // already been escaped by the time we look at it, so the `;` closing an entity
@@ -333,11 +360,14 @@ function _linkifyEscaped(safe) {
   return safe.replace(_URL_REGEX, (match) => {
     const url = _trimUrlPunctuation(match);
     const href = /^www\./i.test(url) ? `https://${url}` : url;
-    const trailing = match.slice(url.length);
-    if (isMeetingUrl(href) && href.startsWith(`${globalThis.location.origin}/`))
-      return `<a href="${href}" class="meeting-link">${url}</a>${trailing}`;
-    return `<a href="${href}" target="_blank" rel="noopener noreferrer">${url}</a>${trailing}`;
+    return _linkHtml(href, url) + match.slice(url.length);
   });
+}
+
+function _linkHtml(href, label, attrs = "") {
+  if (isMeetingUrl(href) && href.startsWith(`${globalThis.location.origin}/`))
+    return `<a href="${href}" class="meeting-link"${attrs}>${label}</a>`;
+  return `<a href="${href}" target="_blank" rel="noopener noreferrer"${attrs}>${label}</a>`;
 }
 
 // True if a message is nothing but emoji (and whitespace) — used to render
@@ -358,9 +388,29 @@ function isEmojiOnly(text) {
   return t.replace(_EMOJI_SEQ, "").length === 0;
 }
 
-// Inline formatting of already-escaped text: code spans, emphasis, links and
-// @mention pills, in that order.
+function _formatEmphasis(safe) {
+  safe = safe.replace(/\*\*(.+?)\*\*/gs, "<strong>$1</strong>");
+  safe = safe.replace(/__(.+?)__/gs, "<u>$1</u>");
+  safe = safe.replace(/~~(.+?)~~/gs, "<s>$1</s>");
+  return safe.replace(/\*(.+?)\*/gs, "<em>$1</em>");
+}
+
+// [text](https://…), or a code span, which is matched only to step over it.
+const _TEXT_LINK_REGEX =
+  /`[^`\n]+`|\[([^[\]\n]+)\]\((https?:\/\/[^\s()<>]+(?:\([^\s()<>]*\)[^\s()<>]*)*)\)/gi;
+
+// Inline formatting of already-escaped text: links with their own text, code
+// spans, emphasis, bare links and @mention pills, in that order.
 function _formatInline(safe) {
+  // Set aside until the end, so nothing below rewrites the address.
+  const links = [];
+  safe = safe.replace(_TEXT_LINK_REGEX, (match, label, href) => {
+    // A label that is itself an address could claim to lead somewhere else.
+    if (!label || /https?:|www\./i.test(label)) return match;
+    links.push(_linkHtml(href, _formatEmphasis(label), ` title="${href}"`));
+    return `\uE004${links.length - 1}\uE005`;
+  });
+
   // Inline code
   safe = safe.replace(
     /`([^`\n]+)`/g,
@@ -368,10 +418,7 @@ function _formatInline(safe) {
   );
 
   // Text formatting
-  safe = safe.replace(/\*\*(.+?)\*\*/gs, "<strong>$1</strong>");
-  safe = safe.replace(/__(.+?)__/gs, "<u>$1</u>");
-  safe = safe.replace(/~~(.+?)~~/gs, "<s>$1</s>");
-  safe = safe.replace(/\*(.+?)\*/gs, "<em>$1</em>");
+  safe = _formatEmphasis(safe);
 
   // Links
   safe = _linkifyEscaped(safe);
@@ -380,7 +427,7 @@ function _formatInline(safe) {
   if (typeof applyMentionPills === "function") {
     safe = applyMentionPills(safe);
   }
-  return safe;
+  return safe.replace(/\uE004(\d+)\uE005/g, (_, i) => links[Number(i)] ?? "");
 }
 
 // Line-level markdown, matched against escaped text (so ">" is "&gt;"):
@@ -390,15 +437,66 @@ function _formatInline(safe) {
 const _QUOTE_LINE = /^&gt;(?: (.*))?$/;
 const _BULLET_LINE = /^[ \t]*[-*•] +(\S.*)$/;
 const _NUMBER_LINE = /^[ \t]*(\d{1,3})[.)] +(\S.*)$/;
+//   # Heading  (one to three; the space keeps "#general" as text)
+const _HEADING_LINE = /^(#{1,3}) +(\S.*)$/;
 
 function _lineKind(line) {
   if (_QUOTE_LINE.test(line)) return "quote";
   if (_BULLET_LINE.test(line)) return "ul";
   if (_NUMBER_LINE.test(line)) return "ol";
+  if (_HEADING_LINE.test(line)) return "heading";
   return "text";
 }
 
+// Tables, as GitHub writes them:
+//   | Board | Pass |
+//   |-------|-----:|     colons set the alignment
+//   | rev A |  120 |     "\|" is a literal bar
+function _tableCells(line) {
+  const row = line
+    .replaceAll(String.raw`\|`, "&#124;")
+    .trim()
+    .replace(/^\|/, "")
+    .replace(/\|$/, "");
+  return row.split("|").map((cell) => cell.trim());
+}
+
+// The column alignments if a table starts at line *i*, else null.
+function _tableAlignments(lines, i) {
+  if (!lines[i].includes("|") || !lines[i + 1]?.includes("|")) return null;
+  const rule = _tableCells(lines[i + 1]);
+  if (rule.length !== _tableCells(lines[i]).length) return null;
+  if (!rule.every((cell) => /^:?-+:?$/.test(cell))) return null;
+  return rule.map((cell) => {
+    if (!cell.endsWith(":")) return "";
+    return cell.startsWith(":") ? "center" : "right";
+  });
+}
+
+function _tableHtml(lines, alignments) {
+  const row = (line, tag) => {
+    const cells = _tableCells(line);
+    const html = alignments.map((align, i) => {
+      const cls = align ? ` class="align-${align}"` : "";
+      return `<${tag}${cls}>${_formatInline(cells[i] || "")}</${tag}>`;
+    });
+    return `<tr>${html.join("")}</tr>`;
+  };
+  const [header, , ...body] = lines;
+  const rows = body.map((line) => row(line, "td")).join("");
+  return (
+    `<div class="msg-table-wrap"><table class="msg-table">` +
+    `<thead>${row(header, "th")}</thead><tbody>${rows}</tbody></table></div>`
+  );
+}
+
+function _headingHtml(line) {
+  const [, marks, text] = _HEADING_LINE.exec(line);
+  return `<div class="msg-heading msg-heading-${marks.length}">${_formatInline(text)}</div>`;
+}
+
 function _blockHtml(kind, lines) {
+  if (kind === "heading") return lines.map(_headingHtml).join("");
   if (kind === "quote") {
     const body = lines.map((l) => _QUOTE_LINE.exec(l)[1] || "").join("\n");
     return `<blockquote class="msg-quote">${_formatInline(body)}</blockquote>`;
@@ -426,9 +524,22 @@ function _formatBlocks(safe) {
   let html = "";
   let i = 0;
   while (i < lines.length) {
+    const alignments = _tableAlignments(lines, i);
+    if (alignments) {
+      let end = i + 2;
+      while (end < lines.length && lines[end].includes("|")) end++;
+      html += _tableHtml(lines.slice(i, end), alignments);
+      i = end;
+      continue;
+    }
     const kind = _lineKind(lines[i]);
     let j = i + 1;
-    while (j < lines.length && _lineKind(lines[j]) === kind) j++;
+    while (
+      j < lines.length &&
+      _lineKind(lines[j]) === kind &&
+      !_tableAlignments(lines, j)
+    )
+      j++;
     const run = lines.slice(i, j);
     html +=
       kind === "text" ? _formatInline(run.join("\n")) : _blockHtml(kind, run);
@@ -447,6 +558,16 @@ function withReadReceipt(html, receipt) {
   const lastLi = html.lastIndexOf("</li>");
   if (/<\/li><\/[uo]l>$/.test(html)) {
     return html.slice(0, lastLi) + receipt + html.slice(lastLi);
+  }
+  if (html.endsWith("</table></div>")) {
+    const lastCell = Math.max(
+      html.lastIndexOf("</td>"),
+      html.lastIndexOf("</th>"),
+    );
+    return html.slice(0, lastCell) + receipt + html.slice(lastCell);
+  }
+  if (/<div class="msg-heading[^\n]*<\/div>$/.test(html)) {
+    return html.slice(0, -"</div>".length) + receipt + "</div>";
   }
   if (html.endsWith("</blockquote>")) {
     return html.slice(0, -"</blockquote>".length) + receipt + "</blockquote>";
@@ -471,7 +592,8 @@ function formatText(text) {
   // message from *containing* them — and step 6 would then try to resolve a
   // placeholder that was never created, throw, and take down the render of
   // every message after it in the batch.
-  text = text.replace(/[\uE002\uE003]/g, "");
+  // \uE004 and \uE005 do the same for links in _formatInline().
+  text = text.replace(/[\uE002-\uE005]/g, "");
 
   // 1. Extract fenced code blocks before any escaping.
   // Strip the newline immediately before/after each fence so the block
@@ -936,15 +1058,16 @@ function _renderSearchResults(data, q) {
   searchResults.innerHTML = "";
   searchSelectedIndex = -1;
 
-  // Score each result with fuzzySearch and sort best-first. With no keyword
-  // every row scores 0, preserving the server's newest-first order.
-  const scored = data
+  // Newest first, as the server sent them, after any that contain the words
+  // exactly as typed.
+  const terms = searchTerms(q);
+  const typed = terms.join(" ").toLowerCase();
+  const found = data
     .map((msg) => ({ msg, text: plainSearchText(msg.content) }))
-    .map(({ msg, text }) => ({ msg, text, result: fuzzySearch(q, text) }))
-    .filter(({ result }) => result !== null)
-    .sort((a, b) => b.result.score - a.result.score);
+    .map((r) => ({ ...r, exact: r.text.toLowerCase().includes(typed) }))
+    .sort((a, b) => Number(b.exact) - Number(a.exact));
 
-  if (!scored.length) {
+  if (!found.length) {
     const empty = document.createElement("div");
     empty.className = "search-empty";
     empty.textContent = "No matching messages";
@@ -952,7 +1075,7 @@ function _renderSearchResults(data, q) {
     return;
   }
 
-  scored.forEach(({ msg, text, result }) => {
+  found.forEach(({ msg, text }) => {
     const d = document.createElement("div");
     d.className = "search-result";
     const when = new Date(msg.ts * 1000).toLocaleString([], {
@@ -961,7 +1084,7 @@ function _renderSearchResults(data, q) {
       hour: "2-digit",
       minute: "2-digit",
     });
-    const snippet = buildSearchSnippet(text, result.indices);
+    const snippet = buildSearchSnippet(text, findTermIndices(terms, text));
     d.innerHTML =
       `<div class="search-result-meta">` +
       `<span class="search-result-chan">${escapeHtml(_searchChannelLabel(msg.channel))}</span>` +
@@ -1028,15 +1151,8 @@ searchInput.addEventListener("keydown", (e) => {
 // Starup
 document.addEventListener("DOMContentLoaded", () => {
   initFavicon();
-  void loadSidebar();
+  const sidebarReady = loadSidebar();
   void fetchMentions();
-  document.getElementById("chan").innerText = channel;
-  switchChannel(channel);
-  void updateMembersCount();
-  // switchChannel() early-returns for the startup channel (it is already the
-  // open one), so its refreshPins() never runs — prime the pin list here the
-  // same way the first message page is primed below.
-  void refreshPins();
   // Bookmarks span every channel, so they load once here rather than on each
   // switch; the SSE stream keeps them current after that.
   void refreshBookmarks();
@@ -1059,6 +1175,53 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }, 30_000);
 
+  openStartupChannel(sidebarReady);
+
+  setInterval(() => {
+    if (
+      document.visibilityState === "visible" &&
+      Date.now() - lastActivity > 300_000 &&
+      !idleSent
+    ) {
+      sendPresence("idle");
+      setIdleSent(true);
+    }
+  }, 5000);
+});
+
+// Go back to the conversation that was open before the page was reloaded, or to
+// the default one. The sidebar says which conversations still exist.
+function openStartupChannel(sidebarReady) {
+  const last = globalThis.lastChannel?.();
+  if (!last || last === channel) {
+    primeStartupChannel();
+    return;
+  }
+  document.getElementById("chan").innerText = "";
+  Promise.resolve(sidebarReady)
+    .catch(() => {})
+    .then(() => {
+      const known = [
+        ...document.querySelectorAll("#sidebar-dynamic .sidebar-item"),
+      ].some((el) => el.dataset.channel === last);
+      if (!known) {
+        primeStartupChannel();
+        return;
+      }
+      setChannel(null); // nothing is open yet, so there is no draft to stash
+      switchChannel(last);
+    });
+}
+
+function primeStartupChannel() {
+  document.getElementById("chan").innerText = channel;
+  if (typeof restoreDraft === "function") restoreDraft(channel);
+  void updateMembersCount();
+  // switchChannel() does nothing for the startup channel (it is already the
+  // open one), so its refreshPins() never runs — prime the pin list here the
+  // same way the first message page is primed below.
+  void refreshPins();
+
   // All of the above per-interval polling (messages, presence, typing, DMs,
   // channel/private-channel badges, read receipts, mentions, unread totals,
   // incoming calls, screen shares) is now delivered over a single Server-Sent
@@ -1074,18 +1237,7 @@ document.addEventListener("DOMContentLoaded", () => {
   fetchMessages()
     .catch(() => {})
     .then(() => connectEvents());
-
-  setInterval(() => {
-    if (
-      document.visibilityState === "visible" &&
-      Date.now() - lastActivity > 300_000 &&
-      !idleSent
-    ) {
-      sendPresence("idle");
-      setIdleSent(true);
-    }
-  }, 5000);
-});
+}
 
 // ── Link previews ─────────────────────────────────────────────────────────────
 
@@ -1279,6 +1431,8 @@ const _EXT_TO_LANG = {
   svg: "xml",
   html: "xml",
   htm: "xml",
+  diff: "diff",
+  patch: "diff",
 };
 
 const _HL_RULES = (() => {
@@ -1307,6 +1461,12 @@ const _HL_RULES = (() => {
     new RegExp(String.raw`\b(?:${s.trim().replaceAll(/\s+/g, "|")})\b`, "yi");
 
   return {
+    diff: [
+      [/^(?:\+\+\+|---|diff|index) [^\n]*/my, "cmt"],
+      [/^@@[^\n]*/my, "dec"],
+      [/^\+[^\n]*/my, "add"],
+      [/^-[^\n]*/my, "del"],
+    ],
     python: [
       [STR_PY, "str"],
       [CMT_HSH, "cmt"],

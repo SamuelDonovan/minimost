@@ -1414,3 +1414,66 @@ describe("withReadReceipt()", () => {
     expect(withReadReceipt(formatText("- a\nok"), tick)).toMatch(/ok<span/);
   });
 });
+
+describe("formatText() headings, tables and text links", () => {
+  test("headings need a space, so channel names stay text", () => {
+    expect(formatText("## Plan")).toBe(
+      '<div class="msg-heading msg-heading-2">Plan</div>',
+    );
+    expect(formatText("#general")).not.toContain("msg-heading");
+  });
+
+  test("renders a table with alignment, short rows and literal bars", () => {
+    const html = formatText("| a | b |\n|---|--:|\n| **x** | 1\\|2 |\n| y |");
+    expect(html).toContain('<th>a</th><th class="align-right">b</th>');
+    expect(html).toContain(
+      '<td><strong>x</strong></td><td class="align-right">1&#124;2</td>',
+    );
+    expect(html).toContain('<td>y</td><td class="align-right"></td>');
+  });
+
+  test("bars without a rule under them are not a table", () => {
+    expect(formatText("a | b\nc | d")).toBe("a | b\nc | d");
+  });
+
+  test("links text, leaving the address alone", () => {
+    const html = formatText("[the *docs*](https://example.com/a_*b*)");
+    expect(html).toContain('href="https://example.com/a_*b*"');
+    expect(html).toContain("the <em>docs</em></a>");
+  });
+
+  test.each([
+    "[https://bank.example](https://evil.example)",
+    "[x](javascript:alert(1))",
+    "`[x](https://a.example)`",
+  ])("does not make a text link of %s", (text) => {
+    expect(formatText(text)).not.toContain("title=");
+  });
+
+  test("a link right above a code block does not swallow it", () => {
+    const html = formatText("https://example.com/x\n```\ncode\n```");
+    expect(html).toContain('href="https://example.com/x"');
+    expect(html).toContain('</a><div class="msg-code-block">');
+  });
+
+  test("colors diffs by line", () => {
+    const html = formatText("```diff\n@@ -1 +1 @@\n-old\n+new\n same\n```");
+    expect(html).toContain('<span class="hl-del">-old</span>');
+    expect(html).toContain('<span class="hl-add">+new</span>');
+  });
+});
+
+describe("search terms", () => {
+  test("splits words and keeps quoted phrases", () => {
+    expect(searchTerms('libusb "red on main"')).toEqual([
+      "libusb",
+      "red on main",
+    ]);
+    expect(searchTerms('"still typ')).toEqual(["still", "typ"]);
+    expect(searchTerms('"')).toEqual([]);
+  });
+
+  test("finds whole words, not scattered letters", () => {
+    expect(findTermIndices(["DMA"], "a dma mad")).toEqual([2, 3, 4]);
+  });
+});

@@ -6,11 +6,11 @@ Version:        0.0.4
 Release:        1%{?dist}
 Summary:        Lightweight self-hosted collaboration platform for messaging
 
-# The whole tree is MIT (see LICENSE). The bundled fonts/sounds/images under
-# src/minimost/static/ are covered by the same license; if any asset is ever
-# added under a different license, switch this to an SPDX expression
-# (e.g. "MIT AND CC-BY-4.0") and document the breakdown here.
-License:        MIT
+# The whole tree is MIT (see LICENSE), including the bundled sounds and images
+# under src/minimost/static/, except for the emoji font in static/fonts/
+# (Twemoji Mozilla): its artwork is CC-BY-4.0 and its build tooling Apache-2.0.
+# See static/fonts/README.txt.
+License:        MIT AND CC-BY-4.0 AND Apache-2.0
 URL:            https://github.com/SamuelDonovan/minimost
 Source0:        %{url}/archive/v%{version}/%{name}-%{version}.tar.gz
 

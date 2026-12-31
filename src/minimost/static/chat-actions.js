@@ -66,7 +66,10 @@ const CLICK_ACTIONS = new Map(
       setPresenceOverride(el.dataset.override),
     showChangePassword: () => showChangePassword(),
     showDeleteConfirm: (event, el) => showDeleteConfirm(el.dataset.mode),
-    signOut: () => globalThis.location.assign("/logout"),
+    signOut: () => {
+      globalThis.forgetDrafts?.();
+      globalThis.location.assign("/logout");
+    },
     startCall: () => startCall(),
     submitCustomEmoji: () => submitCustomEmoji(),
     submitCustomReminder: () => submitCustomReminder(),

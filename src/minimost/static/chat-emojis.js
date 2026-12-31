@@ -458,3 +458,13 @@ async function deleteCustomEmoji(name, btn) {
     applyCustomEmojis(INITIAL_CUSTOM_EMOJIS);
   }
 })();
+
+// ── Bundled emoji font ───────────────────────────────────────────────────────
+// Browsers fetch it once an emoji needs it, but Chrome leaves the emoji already
+// on screen as empty boxes when it arrives. The class makes it draw them again
+// (see styles.css).
+document.fonts?.addEventListener("loadingdone", (e) => {
+  if (e.fontfaces.some((f) => f.family.includes("MiniMost Emoji"))) {
+    document.documentElement.classList.add("emoji-font-loaded");
+  }
+});

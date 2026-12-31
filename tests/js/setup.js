@@ -313,6 +313,8 @@ const IDS = [
   "private-ch-name-error",
   "private-ch-members-input",
   "private-ch-suggestions",
+  "private-ch-chips",
+  "private-ch-members-error",
   "add-member-input",
   "add-member-suggestions",
   "pc-member-list",

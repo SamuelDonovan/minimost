@@ -287,7 +287,7 @@ def test_pending_file_outlives_retention(alice):
 # ── Schema and startup ────────────────────────────────────────────────────────
 
 
-def test_existing_database_gains_the_column(isolated_dbs):
+def test_existing_database_gains_the_columns(isolated_dbs):
     common_mod.init_messages_db()
     db = sqlite3.connect(str(common_mod.shared_db_path()))
     db.executescript(
@@ -298,7 +298,7 @@ def test_existing_database_gains_the_column(isolated_dbs):
     db.close()
     common_mod.init_messages_db()
     columns = [r["name"] for r in _query("PRAGMA table_info(messages)")]
-    assert "scheduled_for" in columns
+    assert {"scheduled_for", "client_msg_id"} <= set(columns)
 
 
 def test_dispatcher_can_be_skipped(monkeypatch):

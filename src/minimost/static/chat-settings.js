@@ -725,6 +725,7 @@ async function confirmDelete() {
       body: JSON.stringify({ type: _deleteType, password }),
     });
     if (resp.ok) {
+      globalThis.forgetDrafts?.();
       globalThis.location.href = "/login";
     } else {
       const data = await resp.json().catch(() => ({}));
