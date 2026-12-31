@@ -25,6 +25,16 @@
             messages never leave the people you share them with.
         </p>
 
+        <!-- Silent. The script below starts it, unless the visitor prefers less
+             motion: then it waits behind its first picture for a click. -->
+        <video id="about-tour" class="about-tour" controls muted loop playsinline disablepictureinpicture
+               preload="metadata" width="1280" height="720"
+               poster="{{ url_for('static', filename='tour.jpg') }}"
+               aria-label="A silent tour of MiniMost: messages arriving in a channel, jumping to a person with Ctrl+K, joining a voice room, sharing a screen, and the same chat on a phone.">
+            <source src="{{ url_for('static', filename='tour.mp4') }}" type="video/mp4">
+            <track kind="descriptions" srclang="en" label="What happens" src="{{ url_for('static', filename='tour.vtt') }}">
+        </video>
+
         <a class="about-cta" href="/signup">Create your account &rarr;</a>
         <p class="about-cta-hint">
             It takes about ten seconds, and you can delete your account just as
@@ -59,12 +69,21 @@
                 </div>
             </li>
             <li>
-                <span class="about-feature-icon">&#128222;</span>
+                <span class="about-feature-icon">&#128266;</span>
                 <div>
-                    <strong>Voice, video &amp; screen sharing</strong>
-                    Jump on a call or share your screen right from the chat.
-                    Media is sent peer-to-peer, so it stays between you and the
-                    people on the call.
+                    <strong>Voice rooms &amp; screen sharing</strong>
+                    Drop into a voice room to see who's around, call someone, or
+                    share your screen right from the chat. Media is sent
+                    peer-to-peer, so it stays between you and the people on the
+                    call.
+                </div>
+            </li>
+            <li>
+                <span class="about-feature-icon">&#9000;</span>
+                <div>
+                    <strong>Go anywhere with Ctrl+K</strong>
+                    Type a few letters to jump to any person, channel or voice
+                    room, without reaching for the mouse.
                 </div>
             </li>
             <li>
@@ -96,9 +115,10 @@
             <li>
                 <span class="about-feature-icon">&#128421;</span>
                 <div>
-                    <strong>Works on Linux and Windows</strong>
-                    It runs right in your browser, so you can reach your chats
-                    from whatever computer you're on.
+                    <strong>Works on every screen</strong>
+                    It runs right in your browser, on Linux, Windows, macOS,
+                    Android and iOS, and you can install it on your phone like
+                    any other app.
                 </div>
             </li>
             <li>
@@ -120,5 +140,16 @@
     </div>
 
     <div class="version-tag"># v{{ app_version }}</div>
+
+    <script nonce="{{ csp_nonce() }}">
+        if (!globalThis.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+            // Refused by some battery savers; the play button is still there.
+            document.getElementById("about-tour").play().catch(() => {});
+        }
+        // Redraws the icons when they had to wait for the bundled emoji font.
+        document.fonts?.addEventListener("loadingdone", () => {
+            document.documentElement.classList.add("emoji-font-loaded");
+        });
+    </script>
 </body>
 </html>
