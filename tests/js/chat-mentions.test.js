@@ -41,6 +41,7 @@ beforeAll(() => {
   // channel the user came from does not leave its count behind.
   global.applyPins = jest.fn();
 
+  loadScript("chat-text.js");
   loadScript("chat-mentions.js");
 });
 

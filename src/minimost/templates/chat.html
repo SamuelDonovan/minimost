@@ -1784,11 +1784,8 @@ function insertCodeBlock(lang) {
 
     const open = leadingNL + "```" + lang + "\n";
     const close = "\n```" + trailingNL;
-    msgBox.value = before + open + selected + close + after;
-
     const cursor = before.length + open.length + selected.length;
-    msgBox.selectionStart = msgBox.selectionEnd = cursor;
-    msgBox.focus();
+    replaceText(msgBox, start, end, open + selected + close, cursor);
     updateSendState();
 }
 
@@ -2728,6 +2725,7 @@ function switchChannel(c) {
     if (_notifyWrap) _notifyWrap.style.display = "";
 
     channel = c;
+    updateSidebarActive();
     lastTs = 0;
     mentionNotifyArmed = false;
     lastRenderedDate = null;
@@ -3279,7 +3277,8 @@ function regroupMessages(startEl = null) {
 // channel", "X added Y", "X has left"), not something a person typed. Never
 // judged by the sender's name, which a person could have.
 function isSystemMessage(m) {
-    return m.content_type === "system";
+    // A "notice" is one that does not count as unread.
+    return m.content_type === "system" || m.content_type === "notice";
 }
 
 // The username a server welcome notice greets ("Welcome to MiniMost, bob! …"),
@@ -3450,7 +3449,10 @@ function fetchMessages() {
     // stream only after lastTs has advanced past the freshly-loaded backlog —
     // that way the stream starts at the right cursor and never re-sends history.
     return fetch(url, { signal })
-        .then(r => r.ok ? r.json() : null)
+        .then(r => {
+            if (r.status >= 500) throw new Error(`HTTP ${r.status}`);
+            return r.ok ? r.json() : null;
+        })
         .then(data => {
             // ❌ Ignore if aborted (channel-change is handled in applyMessages)
             if (signal.aborted) return;
@@ -3459,8 +3461,31 @@ function fetchMessages() {
         .catch(err => {
             if (err.name !== "AbortError") {
                 console.error("fetchMessages error:", err);
+                if (requestedChannel === channel && !lastTs) showLoadFailed();
             }
         });
+}
+
+const LOAD_RETRY_MS = 5000;
+
+// A conversation that could not be loaded says so, rather than looking empty,
+// and still shows what is waiting to be sent in it. applyMessages() takes the
+// note away, whether the messages come from the retry or from the live stream.
+function showLoadFailed() {
+    const chat = document.getElementById("chat");
+    if (!document.getElementById("load-failed")) {
+        const note = document.createElement("div");
+        note.id = "load-failed";
+        note.className = "chat-empty-state";
+        note.setAttribute("role", "status");
+        note.textContent = "Couldn't load this conversation. It will appear when the connection is back.";
+        chat.prepend(note);
+    }
+    placeOutbox();
+    const waiting = channel;
+    setTimeout(() => {
+        if (channel === waiting && document.getElementById("load-failed")) void fetchMessages();
+    }, LOAD_RETRY_MS);
 }
 
 // Render a batch of /messages rows into the open channel. Shared by the
@@ -3469,6 +3494,7 @@ function fetchMessages() {
 function applyMessages(data, requestedChannel = channel) {
     // Drop a batch meant for a channel the user already switched away from.
     if (requestedChannel !== channel) return;
+            document.getElementById("load-failed")?.remove();
             // The first completed response for a channel is its baseline load;
             // mentions seen in it are history, not fresh alerts.
             const notifyArmed = mentionNotifyArmed;
@@ -3725,7 +3751,9 @@ function applyMessages(data, requestedChannel = channel) {
 // *onClick*, when given, makes the toast clickable (and focusable, so Enter
 // works too); clicking runs it and dismisses the toast. Used by reminders to
 // jump to the message.
-function showToast(message, kind = "error", duration = 5000, onClick = null) {
+// A *duration* of 0 keeps it until it is clicked or closed. Returns a function
+// that dismisses it.
+function showToast(message, kind = "error", duration = 5000, onClick = null, onClose = null) {
     const container = document.getElementById("toast-container");
     if (!container) return;
     const el = document.createElement("div");
@@ -3737,22 +3765,37 @@ function showToast(message, kind = "error", duration = 5000, onClick = null) {
         el.classList.remove("show");
         setTimeout(() => el.remove(), 200);
     };
+    if (!duration) {
+        const close = document.createElement("button");
+        close.type = "button";
+        close.className = "toast-close";
+        close.setAttribute("aria-label", "Dismiss");
+        close.textContent = "×";
+        close.addEventListener("click", (e) => {
+            e.stopPropagation();
+            onClose?.();
+            dismiss();
+        });
+        el.appendChild(close);
+    }
     if (onClick) {
         el.classList.add("toast-action");
         el.tabIndex = 0;
         const run = () => {
             onClick();
+            onClose?.();
             dismiss();
         };
         el.addEventListener("click", run);
         el.addEventListener("keydown", (e) => {
-            if (e.key === "Enter") run();
+            if (e.key === "Enter" && e.target === el) run();
         });
     }
     container.appendChild(el);
     // Reveal on the next frame so the CSS transition actually runs.
     requestAnimationFrame(() => el.classList.add("show"));
-    setTimeout(dismiss, duration);
+    if (duration) setTimeout(dismiss, duration);
+    return dismiss;
 }
 
 // Show a refused response as a toast, preferring the server's own explanation
@@ -4214,6 +4257,7 @@ function cancelReply() {
 </script>
 <script src="{{ url_for('static', filename='chat-drafts.js') }}"></script>
 <script src="{{ url_for('static', filename='chat-modals.js') }}"></script>
+<script src="{{ url_for('static', filename='chat-text.js') }}"></script>
 <script src="{{ url_for('static', filename='chat-image-viewer.js') }}"></script>
 <script src="{{ url_for('static', filename='chat-sidebar.js') }}"></script>
 <script src="{{ url_for('static', filename='chat-dm.js') }}"></script>

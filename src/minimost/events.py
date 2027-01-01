@@ -226,6 +226,8 @@ _GLOBAL_COLLECTORS = (
     # written then. The interval also caps how soon a newly set status shows,
     # so it stays short; the query is one indexed scan of user_settings.
     ("user_statuses", 5.0, True, chat.statuses),
+    # Name colours, and which version of a photo or bio is current.
+    ("profiles", 2.0, False, chat.profiles),
 )
 
 # Collectors scoped to the stream's current channel.  ``active_screenshares``

@@ -204,6 +204,17 @@ describe("firing", () => {
     expect(playNotifSound).toHaveBeenCalled();
   });
 
+  test("it stays until dismissed", async () => {
+    const away = jest.fn();
+    showToast.mockReturnValueOnce(away);
+    global.fetch = jest.fn(() => jsonResponse({ fired: true }));
+    applyReminders([reminder(9, { due: true })]);
+    await flush();
+    expect(showToast.mock.calls[0][2]).toBe(0);
+    _dismissReminder(109); // as another tab asks for
+    expect(away).toHaveBeenCalledTimes(1);
+  });
+
   test("clicking the toast jumps to the message", async () => {
     global.fetch = jest.fn(() => jsonResponse({ fired: true }));
     applyReminders([reminder(2, { due: true })]);

@@ -2509,6 +2509,27 @@ describe("_pollCallState()", () => {
     expect(document.getElementById("call-panel").style.display).toBe("none");
   });
 
+  test("gives way when the call is joined from another tab", async () => {
+    global.activeCallId = "c1";
+    const me = (joined_ts) => ({
+      state: "active",
+      participants: [
+        { username: CURRENT_USER, state: "accepted", joined_ts },
+        { username: "bob", state: "accepted", joined_ts: 1 },
+      ],
+    });
+    stateResponse(me(5));
+    await _pollCallState();
+    expect(activeCallId).toBe("c1");
+    fetch.mockClear();
+    stateResponse(me(9));
+    await _pollCallState();
+    expect(activeCallId).toBeNull();
+    // Nothing that would end it for the other tab.
+    const urls = fetch.mock.calls.map(([url]) => url);
+    expect(urls.filter((url) => /\/(end|gone)$/.test(url))).toEqual([]);
+  });
+
   test("tears the call down when it was rejected", async () => {
     global.activeCallId = "c1";
     stateResponse({ state: "rejected" });

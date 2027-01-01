@@ -6,6 +6,43 @@ let presenceMapCache = {};
 let hasUnreadChannels = false;
 let privateChannelUnreadCount = 0;
 
+// Colours, photos and bios as they change (the "profiles" event). Each entry
+// says which version of a photo or bio is current; the first event is where
+// this page starts from.
+let _profiles = null;
+
+function applyProfiles(now) {
+  const before = _profiles ?? {};
+  const first = _profiles === null;
+  _profiles = now;
+  for (const name of new Set([...Object.keys(before), ...Object.keys(now)])) {
+    const was = before[name] ?? {};
+    const is = now[name] ?? {};
+    if (is.bio !== was.bio && !first) delete profileCache[name];
+    _applyColor(name, is.color);
+    _applyAvatar(name, Boolean(is.avatar), !first && is.avatar !== was.avatar);
+  }
+  globalThis.checkWelcome?.();
+}
+
+function _applyColor(name, chosen) {
+  if ((chosen || null) === (userColorOverrides[name] ?? null)) return;
+  if (chosen) userColorOverrides[name] = chosen;
+  else delete userColorOverrides[name];
+  const color = userColor(name);
+  document.querySelectorAll(".user, .quoted-sender").forEach((el) => {
+    if (el.textContent === name) el.style.setProperty("--name", color);
+  });
+}
+
+function _applyAvatar(name, has, changed) {
+  const avatars = globalThis.usersWithAvatars;
+  if (!changed && avatars.has(name) === has) return;
+  if (has) avatars.add(name);
+  else avatars.delete(name);
+  _refreshUserAvatar(name);
+}
+
 // Sidebar loading
 async function loadSidebar() {
   const sb = document.getElementById("sidebar-dynamic");

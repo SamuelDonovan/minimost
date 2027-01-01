@@ -228,12 +228,7 @@ function acceptMention(idx) {
   const user = mentionMatches[idx];
   if (user === undefined || mentionStart < 0) return;
   const caret = msgBox.selectionStart;
-  const before = msgBox.value.slice(0, mentionStart);
-  const after = msgBox.value.slice(caret);
-  const insert = `@${user} `;
-  msgBox.value = before + insert + after;
-  const pos = before.length + insert.length;
-  msgBox.setSelectionRange(pos, pos);
+  replaceText(msgBox, mentionStart, caret, `@${user} `);
   hideMentions();
   updateSendState();
   msgBox.focus();

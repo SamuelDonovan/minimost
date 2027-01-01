@@ -181,6 +181,25 @@ function applyReminders(data) {
   }
 }
 
+// One tab claims a reminder and makes the noise, but every tab shows it: the one
+// that won may not be the one being looked at. Dismissing it in one tab
+// dismisses it in all.
+const _reminderTabs =
+  typeof BroadcastChannel === "undefined"
+    ? null
+    : new BroadcastChannel(`minimost-reminders-${CURRENT_USER}`);
+const _shownReminders = new Map(); // id → function that takes the toast away
+
+_reminderTabs?.addEventListener("message", ({ data }) => {
+  if (data.show) _showReminder(data.show);
+  if (data.dismiss) _dismissReminder(data.dismiss);
+});
+
+function _dismissReminder(id) {
+  _shownReminders.get(id)?.();
+  _shownReminders.delete(id);
+}
+
 // Ask the server to claim a due reminder; announce it only if this tab won.
 async function _fireReminder(r) {
   _firingReminders.add(r.reminder_id);
@@ -190,7 +209,9 @@ async function _fireReminder(r) {
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const body = await res.json();
-    if (body.fired) announceReminder(r);
+    if (!body.fired) return;
+    announceReminder(r);
+    _reminderTabs?.postMessage({ show: r });
   } catch {
     // Try again on the next push.
     _firingReminders.delete(r.reminder_id);
@@ -205,21 +226,36 @@ function _jumpToReminder(r) {
   void revealMessage(r.channel, r.id, r.ts);
 }
 
+function _reminderText(r) {
+  return r.content?.trim()
+    ? messagePreviewText(r.content, 100)
+    : "[attachment]";
+}
+
+// The toast stays until it is dealt with: somebody away from the screen would
+// miss one that goes by itself, and the reminder is gone from the server.
+function _showReminder(r) {
+  const where = _reminderChannelLabel(r.channel);
+  const dismiss = showToast(
+    `Reminder: ${r.sender} in ${where} — ${_reminderText(r)}`,
+    "info",
+    0,
+    () => _jumpToReminder(r),
+    () => {
+      _shownReminders.delete(r.reminder_id);
+      _reminderTabs?.postMessage({ dismiss: r.reminder_id });
+    },
+  );
+  _shownReminders.set(r.reminder_id, dismiss);
+}
+
 // Tell the user a reminder has gone off. The in-app toast always shows; the
 // sound and the OS notification follow the user's notification settings. Like
 // a mention, it is shown even while the page is in front, since the user asked
 // for it.
 function announceReminder(r) {
   const where = _reminderChannelLabel(r.channel);
-  const preview = r.content?.trim()
-    ? messagePreviewText(r.content, 100)
-    : "[attachment]";
-  showToast(
-    `Reminder: ${r.sender} in ${where} — ${preview}`,
-    "info",
-    15000,
-    () => _jumpToReminder(r),
-  );
+  _showReminder(r);
   if (typeof playNotifSound === "function") playNotifSound();
   if (
     !nativeNotifEnabled ||
@@ -229,7 +265,7 @@ function announceReminder(r) {
     return;
   }
   const n = new Notification(`Reminder: ${r.sender} in ${where}`, {
-    body: preview,
+    body: _reminderText(r),
     icon: "/static/web-app-manifest-192x192.png",
     tag: `minimost-reminder-${r.reminder_id}`,
   });

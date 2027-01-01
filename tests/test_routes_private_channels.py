@@ -415,14 +415,14 @@ def test_add_member_system_message_sent_to_all_members(alice_and_bob):
     expected_content = "alice added charlie to this channel"
     for username in ("alice", "charlie"):
         rows = _get_user_messages(username, ch)
-        system_msgs = [r for r in rows if r[2] == "system"]
+        system_msgs = [r for r in rows if r[2] == "notice"]
         assert any(
             r[1] == expected_content for r in system_msgs
         ), f"system message missing from {username}'s DB"
 
 
 def test_add_member_system_message_content_type(alice_and_bob):
-    """System messages must have content_type='system'."""
+    """System messages must have content_type='notice'."""
     channel_id = _create_channel(alice_and_bob, "syscheck").get_json()["id"]
     _add_user("dave")
     ch = f"private:{channel_id}"
@@ -434,7 +434,7 @@ def test_add_member_system_message_content_type(alice_and_bob):
     )
 
     rows = _get_user_messages("alice", ch)
-    assert any(r[2] == "system" for r in rows)
+    assert any(r[2] == "notice" for r in rows)
 
 
 def test_add_member_new_member_can_receive_messages(alice_and_bob):
@@ -654,7 +654,7 @@ def test_send_private_channel_new_member_receives_messages(alice_and_bob):
 
     grace_rows = _get_user_messages("grace", ch)
     # The system message + the welcome message should both be there
-    text_msgs = [r for r in grace_rows if r[2] != "system"]
+    text_msgs = [r for r in grace_rows if r[2] != "notice"]
     assert any(r[1] == "welcome grace" for r in text_msgs)
 
 

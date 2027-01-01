@@ -452,21 +452,47 @@ def about():
     return render_template(_ABOUT_TEMPLATE)
 
 
+def _count_attempt(db, canonical: str, max_attempts: int, lockout_seconds, now):
+    """Count a sign-in as failed before its password is checked.
+
+    The attempt that reaches ``max_attempts`` locks the account for
+    ``lockout_seconds``. Counting first, in one statement, is what makes the
+    limit hold for guesses sent at the same moment: counted afterwards, all of
+    them had their password checked before any was. A correct password clears
+    the count, and the lock if this set it.
+
+    :returns: Whether the password may be checked.
+    """
+    allowed = db.execute(
+        "UPDATE users SET"
+        " lockout_until = CASE WHEN COALESCE(failed_attempts, 0) + 1 >= :max"
+        "   THEN :until END,"
+        " failed_attempts = CASE WHEN COALESCE(failed_attempts, 0) + 1 >= :max"
+        "   THEN 0 ELSE COALESCE(failed_attempts, 0) + 1 END"
+        " WHERE username = :user AND COALESCE(lockout_until, 0) <= :now",
+        {
+            "max": max_attempts,
+            "until": now + lockout_seconds,
+            "user": canonical,
+            "now": now,
+        },
+    ).rowcount
+    db.commit()
+    return bool(allowed)
+
+
 def _handle_failed_login(
     db,
     row,
     canonical: str,
     username: str,
-    max_attempts: int,
-    lockout_enabled: bool,
+    locked: bool,
     lockout_seconds: float,
-    now: float,
 ):
     """Record a failed login attempt and render the generic error response.
 
-    Against an existing account the failed-attempt counter is incremented and,
-    once it reaches ``max_attempts``, the account is locked for
-    ``lockout_seconds``. Every attempt is written to the audit trail, including
+    :func:`_count_attempt` has already counted it, and *locked* says whether
+    that locked the account. Every attempt is written to the audit trail, including
     those against a non-existent account (``row`` is None) so credential-guessing
     stays visible; the username is recorded as typed and no password is logged.
     Closes *db* before returning.
@@ -474,28 +500,15 @@ def _handle_failed_login(
     :returns: A rendered ``login.html`` response.
     :rtype: flask.Response
     """
-    if row and lockout_enabled:
-        attempts = row[2] + 1
-        if attempts >= max_attempts:
-            db.execute(
-                "UPDATE users SET failed_attempts = 0, lockout_until = ?"
-                " WHERE username = ?",
-                (now + lockout_seconds, canonical),
-            )
-            db.commit()
-            db.close()
-            audit.login_failure(canonical)
-            audit.account_lockout(canonical)
-            return render_template(
-                _LOGIN_TEMPLATE,
-                error=_lockout_message(lockout_seconds // 60),
-                username=username,
-            )
-        db.execute(
-            "UPDATE users SET failed_attempts = ? WHERE username = ?",
-            (attempts, canonical),
+    if locked:
+        db.close()
+        audit.login_failure(canonical)
+        audit.account_lockout(canonical)
+        return render_template(
+            _LOGIN_TEMPLATE,
+            error=_lockout_message(lockout_seconds // 60),
+            username=username,
         )
-        db.commit()
     db.close()
     audit.login_failure(username if not row else canonical)
     # Brute force is bounded two ways without parking a worker thread on a sleep:
@@ -586,30 +599,36 @@ def login_post():
     canonical = row[0] if row else username
 
     # Account currently locked — reject without checking the password.
-    if row and lockout_enabled and row[3] and now < row[3]:
+    if (
+        row
+        and lockout_enabled
+        and not _count_attempt(db, canonical, max_attempts, lockout_seconds, now)
+    ):
+        until = db.execute(
+            "SELECT lockout_until FROM users WHERE username = ?", (canonical,)
+        ).fetchone()
         db.close()
-        remaining = int((row[3] - now) // 60) + 1
+        left = (until[0] or now) - now if until else 0
+        remaining = int(left // 60) + 1
         audit.login_failure(canonical, detail="account locked")
         return render_template(
             _LOGIN_TEMPLATE, error=_lockout_message(remaining), username=username
         )
 
     if not row or not check_password_hash(row[1], password):
-        # Record the failed attempt against an existing account and lock it once
-        # the threshold is reached.
+        locked = False
+        if row and lockout_enabled:
+            until = db.execute(
+                "SELECT lockout_until FROM users WHERE username = ?", (canonical,)
+            ).fetchone()
+            # Only if it was this attempt: others may have been made meanwhile.
+            locked = bool(until and until[0] == now + lockout_seconds)
         return _handle_failed_login(
-            db,
-            row,
-            canonical,
-            username,
-            max_attempts,
-            lockout_enabled,
-            lockout_seconds,
-            now,
+            db, row, canonical, username, locked, lockout_seconds
         )
 
     # Success — clear any recorded failed-attempt / lockout state.
-    if row[2] or row[3]:
+    if lockout_enabled or row[2] or row[3]:
         db.execute(
             "UPDATE users SET failed_attempts = 0, lockout_until = NULL"
             " WHERE username = ?",

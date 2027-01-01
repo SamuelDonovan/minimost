@@ -901,7 +901,7 @@ def _channel_notices(channel):
 
     db = sqlite3.connect(str(shared_db_path()))
     rows = db.execute(
-        "SELECT content FROM messages WHERE channel = ? AND content_type = 'system'"
+        "SELECT content FROM messages WHERE channel = ? AND sender = 'system'"
         " ORDER BY id",
         (channel,),
     ).fetchall()

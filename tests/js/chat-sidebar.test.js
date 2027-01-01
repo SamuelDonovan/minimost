@@ -902,3 +902,33 @@ describe("applyPrivateChannels()", () => {
     expect(switchChannel).not.toHaveBeenCalled();
   });
 });
+
+describe("applyProfiles()", () => {
+  beforeEach(() => {
+    global.userColorOverrides = {};
+    global.usersWithAvatars = new Set(["bob"]);
+    global.profileCache = { bob: { bio: "old" } };
+    global.userColor = (name) => userColorOverrides[name] || "grey";
+    global._refreshUserAvatar = jest.fn();
+    global._profiles = null;
+    applyProfiles({ bob: { color: null, avatar: 1, bio: 1 } });
+  });
+
+  test("the first one leaves alone what is already right", () => {
+    expect(_refreshUserAvatar).not.toHaveBeenCalled();
+    expect(profileCache.bob).toBeDefined();
+  });
+
+  test("a new photo, colour and bio are taken over", () => {
+    applyProfiles({ bob: { color: "#123456", avatar: 2, bio: 2 } });
+    expect(_refreshUserAvatar).toHaveBeenCalledWith("bob");
+    expect(userColorOverrides.bob).toBe("#123456");
+    expect(profileCache.bob).toBeUndefined();
+  });
+
+  test("so is a profile that was emptied", () => {
+    applyProfiles({});
+    expect(usersWithAvatars.has("bob")).toBe(false);
+    expect(_refreshUserAvatar).toHaveBeenCalledWith("bob");
+  });
+});

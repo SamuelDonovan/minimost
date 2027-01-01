@@ -43,6 +43,7 @@ beforeAll(() => {
   global.closeUsersModal = jest.fn();
   global.closeSettings = jest.fn();
 
+  loadScript("chat-text.js");
   loadScript("chat-search.js");
 });
 
@@ -606,6 +607,17 @@ describe("wrapSelection()", () => {
     expect(el.value).toBe("hello**");
     expect(el.selectionStart).toBe(6);
     expect(el.selectionEnd).toBe(6);
+  });
+
+  test.each([
+    ["**hello**", 2, 7, "**", "hello"],
+    ["****", 2, 2, "**", ""],
+    ["***hello***", 3, 8, "*", "**hello**"],
+    ["**hello**", 2, 7, "*", "***hello***"],
+  ])("in %s takes the marks away if they are there", (v, a, b, mark, after) => {
+    const el = makeInput(v, a, b);
+    wrapSelection(el, mark);
+    expect(el.value).toBe(after);
   });
 
   test("wraps with underline wrapper", () => {

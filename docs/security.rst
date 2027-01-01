@@ -94,7 +94,9 @@ per-IP rate limit achieves the same throttling without tying up threads.)
 In addition, **account lockout** temporarily disables an account after too many
 consecutive failed logins. Once ``max_login_attempts`` (default ``5``)
 consecutive failures are recorded, the account is locked for
-``lockout_duration_minutes`` (default ``15``); during that window logins are
+``lockout_duration_minutes`` (default ``15``). Each attempt is counted before its
+password is checked, so guesses sent at the same moment cannot slip past the
+limit together. During that window logins are
 rejected without the password being checked. A successful login resets the
 counter. Both values are configured in ``settings.json`` (see
 :doc:`configuration`), and setting ``max_login_attempts`` to ``0`` disables the

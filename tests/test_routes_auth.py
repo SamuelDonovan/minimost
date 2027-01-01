@@ -244,14 +244,14 @@ def test_signup_posts_welcome_message(client):
     db = sqlite3.connect(str(common_mod.shared_db_path()))
     row = db.execute(
         "SELECT channel, sender, content, content_type FROM messages"
-        " WHERE content_type = 'system'"
+        " WHERE content_type = 'notice'"
     ).fetchone()
     db.close()
     assert row is not None
     channel, sender, content, content_type = row
     assert channel == chat_mod.CHANNELS[0]
     assert sender == "system"
-    assert content_type == "system"
+    assert content_type == "notice"  # which does not count as unread
     assert "newuser" in content
 
 
@@ -270,7 +270,7 @@ def test_signup_welcome_reaches_existing_users(client):
 
     db = sqlite3.connect(str(common_mod.shared_db_path()))
     row = db.execute(
-        "SELECT content FROM messages WHERE content_type = 'system'"
+        "SELECT content FROM messages WHERE content_type = 'notice'"
     ).fetchone()
     db.close()
     assert row is not None
@@ -293,7 +293,7 @@ def test_signup_welcome_no_public_channels(client):
 
     db = sqlite3.connect(str(common_mod.shared_db_path()))
     count = db.execute(
-        "SELECT COUNT(*) FROM messages WHERE content_type = 'system'"
+        "SELECT COUNT(*) FROM messages WHERE content_type = 'notice'"
     ).fetchone()[0]
     db.close()
     assert count == 0
@@ -329,9 +329,8 @@ def test_signup_starts_the_account_caught_up_on_existing_history(client):
     )
 
     unreads = client.get("/channel_unreads").get_json()
-    # The pre-existing backlog is read; only the welcome message posted for
-    # them during signup is left as new.
-    assert unreads["general"] == 1
+    # The backlog is read, and the welcome posted for them does not count.
+    assert unreads["general"] == 0
 
 
 def test_signup_leaves_the_backlog_readable(client):

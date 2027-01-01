@@ -786,27 +786,28 @@ function copyCodeBlock(btn) {
     });
 }
 
+// Whether *wrapper* is what surrounds the selection. Asterisks are counted,
+// since the two of bold are not italic but the three of both are.
+function _isWrapped(value, start, end, wrapper) {
+  const mark = wrapper[0];
+  let before = 0;
+  let after = 0;
+  while (value[start - 1 - before] === mark) before++;
+  while (value[end + after] === mark) after++;
+  const around = Math.min(before, after);
+  return wrapper.length === 1 ? around % 2 === 1 : around >= 2;
+}
+
+// Put *wrapper* around the selection, or take it away if it is there.
 function wrapSelection(el, wrapper) {
-  const start = el.selectionStart;
-  const end = el.selectionEnd;
-  const value = el.value;
-
-  if (start === end) {
-    // Insert wrapper and place cursor in between
-    el.value = value.slice(0, start) + wrapper + wrapper + value.slice(end);
-
-    el.selectionStart = el.selectionEnd = start + wrapper.length;
+  const { selectionStart: start, selectionEnd: end, value } = el;
+  const selected = value.slice(start, end);
+  const n = wrapper.length;
+  if (_isWrapped(value, start, end, wrapper)) {
+    replaceText(el, start - n, end + n, selected, start - n, end - n);
   } else {
-    // Wrap selected text
-    el.value =
-      value.slice(0, start) +
-      wrapper +
-      value.slice(start, end) +
-      wrapper +
-      value.slice(end);
-
-    el.selectionStart = start + wrapper.length;
-    el.selectionEnd = end + wrapper.length;
+    const text = wrapper + selected + wrapper;
+    replaceText(el, start, end, text, start + n, end + n);
   }
 }
 
@@ -1181,6 +1182,12 @@ function buildSearchQuery() {
   return params;
 }
 
+// An attachment has no text, so its file name stands in. The name follows the
+// id the file is stored under.
+function _searchResultText(msg) {
+  return plainSearchText(msg.content) || (msg.filename || "").slice(33);
+}
+
 function _renderSearchResults(data, q) {
   searchResults.innerHTML = "";
   searchSelectedIndex = -1;
@@ -1190,7 +1197,7 @@ function _renderSearchResults(data, q) {
   const terms = searchTerms(q);
   const typed = terms.join(" ").toLowerCase();
   const found = data
-    .map((msg) => ({ msg, text: plainSearchText(msg.content) }))
+    .map((msg) => ({ msg, text: _searchResultText(msg) }))
     .map((r) => ({ ...r, exact: r.text.toLowerCase().includes(typed) }))
     .sort((a, b) => Number(b.exact) - Number(a.exact));
 

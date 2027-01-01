@@ -100,7 +100,7 @@ def test_leave_sends_system_message_to_remaining(alice_and_bob):
     alice_and_bob.post(f"/private_channels/{channel_id}/leave")
 
     rows = _get_user_messages("bob", ch)
-    system_msgs = [r for r in rows if r[2] == "system"]
+    system_msgs = [r for r in rows if r[2] == "notice"]
     assert any("alice has left the channel" in r[1] for r in system_msgs)
 
 
@@ -113,7 +113,7 @@ def test_leave_no_system_message_when_last_member(alice):
 
     # alice's own DB should have no system message about leaving
     rows = _get_user_messages("alice", ch)
-    leave_msgs = [r for r in rows if r[2] == "system" and "has left" in (r[1] or "")]
+    leave_msgs = [r for r in rows if r[2] == "notice" and "has left" in (r[1] or "")]
     assert len(leave_msgs) == 0
 
 
@@ -135,7 +135,7 @@ def test_leave_system_message_content(alice_and_bob):
     alice_and_bob.post(f"/private_channels/{channel_id}/leave")
 
     rows = _get_user_messages("bob", ch)
-    system_msgs = [r for r in rows if r[2] == "system"]
+    system_msgs = [r for r in rows if r[2] == "notice"]
     assert any(r[1] == "alice has left the channel" for r in system_msgs)
 
 

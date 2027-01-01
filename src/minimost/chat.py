@@ -62,6 +62,7 @@ import sqlite3
 import os
 import re
 import uuid
+import zlib
 import base64
 import hashlib
 import hmac
@@ -434,12 +435,17 @@ def begin_write(db) -> float:
     return time()
 
 
-def post_notice(channel: str, content: str) -> None:
-    """Post a message from MiniMost itself, such as "X renamed the channel"."""
+def post_notice(channel: str, content: str, quiet: bool = True) -> None:
+    """Post a message from MiniMost itself, such as "X renamed the channel".
+
+    A *quiet* one is there to be read but is not counted as unread, so it does
+    not ring or light up a badge. A missed call is not quiet.
+    """
+    kind = "notice" if quiet else "system"
     db = get_db()
     try:
         ts = begin_write(db)
-        db.execute(_INSERT_MSG_SQL, (channel, "system", content, "system", ts))
+        db.execute(_INSERT_MSG_SQL, (channel, "system", content, kind, ts))
         db.commit()
     finally:
         db.close()
@@ -789,7 +795,7 @@ def channel_unreads():
         "WHERE channel = ? "
         "  AND ts > COALESCE("
         "        (SELECT last_read_ts FROM read_state WHERE user = ? AND channel = ?), 0) "
-        "  AND sender != ? AND deleted = 0"
+        "  AND sender != ? AND deleted = 0 AND content_type IS NOT 'notice'"
     )
     result = {}
     for ch in CHANNELS:
@@ -912,7 +918,7 @@ def unread_count():
         LEFT JOIN read_state r ON r.user = ? AND r.channel = m.channel
         WHERE m.channel >= 'dm:' AND m.channel < 'dm;'
           AND m.sender != ?
-          AND m.deleted = 0
+          AND m.deleted = 0 AND m.content_type IS NOT 'notice'
           AND m.ts > COALESCE(r.last_read_ts, 0)
           AND (
                 m.channel LIKE 'dm:' || ? || ':%' ESCAPE '\\'
@@ -972,6 +978,7 @@ def dms():
             COALESCE(SUM(
                 CASE
                     WHEN m.sender != ? AND m.deleted = 0
+                         AND m.content_type IS NOT 'notice'
                          AND m.ts > COALESCE(rs.last_read_ts, 0)
                     THEN 1 ELSE 0
                 END
@@ -1061,6 +1068,29 @@ def user_colors():
     ).fetchall()
     db.close()
     return jsonify({r[0]: r[1] for r in rows})
+
+
+def profiles():
+    """What others see of each user's profile, for the ``profiles`` event.
+
+    Maps username to ``color``, ``avatar`` and ``bio``. The last two only say
+    which version is current: a page that sees one change fetches it again.
+    """
+    db = common.connect(auth.AUTH_DB)
+    db.execute(_WAL)
+    rows = db.execute(
+        "SELECT username, name_color, avatar_file, bio FROM user_settings"
+    ).fetchall()
+    db.close()
+    return {
+        name: {
+            "color": color,
+            "avatar": avatar and zlib.crc32(avatar.encode()),
+            "bio": zlib.crc32((bio or "").encode()),
+        }
+        for name, color, avatar, bio in rows
+        if color or avatar or bio
+    }
 
 
 @chat_bp.route("/settings", methods=["GET"])
@@ -2744,8 +2774,8 @@ def _compose_search_sql(query, clauses, params):
     # Words too short for the trigram index (< 3 chars) are matched by scanning.
     for term in terms:
         if len(term) < common.SEARCH_MIN_TOKEN:
-            clauses.append("m.content LIKE ?")
-            params.append(f"%{term}%")
+            clauses.append("m.content LIKE '%' || ? || '%' ESCAPE '\\'")
+            params.append(_like_literal(term))
     where = " AND ".join(clauses)
 
     if indexed:
@@ -2758,7 +2788,7 @@ def _compose_search_sql(query, clauses, params):
         # instead of sorting the full match set.
         match = " AND ".join('"' + t.replace('"', '""') + '"' for t in indexed)
         sql = (
-            "SELECT m.id, m.channel, m.sender, m.content, m.ts "  # nosec B608
+            "SELECT m.id, m.channel, m.sender, m.content, m.filename, m.ts "  # nosec B608
             "FROM messages_fts f JOIN messages m ON m.id = f.rowid "
             "WHERE f.content MATCH ? AND " + where + " "
             "ORDER BY f.rowid DESC LIMIT 50"
@@ -2767,10 +2797,28 @@ def _compose_search_sql(query, clauses, params):
 
     # No keyword, or only short ones: a plain scan.
     sql = (
-        "SELECT m.id, m.channel, m.sender, m.content, m.ts FROM messages m "  # nosec B608
+        "SELECT m.id, m.channel, m.sender, m.content, m.filename, m.ts "  # nosec B608
+        "FROM messages m "
         "WHERE " + where + " ORDER BY m.ts DESC LIMIT 50"
     )
     return sql, params
+
+
+def _search_attachments(db, terms, clauses, params):
+    """Find attachments whose file name contains every one of *terms*.
+
+    The name starts after the id it is stored under (:func:`_save_uploaded_files`).
+    """
+    named = " AND ".join(
+        ["substr(m.filename, 34) LIKE '%' || ? || '%' ESCAPE '\\'"] * len(terms)
+    )
+    return db.execute(
+        "SELECT m.id, m.channel, m.sender, m.content, m.filename, m.ts "  # nosec B608
+        "FROM messages m WHERE m.filename IS NOT NULL AND "
+        + " AND ".join([named, *clauses])
+        + " ORDER BY m.ts DESC LIMIT 50",
+        [*map(_like_literal, terms), *params],
+    ).fetchall()
 
 
 @chat_bp.route("/search_messages", methods=["GET"])
@@ -2814,7 +2862,8 @@ def search_messages():
     the whole history.
 
     :returns: JSON array of matching message objects, each with keys
-        ``id``, ``channel``, ``sender``, ``content``, and ``ts``.
+        ``id``, ``channel``, ``sender``, ``content``, ``filename`` and ``ts``.
+        An attachment is found by its file name.
     :rtype: flask.Response (application/json)
     """
     user = session["user"]
@@ -2867,6 +2916,10 @@ def search_messages():
         clauses.append("NOT (m.channel = ? AND m.ts < ?)")
         params.extend((name, start))
 
+    terms = _search_terms(query)
+    if query and not terms:
+        return jsonify([])  # a lone quote, with the phrase still to come
+    shared = (list(clauses), list(params))
     sql, params = _compose_search_sql(query, clauses, params)
 
     db = get_db()
@@ -2874,10 +2927,13 @@ def search_messages():
     # _compose_search_sql / _search_access; every user value is a bound `?`
     # parameter, so this is not an injection sink despite the dynamic assembly.
     cur = db.execute(sql, params)  # codeql[py/sql-injection]
-    results = [dict(r) for r in cur.fetchall()]
+    found = cur.fetchall()
+    if terms:
+        found += _search_attachments(db, terms, *shared)
+        found = sorted(found, key=lambda r: r["ts"], reverse=True)[:50]
     db.close()
 
-    return jsonify(results)
+    return jsonify([dict(r) for r in found])
 
 
 @chat_bp.route("/edit/<int:msg_id>", methods=["POST"])
@@ -4741,9 +4797,17 @@ def list_private_channels():
             "  AND ts > COALESCE("
             "        (SELECT last_read_ts FROM read_state"
             "          WHERE user = ? AND channel = ?), 0) "
-            "  AND sender != ? AND deleted = 0",
+            "  AND sender != ? AND deleted = 0 AND content_type IS NOT 'notice'",
             (name, row["history_start_ts"] or 0, user, name, user),
         ).fetchone()[0]
+        # Being added is quiet for everybody else, but not for who was added.
+        if not unread_by_channel[name] and row["history_start_ts"]:
+            opened = db.execute(
+                "SELECT 1 FROM read_state WHERE user = ? AND channel = ?"
+                " AND last_read_ts >= ?",
+                (user, name, row["history_start_ts"]),
+            ).fetchone()
+            unread_by_channel[name] = 0 if opened else 1
     db.close()
 
     result = [

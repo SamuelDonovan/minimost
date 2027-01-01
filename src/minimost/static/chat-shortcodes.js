@@ -117,12 +117,8 @@ function acceptShortcode(idx) {
   const e = shortcodeMatches[idx];
   if (!e || shortcodeStart < 0) return;
   const caret = msgBox.selectionStart;
-  const before = msgBox.value.slice(0, shortcodeStart);
-  const after = msgBox.value.slice(caret);
   const insert = (e.custom ? `:${e.name}:` : e.emoji) + " ";
-  msgBox.value = before + insert + after;
-  const pos = before.length + insert.length;
-  msgBox.setSelectionRange(pos, pos);
+  replaceText(msgBox, shortcodeStart, caret, insert);
   hideShortcodes();
   if (typeof recordEmojiUse === "function" && !e.custom) recordEmojiUse(e.name);
   updateSendState();

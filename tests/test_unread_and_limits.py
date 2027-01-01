@@ -42,10 +42,10 @@ def test_new_member_has_no_unread_from_before_they_joined(alice_and_bob, bob):
     alice_and_bob.post(f"/send/{made['channel']}", data={"text": "new"})
 
     readable = [
-        m for m in _messages(bob, made["channel"]) if m["sender"] not in ("bob",)
+        m for m in _messages(bob, made["channel"]) if m["content_type"] != "notice"
     ]
     (listed,) = bob.get("/private_channels").get_json()
-    assert listed["unread"] == len(readable)
+    assert listed["unread"] == len(readable) == 1
     assert "old 0" not in [m["content"] for m in readable]
 
 

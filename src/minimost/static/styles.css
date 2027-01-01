@@ -5925,6 +5925,17 @@ a {
   --toast-color: var(--accent);
 }
 
+.toast-close {
+  float: right;
+  margin: -4px -6px 0 8px;
+  padding: 2px 8px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
 .toast.show {
   opacity: 1;
   transform: translateY(0);

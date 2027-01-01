@@ -510,12 +510,16 @@ the bookmark colour).
 
 **Going off.** When an entry arrives with ``due: true``, the tab asks
 ``POST /reminders/<id>/fire``. Only one tab wins that claim, and it calls
-``announceReminder()``: a clickable toast (``showToast``'s ``onClick``
+``announceReminder()``: a clickable toast that stays until it is dismissed (``showToast``'s ``onClick``
 argument) that jumps to the message, the alert sound unless sounds are muted,
 and an OS notification if desktop notifications are on and allowed. Like a
 mention, it is shown even while the page is in front, because the user asked for
 it. A reminder whose time passed while MiniMost was closed goes off when the
 user next opens it.
+
+The tab that won may not be the one in front, so it passes the reminder to the
+others over a ``BroadcastChannel``. They show it without the noise, and
+dismissing it in one dismisses it in all.
 
 Scheduled messages
 ------------------
@@ -856,6 +860,13 @@ to another conversation mid-send, that one stays editable, and the sent
 message is dropped from the old conversation's saved draft once the server
 confirms it.
 
+Editing Text by Script
+----------------------
+
+``replaceText()`` in ``chat-text.js`` is how formatting, mentions, emoji and code
+blocks change a text box. It goes through ``execCommand("insertText")``, so that
+``Ctrl+Z`` undoes them; assigning to ``.value`` would clear the undo history.
+
 Top Bar on Phones
 -----------------
 
@@ -902,6 +913,8 @@ written.
 * If the server refuses a message, the reason is shown and nothing is retried.
 * Scheduled messages are not queued: their time may pass before the connection
   is back.
+* A conversation that cannot be loaded says so and still lists what is waiting
+  in it (``showLoadFailed()``).
 * All tabs share the queue and follow each other's changes through the
   ``storage`` event, so a message cancelled in one is not sent by another.
 
@@ -1207,6 +1220,15 @@ all registered users not already in the call.  Clicking a name posts to
 ``POST /calls/<id>/invite``, which adds a ``call_participants`` row with
 ``state = 'pending'``.  The invited user sees the standard incoming-call
 notification; the call is already active so they join immediately on accept.
+Somebody who does not answer within 30 seconds is listed again and can be invited
+once more.
+
+**One tab at a time:**
+
+Joining a call again, from another tab or device, moves it there. The page that
+was on it notices through a ``BroadcastChannel``, or through its own ``joined_ts``
+having changed in ``/calls/<id>/state``, and closes the call without hanging up
+(``_yieldCall()``).
 
 **Leave vs. end:**
 

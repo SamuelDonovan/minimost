@@ -328,7 +328,8 @@ Messages
    :query float start: Only messages at or after this Unix timestamp.
    :query float end: Only messages before this Unix timestamp.
    :>json array: Up to 50 matching message objects (fields: ``id``,
-       ``channel``, ``sender``, ``content``, ``ts``), newest first.
+       ``channel``, ``sender``, ``content``, ``filename``, ``ts``), newest
+       first. An attachment is found by its file name.
 
 Reactions
 ---------
@@ -889,6 +890,8 @@ Custom Status
 A short message and emoji shown beside a user's name, with an optional time
 at which it clears itself. Changes are pushed on the SSE stream as the
 ``user_statuses`` event, which also fires when a status expires.
+
+Name colours, photos and bios are pushed the same way as the ``profiles`` event.
 
 .. http:get:: /statuses
 

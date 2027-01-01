@@ -2225,6 +2225,7 @@ async function _enterCall(callId, callChannel, seedId, muted = false) {
   activeCallId = callId;
   activeCallChannel = callChannel;
   callState = "active";
+  _callTabs?.postMessage(callId);
   try {
     await _acquireLocalAudio();
     // Hung up while the microphone was opening.
@@ -2283,6 +2284,7 @@ async function endCall() {
 }
 
 function _cleanupCall() {
+  _ownSession = null;
   if (callingAudio) {
     callingAudio.pause();
     callingAudio = null;
@@ -2389,6 +2391,45 @@ function _stopRingingOut() {
   _playCue("call_accepted");
 }
 
+// When this page joined the call, as the server has it. Joining again from
+// another tab or device changes it, and the call is then over here: signals go
+// to a person, not a tab, so with two of them on it neither could be heard.
+let _ownSession = null;
+const _callTabs =
+  typeof BroadcastChannel === "undefined"
+    ? null
+    : new BroadcastChannel(`minimost-calls-${CURRENT_USER}`);
+
+// The quick way to hear of it, from another tab of the same browser.
+_callTabs?.addEventListener("message", ({ data }) => {
+  if (activeCallId && data === activeCallId) _yieldCall();
+});
+
+function _joinedElsewhere(participants) {
+  const own = participants.find((p) => p.username === CURRENT_USER)?.joined_ts;
+  _ownSession ??= own;
+  return Boolean(own) && own !== _ownSession;
+}
+
+// Somebody who let it ring out is not waited for, and can be invited again.
+function _notePending(participants) {
+  pendingInvitees.clear();
+  for (const p of participants) {
+    if (
+      p.username !== CURRENT_USER &&
+      p.state === "pending" &&
+      p.ringing !== false
+    )
+      pendingInvitees.add(p.username);
+  }
+}
+
+function _yieldCall() {
+  activeCallId = null; // first, so that nothing below hangs up for the other tab
+  _cleanupCall();
+  showToast("You joined this call in another tab or on another device", "info");
+}
+
 async function _pollCallState() {
   if (!activeCallId) return;
   try {
@@ -2414,16 +2455,17 @@ async function _pollCallState() {
       return;
     }
 
+    if (_joinedElsewhere(participants)) {
+      _yieldCall();
+      return;
+    }
+
     const accepted = new Set(
       participants
         .filter((p) => p.username !== CURRENT_USER && p.state === "accepted")
         .map((p) => p.username),
     );
-    pendingInvitees.clear();
-    for (const p of participants) {
-      if (p.username !== CURRENT_USER && p.state === "pending")
-        pendingInvitees.add(p.username);
-    }
+    _notePending(participants);
     _diffParticipants(
       accepted,
       new Map(participants.map((p) => [p.username, p.joined_ts])),

@@ -182,13 +182,14 @@ def _post_call_notice(call, now: float) -> None:
         from .chat import post_notice
         from .common import init_messages_db
 
-        if call["answered_ts"]:
+        answered = bool(call["answered_ts"])
+        if answered:
             text = "Call ended · " + _format_duration(now - call["answered_ts"])
         else:
             text = f"Missed call from {call['initiator']}"
 
         init_messages_db()
-        post_notice(call["channel"], text)
+        post_notice(call["channel"], text, quiet=answered)
     except Exception:  # nosec B110 - a notice must never break a hang-up
         pass
 
@@ -1006,14 +1007,14 @@ def invite_to_call(call_id):
         if existing:
             if existing["state"] == "accepted":
                 return jsonify({"error": "user already in call"}), 409
-            if existing["state"] == "pending":
-                return jsonify({"status": "ok"})
-            # Reset rejected/left participant so they ring again
+            # Somebody who rejected, left or did not answer in time rings again.
+            # While they are still ringing this changes nothing.
             db.execute(
                 "UPDATE call_participants"
                 " SET state = 'pending', left_ts = NULL, invited_ts = ?"
-                " WHERE call_id = ? AND username = ?",
-                (time.time(), call_id, target),
+                " WHERE call_id = ? AND username = ?"
+                " AND NOT (state = 'pending' AND COALESCE(invited_ts, 0) > ?)",
+                (time.time(), call_id, target, time.time() - _RINGING_TIMEOUT),
             )
         else:
             db.execute(
@@ -1285,11 +1286,12 @@ def call_state(call_id):
         call = db.execute(_CALL_COLS, (call_id,)).fetchone()
 
     participants = db.execute(
-        "SELECT username, role, state, joined_ts, left_ts, sharing"
+        "SELECT username, role, state, joined_ts, left_ts, sharing, invited_ts"
         " FROM call_participants WHERE call_id = ?",
         (call_id,),
     ).fetchall()
     db.close()
+    still_ringing = time.time() - _RINGING_TIMEOUT
 
     # Someone who has left is not sharing any more, whatever their row says.
     screensharers = [
@@ -1315,6 +1317,8 @@ def call_state(call_id):
                     "joined_ts": p["joined_ts"],
                     "left_ts": p["left_ts"],
                     "sharing": bool(p["sharing"]),
+                    "ringing": p["state"] == "pending"
+                    and (p["invited_ts"] or call["started_ts"]) > still_ringing,
                 }
                 for p in participants
             ],

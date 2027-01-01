@@ -50,6 +50,7 @@ beforeAll(() => {
   document.body.appendChild(msgBox);
   global.msgBox = msgBox;
   global.updateSendState = jest.fn();
+  loadScript("chat-text.js");
   loadScript("chat-shortcodes.js");
 });
 
