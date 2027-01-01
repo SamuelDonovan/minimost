@@ -9,6 +9,7 @@ import pytest
 import minimost.chat as chat_mod
 import minimost.presence as presence_mod
 import minimost.ratelimit as ratelimit_mod
+from tests.conftest import _ensure_user
 
 
 @pytest.fixture
@@ -32,6 +33,7 @@ def people(app, settings):
         )
         db.commit()
         db.close()
+        _ensure_user(username)
         client = app.test_client()
         with client.session_transaction() as sess:
             sess["user"] = username

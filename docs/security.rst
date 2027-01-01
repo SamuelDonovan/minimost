@@ -318,7 +318,13 @@ confines results to the set of channels the caller may read), to every route
 that takes a message ID (which also applies the late-joiner cutoff, and answers
 one identical ``404`` for a missing, deleted or unreadable message), and to
 ``channel_members``, so a crafted channel name cannot surface another user's
-DMs or a private channel they don't belong to. All queries are parameterised, so
+DMs or a private channel they don't belong to. Editing or deleting a message takes
+access to its channel as well as having written it. Access is checked again while
+a live-update stream is open, so leaving a private channel cuts off every open
+page, and the channel's call, at once.
+
+A deleted message stays in the database for administrators, but its text is no
+longer sent to anybody, and its attachment can no longer be opened. All queries are parameterised, so
 the channel identifier is never interpolated into SQL.
 
 Calls and meeting links

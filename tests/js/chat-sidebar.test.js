@@ -874,3 +874,31 @@ describe("private channel rows", () => {
     expect(open.getAttribute("aria-label")).toBe("design, private channel");
   });
 });
+
+// ── applyPrivateChannels ──────────────────────────────────────────────────────
+describe("applyPrivateChannels()", () => {
+  const team = { channel: "private:7", name: "team", unread: 0, members: [] };
+  const header = document.getElementById("private-ch-sidebar-header");
+
+  beforeEach(() => {
+    // The header belongs inside the list, which was emptied above.
+    document.getElementById("sidebar-dynamic").append(header);
+    global.switchChannel = jest.fn();
+    global.showToast = jest.fn();
+    applyPrivateChannels([team]);
+  });
+
+  test("moves out of the open channel once it was left elsewhere", () => {
+    global.channel = "private:7";
+    applyPrivateChannels([team]);
+    expect(switchChannel).not.toHaveBeenCalled();
+    applyPrivateChannels([]);
+    expect(switchChannel).toHaveBeenCalledWith("general");
+  });
+
+  test("stays put when another channel was left", () => {
+    global.channel = "general";
+    applyPrivateChannels([]);
+    expect(switchChannel).not.toHaveBeenCalled();
+  });
+});

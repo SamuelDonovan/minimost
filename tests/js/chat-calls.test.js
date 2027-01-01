@@ -331,6 +331,30 @@ describe("startCall()", () => {
     await endCall();
   });
 
+  test("clicked twice, opens one microphone and turns it off again", async () => {
+    const stop = jest.fn();
+    global.navigator.mediaDevices.getUserMedia = jest.fn().mockResolvedValue({
+      getAudioTracks: jest.fn(() => []),
+      getVideoTracks: jest.fn(() => []),
+      getTracks: jest.fn(() => [{ stop }]),
+    });
+    global.fetch.mockClear();
+    global.fetch.mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve({ call_id: "call-twice" }),
+    });
+
+    await Promise.all([startCall(), startCall()]);
+    const started = global.fetch.mock.calls.filter(
+      ([url]) => url === "/calls/initiate",
+    );
+    expect(started).toHaveLength(1);
+    expect(navigator.mediaDevices.getUserMedia).toHaveBeenCalledTimes(1);
+
+    await endCall();
+    expect(stop).toHaveBeenCalled();
+  });
+
   test("handles getUserMedia failure gracefully", async () => {
     global.navigator.mediaDevices = {
       getUserMedia: jest.fn().mockRejectedValue(new Error("Permission denied")),

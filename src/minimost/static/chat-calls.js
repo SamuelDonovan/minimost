@@ -2067,7 +2067,9 @@ function _requireSecureContext() {
 // _createPeerConnection), so a listener negotiates exactly like everyone else.
 async function _acquireLocalAudio() {
   try {
-    localStream = await _getLocalMedia();
+    const stream = await _getLocalMedia();
+    _releaseLocalAudio();
+    localStream = stream;
     return true;
   } catch (err) {
     console.warn("Microphone unavailable, joining listen-only:", err);
@@ -2090,7 +2092,30 @@ function _syncMuteButtonForNoMic() {
   if (listening) btn.title = "No microphone — listening only";
 }
 
-async function startCall() {
+// Turn the microphone off. Losing track of a stream without stopping it leaves
+// the microphone on until the page is closed.
+function _releaseLocalAudio() {
+  localStream?.getTracks().forEach((t) => t.stop());
+  localStream = null;
+}
+
+// Wraps the ways onto a call so that only one runs at a time. Each waits for
+// the server and the microphone before the call counts as active; clicked twice
+// in the meantime, it opened the microphone twice and mixed up the connections.
+let _gettingOnCall = false;
+function _oneAtATime(getOnCall) {
+  return async () => {
+    if (_gettingOnCall) return;
+    _gettingOnCall = true;
+    try {
+      await getOnCall();
+    } finally {
+      _gettingOnCall = false;
+    }
+  };
+}
+
+const startCall = _oneAtATime(async () => {
   if (activeCallId) return;
   if (!_requireSecureContext()) return;
 
@@ -2107,10 +2132,7 @@ async function startCall() {
   if (!resp.ok) {
     const err = await resp.json().catch(() => ({}));
     showToast(err.error || "Could not start call");
-    if (localStream) {
-      localStream.getTracks().forEach((t) => t.stop());
-      localStream = null;
-    }
+    _releaseLocalAudio();
     return;
   }
 
@@ -2144,7 +2166,7 @@ async function startCall() {
     await fetch(`/calls/${callId}/end`, { method: "POST" }).catch(() => {});
     _cleanupCall();
   }
-}
+});
 
 async function _handleRingTimeout() {
   ringTimeoutId = null;
@@ -2170,6 +2192,11 @@ async function _enterCall(callId, callChannel, seedId) {
   callState = "active";
   try {
     await _acquireLocalAudio();
+    // Hung up while the microphone was opening.
+    if (activeCallId !== callId) {
+      if (!activeCallId) _releaseLocalAudio();
+      return;
+    }
     openActiveCallUI();
     _syncMuteButtonForNoMic();
     _startCallTimer();
@@ -2185,7 +2212,7 @@ async function _enterCall(callId, callChannel, seedId) {
   }
 }
 
-async function acceptCall() {
+const acceptCall = _oneAtATime(async () => {
   if (!incomingCallData) return;
   if (!_requireSecureContext()) {
     closeIncomingCallUI();
@@ -2199,7 +2226,7 @@ async function acceptCall() {
   if (!resp.ok) return;
   const accepted = await resp.json().catch(() => ({}));
   await _enterCall(call_id, callChannel || channel, accepted.last_signal_id);
-}
+});
 
 async function rejectCall() {
   if (!incomingCallData) return;
@@ -2238,10 +2265,7 @@ function _cleanupCall() {
   if (_isMeeting(activeCallChannel)) leaveMeetingUrl();
   activeCallChannel = null;
   closeActiveCallUI();
-  if (localStream) {
-    localStream.getTracks().forEach((t) => t.stop());
-    localStream = null;
-  }
+  _releaseLocalAudio();
   // If the others are still talking, offer the way back in immediately rather
   // than leaving a gap until the next push.
   void refreshActiveChannelCall();
@@ -2328,6 +2352,12 @@ async function _pollCallState() {
   if (!activeCallId) return;
   try {
     const resp = await fetch(`/calls/${activeCallId}/state`);
+    if (resp.status === 403 || resp.status === 404) {
+      // No longer on the call, for one because we left its channel.
+      activeCallId = null;
+      _cleanupCall();
+      return;
+    }
     if (!resp.ok) return;
     const data = await resp.json();
     if (!activeCallId) return; // we hung up while this was on its way
@@ -2542,7 +2572,7 @@ async function refreshActiveChannelCall() {
 
 // Joining is accepting: the server admits any member of the call's channel, so
 // the same endpoint covers both the invited and the walk-in case.
-async function joinActiveCall() {
+const joinActiveCall = _oneAtATime(async () => {
   const call = _activeChannelCall;
   if (!call || activeCallId) return;
   if (!_requireSecureContext()) return;
@@ -2559,7 +2589,7 @@ async function joinActiveCall() {
   const entering = _enterCall(call.call_id, channel, accepted.last_signal_id);
   _renderCallJoinBanner();
   await entering;
-}
+});
 
 // ── Incoming calls ────────────────────────────────────────────────────────────
 

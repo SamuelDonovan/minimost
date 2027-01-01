@@ -25,7 +25,9 @@ DB_DIR : pathlib.Path
 from pathlib import Path
 from typing import Optional
 import sqlite3
+import weakref
 
+from flask import g, has_app_context
 from werkzeug.utils import secure_filename
 
 from .paths import data_dir
@@ -142,6 +144,39 @@ def _ensure_search_index(cur) -> None:
     if not already_indexed:
         # Brand-new index on a possibly-populated table: index existing rows once.
         cur.execute("INSERT INTO messages_fts(messages_fts) VALUES ('rebuild')")
+
+
+class _Connection(sqlite3.Connection):
+    """A connection that can be weakly referenced, which the built-in cannot."""
+
+
+def connect(path, **kwargs) -> sqlite3.Connection:
+    """Open a SQLite connection that cannot outlive the request opening it.
+
+    The caller should still close it. If an exception gets in the way,
+    :func:`close_connections` does so when the request ends. Without that, a
+    connection that failed halfway through a write kept its lock until Python
+    happened to collect it, and nobody could write to that database meanwhile.
+
+    :param path: The database file.
+    :param kwargs: Passed on to :func:`sqlite3.connect`.
+    """
+    db = sqlite3.connect(str(path), factory=_Connection, **kwargs)
+    if has_app_context():
+        # Weak, so a live-update stream, which is one request lasting minutes,
+        # does not collect every connection it has ever opened.
+        g.setdefault("open_connections", weakref.WeakSet()).add(db)
+    return db
+
+
+def close_connections(_error=None) -> None:
+    """Close what :func:`connect` opened in this request, undoing open writes."""
+    for db in list(g.get("open_connections", ())):
+        try:
+            db.close()
+        except sqlite3.ProgrammingError:
+            # Opened by another thread, which is the only one that may close it.
+            pass
 
 
 def shared_db_path() -> Path:

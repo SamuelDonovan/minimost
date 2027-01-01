@@ -94,6 +94,7 @@ from . import presence
 from . import auth
 from . import preview as preview_mod
 from . import ratelimit
+from .calls import leave_channel_calls
 from .paths import data_dir, settings_file
 
 chat_bp = Blueprint("chat", __name__)
@@ -154,12 +155,6 @@ def _max_emoji_size_bytes() -> int:
 _WAL = "PRAGMA journal_mode=WAL"
 _SQL_AVATAR = "SELECT avatar_file FROM user_settings WHERE username = ?"
 _SQL_ENSURE_SETTINGS = "INSERT OR IGNORE INTO user_settings (username) VALUES (?)"
-# Fields the edit and delete routes need to decide whether the caller may act on
-# a message. They admit only its sender; every other route that takes a message
-# ID uses _readable_message().
-_MSG_LOOKUP_SQL = (
-    "SELECT channel, sender, ts, filename, deleted FROM messages WHERE id = ?"
-)
 # Largest integer SQLite can store; binding a bigger one raises OverflowError.
 _MAX_ROWID = 2**63 - 1
 # Identifier prefix for private channels (``"private:<id>"``); see module docstring.
@@ -366,7 +361,7 @@ def _get_private_db():
     :returns: An open SQLite connection to ``presence.db``.
     :rtype: sqlite3.Connection
     """
-    pdb = sqlite3.connect(presence.PRESENCE_DB)
+    pdb = common.connect(presence.PRESENCE_DB)
     pdb.execute(_WAL)
     pdb.row_factory = sqlite3.Row
     return pdb
@@ -416,10 +411,34 @@ def get_db(username: Optional[str] = None):
         rows = db.execute("SELECT * FROM messages WHERE channel = ?", ("general",)).fetchall()
         db.close()
     """
-    db = sqlite3.connect(str(common.shared_db_path()))
+    db = common.connect(common.shared_db_path())
     db.execute(_WAL)
     db.row_factory = sqlite3.Row
     return db
+
+
+def begin_write(db) -> float:
+    """Take the write lock on *db* and return the time to record the change at.
+
+    Open pages follow a channel with a cursor: "what changed after this time".
+    That only works if changes are committed in the order of their times, so
+    the time has to be read once nobody else can write. Read any earlier, and a
+    change held up by another one appears behind cursors that have already
+    passed it, and those pages never show it.
+    """
+    db.execute("BEGIN IMMEDIATE")
+    return time()
+
+
+def post_notice(channel: str, content: str) -> None:
+    """Post a message from MiniMost itself, such as "X renamed the channel"."""
+    db = get_db()
+    try:
+        ts = begin_write(db)
+        db.execute(_INSERT_MSG_SQL, (channel, "system", content, "system", ts))
+        db.commit()
+    finally:
+        db.close()
 
 
 def _advance_read(db, user: str, channel: str, ts: float) -> None:
@@ -574,7 +593,7 @@ def all_users() -> List[str]:
     :returns: List of usernames for all registered accounts.
     :rtype: list of str
     """
-    db = sqlite3.connect(auth.AUTH_DB)
+    db = common.connect(auth.AUTH_DB)
     db.execute(_WAL)
     rows = db.execute("SELECT username FROM users").fetchall()
     db.close()
@@ -1021,7 +1040,7 @@ def user_colors():
     :returns: JSON object mapping username to hex color string.
     :rtype: flask.Response (application/json)
     """
-    db = sqlite3.connect(auth.AUTH_DB)
+    db = common.connect(auth.AUTH_DB)
     db.execute(_WAL)
     rows = db.execute(
         "SELECT username, name_color FROM user_settings WHERE name_color IS NOT NULL"
@@ -1041,7 +1060,7 @@ def get_settings():
     :rtype: flask.Response (application/json)
     """
     user = session["user"]
-    db = sqlite3.connect(auth.AUTH_DB)
+    db = common.connect(auth.AUTH_DB)
     db.execute(_WAL)
     db.row_factory = sqlite3.Row
     row = db.execute(
@@ -1082,7 +1101,7 @@ def save_settings():
     if bio is not None:
         bio = bio.strip()[:160]
 
-    db = sqlite3.connect(auth.AUTH_DB)
+    db = common.connect(auth.AUTH_DB)
     db.execute(_WAL)
     # Upsert without ON CONFLICT (SQLite >= 3.24) so this works on the older
     # SQLite that ships with some Python 3.6 systems.  INSERT OR IGNORE creates
@@ -1237,7 +1256,7 @@ def _pref_welcome(value):
 
 def start_welcome(user: str) -> None:
     """Give the new account *user* the full welcome checklist."""
-    db = sqlite3.connect(auth.AUTH_DB)
+    db = common.connect(auth.AUTH_DB)
     db.execute(_WAL)
     db.execute(_SQL_ENSURE_SETTINGS, (user,))
     db.execute(
@@ -1284,7 +1303,7 @@ def _clean_preferences(raw) -> dict:
 
 def load_preferences(user: str) -> dict:
     """Return *user*'s saved preferences (only the keys they have set)."""
-    db = sqlite3.connect(auth.AUTH_DB)
+    db = common.connect(auth.AUTH_DB)
     db.execute(_WAL)
     row = db.execute(
         "SELECT preferences FROM user_settings WHERE username = ?", (user,)
@@ -1349,7 +1368,7 @@ def save_preferences():
         if error is not None:
             return jsonify({"error": "{0} {1}".format(key, error)}), 400
 
-    db = sqlite3.connect(auth.AUTH_DB, isolation_level=None)
+    db = common.connect(auth.AUTH_DB, isolation_level=None)
     db.execute(_WAL)
     try:
         # Read-modify-write under a write lock, so two tabs saving different
@@ -1382,7 +1401,7 @@ def save_preferences():
 @chat_bp.route("/profile/<username>", methods=["GET"])
 @auth.login_required
 def get_profile(username):
-    db = sqlite3.connect(auth.AUTH_DB)
+    db = common.connect(auth.AUTH_DB)
     db.execute(_WAL)
     db.row_factory = sqlite3.Row
     row = db.execute(
@@ -1428,7 +1447,7 @@ def _status_from_row(row, now):
 
 def load_status(username: str) -> Optional[dict]:
     """Return *username*'s current status, or ``None``."""
-    db = sqlite3.connect(auth.AUTH_DB)
+    db = common.connect(auth.AUTH_DB)
     db.execute(_WAL)
     db.row_factory = sqlite3.Row
     row = db.execute(
@@ -1458,7 +1477,7 @@ def statuses():
     :rtype: flask.Response (application/json)
     """
     now = time()
-    db = sqlite3.connect(auth.AUTH_DB)
+    db = common.connect(auth.AUTH_DB)
     db.execute(_WAL)
     db.row_factory = sqlite3.Row
     rows = db.execute(
@@ -1532,7 +1551,7 @@ def set_status():
         text = emoji = None
         expires = None
 
-    db = sqlite3.connect(auth.AUTH_DB)
+    db = common.connect(auth.AUTH_DB)
     db.execute(_WAL)
     db.execute(_SQL_ENSURE_SETTINGS, (user,))
     db.execute(
@@ -1556,7 +1575,7 @@ def clear_status():
 
     :returns: Empty body with HTTP 204 No Content.
     """
-    db = sqlite3.connect(auth.AUTH_DB)
+    db = common.connect(auth.AUTH_DB)
     db.execute(_WAL)
     db.execute(
         "UPDATE user_settings SET status_text = NULL, status_emoji = NULL, "
@@ -1578,7 +1597,7 @@ def user_avatars():
     :returns: JSON array of usernames.
     :rtype: flask.Response (application/json)
     """
-    db = sqlite3.connect(auth.AUTH_DB)
+    db = common.connect(auth.AUTH_DB)
     db.execute(_WAL)
     rows = db.execute(
         "SELECT username FROM user_settings WHERE avatar_file IS NOT NULL"
@@ -1599,7 +1618,7 @@ def get_avatar(username):
     :returns: Image file response or 404.
     :rtype: flask.Response
     """
-    db = sqlite3.connect(auth.AUTH_DB)
+    db = common.connect(auth.AUTH_DB)
     db.execute(_WAL)
     row = db.execute(_SQL_AVATAR, (username,)).fetchone()
     db.close()
@@ -1638,7 +1657,7 @@ def upload_avatar():
     filename = f"{uuid.uuid4().hex}.jpg"
     f.save(AVATAR_DIR / filename)
 
-    db = sqlite3.connect(auth.AUTH_DB)
+    db = common.connect(auth.AUTH_DB)
     db.execute(_WAL)
     row = db.execute(_SQL_AVATAR, (user,)).fetchone()
     if row and row[0]:
@@ -1667,7 +1686,7 @@ def delete_avatar():
     :rtype: flask.Response
     """
     user = session["user"]
-    db = sqlite3.connect(auth.AUTH_DB)
+    db = common.connect(auth.AUTH_DB)
     db.execute(_WAL)
     row = db.execute(_SQL_AVATAR, (user,)).fetchone()
     if row and row[0]:
@@ -1776,7 +1795,7 @@ def delete_account():
         return jsonify({"error": "Invalid delete type."}), 400
 
     # Verify password before doing anything destructive
-    adb = sqlite3.connect(auth.AUTH_DB)
+    adb = common.connect(auth.AUTH_DB)
     adb.execute(_WAL)
     row = adb.execute(
         "SELECT password_hash FROM users WHERE username = ?", (user,)
@@ -1786,7 +1805,7 @@ def delete_account():
     if not row or not check_password_hash(row[0], password):
         return jsonify({"error": "Incorrect password."}), 403
 
-    adb = sqlite3.connect(auth.AUTH_DB)
+    adb = common.connect(auth.AUTH_DB)
     adb.execute(_WAL)
     avatar_row = adb.execute(
         "SELECT avatar_file FROM user_settings WHERE username = ?", (user,)
@@ -1800,7 +1819,7 @@ def delete_account():
 
     # Clean presence.db for both delete types — removes the user from private
     # channel membership so they are no longer treated as a member.
-    pdb = sqlite3.connect(presence.PRESENCE_DB)
+    pdb = common.connect(presence.PRESENCE_DB)
     pdb.execute(_WAL)
     pdb.execute("DELETE FROM presence WHERE user = ?", (user,))
     pdb.execute("DELETE FROM typing WHERE user = ?", (user,))
@@ -1821,7 +1840,7 @@ def delete_account():
 
     # Remove from auth.db, retiring the username in the same transaction so it is
     # never observable as free (see auth.tombstone_username).
-    adb = sqlite3.connect(auth.AUTH_DB)
+    adb = common.connect(auth.AUTH_DB)
     adb.execute(_WAL)
     auth.tombstone_username(adb, user)
     adb.execute("DELETE FROM users WHERE username = ?", (user,))
@@ -1858,7 +1877,7 @@ def online_users():
     :rtype: flask.Response (application/json)
     """
     cutoff = int(time()) - presence.PRESENCE_TIMEOUT
-    db = sqlite3.connect(presence.PRESENCE_DB)
+    db = common.connect(presence.PRESENCE_DB)
     db.execute(_WAL)
     db.row_factory = sqlite3.Row
 
@@ -1890,6 +1909,19 @@ def presence_status(username):
     :rtype: flask.Response (application/json)
     """
     return jsonify(presence.presence_status(username))
+
+
+def _without_deleted_content(message: dict) -> dict:
+    """Blank what *message* said if it is deleted, and return it.
+
+    The row is kept for administrators. Everyone else is told that it was
+    deleted, not what it was.
+    """
+    if message["deleted"]:
+        message.update(content="", filename=None)
+        if "mentions" in message:
+            message["mentions"] = None
+    return message
 
 
 def messages_since(channel, user, after):
@@ -1938,12 +1970,12 @@ def messages_since(channel, user, after):
                 (deleted = 0 AND (ts > ? OR (edited_ts IS NOT NULL AND edited_ts > ?) OR reactions_ts > ?))
                 OR (deleted = 1 AND deleted_ts > ?)
               )
-        ORDER BY ts
+        ORDER BY ts, id
     """,
         (channel, after, after, after, after),
     ).fetchall()
 
-    result = [dict(r) for r in rows]
+    result = [_without_deleted_content(dict(r)) for r in rows]
     _attach_reactions(db, result)
     db.close()
     return result
@@ -2006,6 +2038,8 @@ def messages_page(channel, user, before=None, limit=HISTORY_PAGE_SIZE):
     :param limit: Maximum rows to return.
     :returns: List of message dicts, **oldest first**, each with a ``reactions``
         key. Fewer than *limit* rows means the start of the channel was reached.
+        There can be more: text and files sent together share one timestamp,
+        which is what the next page is asked for by, so they are never split.
     :rtype: list[dict]
     """
     hist_start = _history_start(channel, user)
@@ -2025,9 +2059,16 @@ def messages_page(channel, user, before=None, limit=HISTORY_PAGE_SIZE):
     # always receive rows in the chronological order the renderer expects.
     rows = db.execute(
         f"SELECT {_MESSAGE_COLUMNS} FROM messages "  # nosec B608
-        f"WHERE {' AND '.join(clauses)} ORDER BY ts DESC LIMIT ?",
+        f"WHERE {' AND '.join(clauses)} ORDER BY ts DESC, id DESC LIMIT ?",
         params,
     ).fetchall()
+    if len(rows) == limit:
+        rows += db.execute(
+            f"SELECT {_MESSAGE_COLUMNS} FROM messages "  # nosec B608
+            "WHERE channel = ? AND deleted = 0 AND ts = ? AND id < ?"
+            " ORDER BY id DESC",
+            (channel, rows[-1]["ts"], rows[-1]["id"]),
+        ).fetchall()
 
     result = [dict(r) for r in reversed(rows)]
     _attach_reactions(db, result)
@@ -2254,10 +2295,7 @@ def post_welcome_message(new_user: str) -> None:
         return
     channel = CHANNELS[0]
     content = f"Welcome to MiniMost, {new_user}! \U0001f44b Say hello \U0001f44b"
-    db = get_db()
-    db.execute(_INSERT_MSG_SQL, (channel, "system", content, "system", time()))
-    db.commit()
-    db.close()
+    post_notice(channel, content)
 
 
 def read_outgoing(channel, sender):
@@ -2388,10 +2426,10 @@ def send(channel):
         return refusal
     text = message["text"]
 
-    ts = time()
+    mentions = _mentions_json(text, channel)
     db = get_db()
     try:
-        mentions = _mentions_json(text, channel)
+        ts = begin_write(db)
         _insert_message(
             db,
             channel,
@@ -2441,7 +2479,7 @@ def get_message(msg_id):
     :param msg_id: The integer primary key of the message to retrieve.
     :type msg_id: int
     :returns: JSON object with keys ``id``, ``sender``, ``content``,
-        ``filename``, and ``deleted``.
+        ``filename``, and ``deleted``. A deleted message has no content.
     :rtype: flask.Response (application/json)
 
     :raises: ``404 not found`` — if no message with *msg_id* exists, or the
@@ -2455,7 +2493,7 @@ def get_message(msg_id):
     if not row:
         return _NOT_FOUND, 404
     fields = ("id", "sender", "content", "filename", "deleted")
-    return jsonify({field: row[field] for field in fields})
+    return jsonify(_without_deleted_content({field: row[field] for field in fields}))
 
 
 def _message_location(msg_id: int, user: str):
@@ -2524,7 +2562,7 @@ def _can_access_file(filename: str, user: str) -> bool:
     channel or DM stayed readable by anyone who came across the URL (browser
     history, a pasted link, a proxy log).  Attachments inherit the visibility of
     the messages that carry them, exactly as ``/message/<id>`` does, including
-    the cutoff for late joiners to a private channel.
+    the cutoff for late joiners to a private channel, and go when they are deleted.
 
     :param filename: The stored upload name, as it appears in ``messages``.
     :param user: The requesting username.
@@ -2532,8 +2570,8 @@ def _can_access_file(filename: str, user: str) -> bool:
     """
     db = get_db()
     rows = db.execute(
-        "SELECT channel, MAX(ts) AS ts FROM messages WHERE filename = ?"
-        " GROUP BY channel",
+        "SELECT channel, MAX(ts) AS ts FROM messages"
+        " WHERE filename = ? AND deleted = 0 GROUP BY channel",
         (filename,),
     ).fetchall()
     # A scheduled message is not in `messages` yet; its attachments are visible
@@ -2862,7 +2900,9 @@ def edit(msg_id):
         return f"message too long (max {MAX_MESSAGE_LEN} characters)", 413
 
     db = get_db()
-    row = db.execute(_MSG_LOOKUP_SQL, (msg_id,)).fetchone()
+    # Having written it is not enough: somebody who has left a private channel
+    # must not be able to put new words in front of the people still in it.
+    row = _readable_message(db, msg_id, editor, include_deleted=True)
 
     if not row or row["sender"] != editor:
         db.close()
@@ -2877,13 +2917,14 @@ def edit(msg_id):
         return "not editable", 409
 
     mentions = _mentions_json(new_text, row["channel"])
+    now = begin_write(db)
     db.execute(
         """
         UPDATE messages
         SET content = ?, edited = 1, edited_ts = ?, mentions = ?
         WHERE id = ? AND filename IS NULL
         """,
-        (new_text, time(), mentions, msg_id),
+        (new_text, now, mentions, msg_id),
     )
     db.commit()
     db.close()
@@ -2926,15 +2967,16 @@ def delete_message(msg_id):
     deleter = session["user"]
 
     db = get_db()
-    row = db.execute(_MSG_LOOKUP_SQL, (msg_id,)).fetchone()
+    row = _readable_message(db, msg_id, deleter, include_deleted=True)
 
     if not row or row["sender"] != deleter:
         db.close()
         return "forbidden", 403
 
+    now = begin_write(db)
     db.execute(
         "UPDATE messages SET deleted = 1, deleted_ts = ? WHERE id = ?",
-        (time(), msg_id),
+        (now, msg_id),
     )
     db.commit()
     db.close()
@@ -3519,9 +3561,9 @@ def react(msg_id):
         db.close()
         return _NOT_FOUND, 404
 
-    # Toggle the reaction on the canonical message row. Reactions key on the real
-    # message id, so this is a single atomic insert/delete — no per-user fan-out
-    # and no read-modify-write race.
+    # Locked before looking, so the same reaction sent twice at once is a toggle
+    # on and a toggle off, rather than two inserts of which the second fails.
+    now = begin_write(db)
     existing = db.execute(
         "SELECT 1 FROM reactions WHERE message_id=? AND emoji=? AND reactor=?",
         (msg_id, reaction, user),
@@ -3544,7 +3586,7 @@ def react(msg_id):
         )
 
     # Bump reactions_ts so the polling query re-sends this row to every viewer.
-    db.execute("UPDATE messages SET reactions_ts=? WHERE id=?", (time(), msg_id))
+    db.execute("UPDATE messages SET reactions_ts=? WHERE id=?", (now, msg_id))
 
     rx_rows = db.execute(
         "SELECT emoji, reactor FROM reactions WHERE message_id=?", (msg_id,)
@@ -3922,6 +3964,7 @@ def pin(msg_id):
         return _NOT_FOUND, 404
     channel = row["channel"]
 
+    now = begin_write(db)
     existing = db.execute(
         "SELECT 1 FROM pins WHERE message_id = ?", (msg_id,)
     ).fetchone()
@@ -3940,7 +3983,7 @@ def pin(msg_id):
         db.execute(
             "INSERT INTO pins (message_id, channel, pinned_by, pinned_ts)"
             " VALUES (?, ?, ?, ?)",
-            (msg_id, channel, user, time()),
+            (msg_id, channel, user, now),
         )
 
     pins = _pins_for_channel(db, channel, user)
@@ -4044,6 +4087,7 @@ def bookmark(msg_id):
         db.close()
         return _NOT_FOUND, 404
 
+    now = begin_write(db)
     removed = db.execute(
         "DELETE FROM bookmarks WHERE user = ? AND message_id = ?", (user, msg_id)
     ).rowcount
@@ -4058,7 +4102,7 @@ def bookmark(msg_id):
         db.execute(
             "INSERT INTO bookmarks (user, message_id, bookmarked_ts)"
             " VALUES (?, ?, ?)",
-            (user, msg_id, time()),
+            (user, msg_id, now),
         )
 
     result = _bookmarks_for_user(db, user)
@@ -4715,10 +4759,7 @@ def rename_private_channel(channel_id):
 
     ch = f"{PRIVATE_CHANNEL_PREFIX}{channel_id}"
     sys_content = f'{user} has renamed the channel to "{name}"'
-    db = get_db()
-    db.execute(_INSERT_MSG_SQL, (ch, "system", sys_content, "system", time()))
-    db.commit()
-    db.close()
+    post_notice(ch, sys_content)
 
     return "ok"
 
@@ -4768,10 +4809,7 @@ def add_private_channel_member(channel_id):
     pdb.close()
 
     sys_content = f"{user} added {username} to this channel"
-    db = get_db()
-    db.execute(_INSERT_MSG_SQL, (ch, "system", sys_content, "system", now))
-    db.commit()
-    db.close()
+    post_notice(ch, sys_content)
 
     return "ok"
 
@@ -4802,6 +4840,8 @@ def leave_private_channel(channel_id):
     pdb.commit()
     pdb.close()
 
+    leave_channel_calls(f"{PRIVATE_CHANNEL_PREFIX}{channel_id}", user)
+
     # Nothing the user had scheduled for this channel may be sent any more.
     discard_scheduled(user, channel=f"{PRIVATE_CHANNEL_PREFIX}{channel_id}")
 
@@ -4809,10 +4849,7 @@ def leave_private_channel(channel_id):
     if remaining:
         ch = f"{PRIVATE_CHANNEL_PREFIX}{channel_id}"
         sys_content = f"{user} has left the channel"
-        db = get_db()
-        db.execute(_INSERT_MSG_SQL, (ch, "system", sys_content, "system", time()))
-        db.commit()
-        db.close()
+        post_notice(ch, sys_content)
 
     return "ok"
 

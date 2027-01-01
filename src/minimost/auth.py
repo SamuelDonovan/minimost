@@ -43,6 +43,7 @@ from functools import wraps
 import sqlite3
 import time
 from pathlib import Path
+from typing import Optional
 
 # From Flask
 from flask import session, redirect, request, render_template, Blueprint
@@ -61,10 +62,10 @@ AUTH_DB = str(data_dir() / "auth.db")
 _USERNAME_RE = re.compile(r"[A-Za-z0-9_\-]{1,32}")
 
 # Usernames that nobody may register because the app gives them special
-# meaning: "minimost" is the system author, "everyone" and "here" are the
+# meaning: "minimost" and "system" are the system author, "everyone" and "here" are the
 # channel-wide @-mention keywords, and "deleteduser" shadows the "Deleted User"
 # author used for soft-deleted accounts.  Compared case-insensitively.
-_RESERVED_USERNAMES = {"minimost", "everyone", "here", "deleteduser"}
+_RESERVED_USERNAMES = {"minimost", "system", "everyone", "here", "deleteduser"}
 
 _WAL = "PRAGMA journal_mode=WAL"
 _RESET_PW_TEMPLATE = "reset_password.html"
@@ -261,7 +262,7 @@ def _start_authenticated_session(username: str) -> None:
     session["_last_active"] = time.time()
 
 
-def session_epoch(username: str) -> int:
+def session_epoch(username: str) -> Optional[int]:
     """Return *username*'s current session epoch.
 
     Sessions are signed cookies, so the server cannot delete one it has issued.
@@ -270,27 +271,27 @@ def session_epoch(username: str) -> int:
     epoch is no longer the account's; :func:`logout_everywhere` bumps the epoch
     to revoke them all at once.
 
-    An unknown user reads as ``0``, the same as a session issued before epochs
-    existed, so neither is revoked by this check alone.
-
     :param username: The canonical username.
-    :returns: The epoch, ``0`` if the account has never signed out everywhere.
-    :rtype: int
+    :returns: The epoch, ``0`` if the account has never signed out everywhere,
+        or ``None`` if there is no such account.
+    :rtype: int or None
     """
     # Runs on every authenticated request, so it skips the WAL pragma the other
     # helpers send: journal mode is persistent, set once by init_auth_db.
-    db = sqlite3.connect(AUTH_DB)
+    db = common.connect(AUTH_DB)
     try:
         row = db.execute(
             "SELECT session_epoch FROM users WHERE username = ?", (username,)
         ).fetchone()
     finally:
         db.close()
-    return row[0] if row else 0
+    return row[0] if row else None
 
 
 def session_is_current(username: str, epoch) -> bool:
     """Whether a session for *username* issued under *epoch* is still valid.
+
+    A deleted account has no epoch to match, so its sessions are never valid.
 
     :param username: The session's user.
     :param epoch: The session's ``_epoch`` value (``None`` counts as ``0``).
@@ -572,7 +573,7 @@ def login_post():
     lockout_enabled = max_attempts > 0
     now = time.time()
 
-    db = sqlite3.connect(AUTH_DB)
+    db = common.connect(AUTH_DB)
     db.execute(_WAL)
     # Username matching is case-insensitive; ``canonical`` is the stored spelling
     # used for the session and every follow-up query so per-user DB paths and
@@ -691,7 +692,7 @@ def logout_everywhere():
     :rtype: flask.Response
     """
     user = session["user"]
-    db = sqlite3.connect(AUTH_DB)
+    db = common.connect(AUTH_DB)
     db.execute(_WAL)
     _bump_session_epoch(db, user)
     db.commit()
@@ -827,7 +828,7 @@ def _dm_participants(messages_db_path) -> set:
     The range predicate (``'dm:' <= channel < 'dm;'``) is the prefix match
     ``LIKE 'dm:%'`` written so it can use ``idx_messages_channel_ts``.
     """
-    db = sqlite3.connect(str(messages_db_path))
+    db = common.connect(messages_db_path)
     try:
         db.execute(_WAL)
         rows = db.execute(
@@ -869,7 +870,7 @@ def backfill_username_tombstones() -> int:
     }
     if not candidates:
         return 0
-    db = sqlite3.connect(AUTH_DB)
+    db = common.connect(AUTH_DB)
     try:
         db.execute(_WAL)
         live = {row[0].lower() for row in db.execute("SELECT username FROM users")}
@@ -985,7 +986,7 @@ def signup_post():
     if error:
         return render_template(_SIGNUP_TEMPLATE, error=error, username=username)
 
-    db = sqlite3.connect(AUTH_DB)
+    db = common.connect(AUTH_DB)
     db.execute(_WAL)
     # Reject names that collide case-insensitively with an existing account
     # (e.g. "Admin" vs "admin") to prevent look-alike impersonation.
@@ -1106,7 +1107,7 @@ def change_password_post():
     password = request.form.get("new_password", "")
     confirm = request.form.get("confirm_password", "")
 
-    db = sqlite3.connect(AUTH_DB)
+    db = common.connect(AUTH_DB)
     db.execute(_WAL)
     row = db.execute(
         "SELECT password_hash, password_set_ts FROM users WHERE username = ?",
@@ -1166,7 +1167,7 @@ def reset_password_form(token):
     :returns: Rendered ``reset_password.html`` with the form or an error.
     :rtype: flask.Response
     """
-    db = sqlite3.connect(AUTH_DB)
+    db = common.connect(AUTH_DB)
     db.execute(_WAL)
     row = db.execute(
         "SELECT username, expires_ts, used FROM password_reset_tokens WHERE token = ?",
@@ -1195,7 +1196,7 @@ def reset_password_post(token):
     :returns: Rendered ``reset_password.html`` (success or error).
     :rtype: flask.Response
     """
-    db = sqlite3.connect(AUTH_DB)
+    db = common.connect(AUTH_DB)
     db.execute(_WAL)
     row = db.execute(
         "SELECT username, expires_ts, used FROM password_reset_tokens WHERE token = ?",

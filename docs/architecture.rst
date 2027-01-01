@@ -10,7 +10,8 @@ High-Level Overview
 
 MiniMost is a **server-rendered SPA** that receives live updates over a single
 **Server-Sent Events** (SSE) stream. There is no WebSocket and no message
-broker: a long-lived ``GET /events`` connection is held open per browser tab,
+broker: a long-lived ``GET /events`` connection is held open per browser tab
+(up to four per browser, see below),
 and the server pushes a named event whenever the relevant shared SQLite state
 changes. (Call/screen-share signalling still uses short-lived HTTP polling
 while a call is active — see below.)
@@ -300,6 +301,19 @@ minutes (jittered by up to a minute so tabs that connected together do not
 recycle in lockstep) and the browser's native ``EventSource`` reconnects
 automatically; the client also re-points the stream at the new channel on every
 channel switch.
+
+Over HTTP/1.1 a browser opens at most six connections to one server for all of
+its tabs together, so a stream in every tab would leave none for anything else.
+``chat-events.js`` therefore shares four places between the tabs, using the Web
+Locks API. A tab in view takes a place from one in the background if all four
+are in use. A background tab without a place catches up when it is next opened,
+while the tabs that have one still notify. Should more than four tabs be in view
+at once, the rest ask for news every five seconds instead. Browsers only offer
+Web Locks on HTTPS and ``localhost``; without it, every tab opens its own stream.
+
+Changes are timed under the database's write lock
+(:func:`minimost.chat.begin_write`), so they are committed in the order of their
+timestamps and no cursor can pass one that is still on its way.
 
 Because a held-open stream occupies one worker thread for its lifetime, the
 server runs Gunicorn's ``gthread`` worker (see :doc:`/deployment`); concurrent

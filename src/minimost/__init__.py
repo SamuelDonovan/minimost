@@ -408,13 +408,13 @@ def _enforce_idle_timeout():
 
 
 def _enforce_session_epoch():
-    """Reject a session revoked by "sign out everywhere".
+    """Reject a session revoked by "sign out everywhere", or whose account is gone.
 
     Runs before every request. A logged-in session whose ``_epoch`` no longer
     matches the account's (see :func:`minimost.auth.session_epoch`) was issued
-    before the user signed out everywhere: it is cleared, the revocation is
-    audited, and the caller is sent to ``/login`` — the same response as an
-    idle timeout.
+    before the user signed out everywhere, or for an account since deleted: it
+    is cleared, the revocation is audited, and the caller is sent to ``/login``
+    — the same response as an idle timeout.
     """
     user = session.get("user")
     if not user or auth_mod.session_is_current(user, session.get("_epoch")):
@@ -754,10 +754,16 @@ def create_app():
     app.after_request(_audit_access_denied)
     app.after_request(_security_headers)
     app.after_request(_signal_state_change)
+    app.teardown_appcontext(common.close_connections)
 
     for _code in (400, 403, 404, 405, 413, 429):
         app.register_error_handler(_code, _handle_http_error)
     app.register_error_handler(500, _handle_server_error)
+    # Half a surrogate pair, which JSON can carry but no database can store.
+    app.register_error_handler(
+        UnicodeEncodeError,
+        lambda _error: _error_response(400, _GENERIC_ERROR_MESSAGES[400]),
+    )
 
     app.add_url_rule("/sw.js", view_func=service_worker, methods=["GET"])
     app.add_url_rule("/ca.pem", view_func=download_ca_cert, methods=["GET"])

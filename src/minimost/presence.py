@@ -69,6 +69,7 @@ import sqlite3
 from flask import g, session, request, Blueprint
 
 # Local Imports
+from . import common
 from .paths import data_dir
 
 presence_bp = Blueprint("presence", __name__)
@@ -132,7 +133,7 @@ def _init_tables():
 
     :returns: None
     """
-    db = sqlite3.connect(PRESENCE_DB)
+    db = common.connect(PRESENCE_DB)
     db.execute("PRAGMA auto_vacuum = INCREMENTAL")
     db.execute(_WAL)
     db.execute("""
@@ -346,7 +347,7 @@ def bump_event_signal() -> None:
     never break the originating request.
     """
     try:
-        db = sqlite3.connect(PRESENCE_DB)
+        db = common.connect(PRESENCE_DB)
         db.execute(_WAL)
         db.execute("UPDATE event_signal SET gen = gen + 1 WHERE id = 1")
         db.commit()
@@ -366,7 +367,7 @@ def read_event_signal(conn=None) -> int:
     try:
         owns = conn is None
         if owns:
-            conn = sqlite3.connect(PRESENCE_DB)
+            conn = common.connect(PRESENCE_DB)
             conn.execute(_WAL)
         row = conn.execute("SELECT gen FROM event_signal WHERE id = 1").fetchone()
         if owns:
@@ -418,7 +419,7 @@ def typing_start(channel):
     user = session.get("user")
     if user and _can_access_channel(channel, user):
         now = int(time.time())
-        db = sqlite3.connect(PRESENCE_DB)
+        db = common.connect(PRESENCE_DB)
         db.execute(_WAL)
         db.execute(
             "INSERT OR REPLACE INTO typing (user, channel, ts) VALUES (?, ?, ?)",
@@ -438,7 +439,7 @@ def clear_typing(user: str, channel: str) -> None:
     Best-effort, like the indicator itself.
     """
     try:
-        db = sqlite3.connect(PRESENCE_DB)
+        db = common.connect(PRESENCE_DB)
         db.execute(_WAL)
         db.execute("DELETE FROM typing WHERE user = ? AND channel = ?", (user, channel))
         db.commit()
@@ -471,7 +472,7 @@ def typing_get(channel):
     if not user or not _can_access_channel(channel, user):
         return []
     cutoff = int(time.time()) - 5
-    db = sqlite3.connect(PRESENCE_DB)
+    db = common.connect(PRESENCE_DB)
     db.execute(_WAL)
     rows = db.execute(
         "SELECT user FROM typing WHERE channel = ? AND ts >= ? AND user != ?",
@@ -568,7 +569,7 @@ def presence_override_get():
     user = session.get("user")
     if not user:
         return {"override": None}
-    db = sqlite3.connect(PRESENCE_DB)
+    db = common.connect(PRESENCE_DB)
     db.execute(_WAL)
     row = db.execute("SELECT override FROM presence WHERE user = ?", (user,)).fetchone()
     db.close()
@@ -586,7 +587,7 @@ def reset_all_offline() -> None:
 
     :returns: None
     """
-    db = sqlite3.connect(PRESENCE_DB)
+    db = common.connect(PRESENCE_DB)
     db.execute(_WAL)
     # Anyone still marked online was last really here at their last beat, not
     # at this restart, so that is when they went offline.
@@ -656,7 +657,7 @@ def update_presence(user: str, state, heartbeat: bool = False) -> bool:
     if state not in _VALID_STATES:
         return False
     now = int(time.time())
-    db = sqlite3.connect(PRESENCE_DB, isolation_level=None)
+    db = common.connect(PRESENCE_DB, isolation_level=None)
     db.execute(_WAL)
     try:
         # Read and write under one lock so two tabs reporting at once cannot
@@ -696,7 +697,7 @@ def presence_status(user: str) -> dict:
         "last active" time.
     """
     now = int(time.time())
-    db = sqlite3.connect(PRESENCE_DB)
+    db = common.connect(PRESENCE_DB)
     db.execute(_WAL)
     row = db.execute(
         "SELECT state, last_seen, state_since, override FROM presence"
@@ -743,7 +744,7 @@ def set_override(user: str, override) -> None:
     if override is not None and override not in _VALID_OVERRIDES:
         return
     now = int(time.time())
-    db = sqlite3.connect(PRESENCE_DB)
+    db = common.connect(PRESENCE_DB)
     db.execute(_WAL)
     db.execute(
         "INSERT INTO presence (user, last_seen, state, override) "

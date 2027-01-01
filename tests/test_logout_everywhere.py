@@ -133,7 +133,7 @@ def test_open_event_stream_ends_when_revoked(alice):
     with alice.session_transaction() as s:
         epoch = s.get("_epoch")
     alice.post("/logout-everywhere")
-    frames = list(events._event_stream("alice", epoch, "", False, 0.0, False))
+    frames = list(events._event_stream("alice", epoch, "", 0.0, False))
     # It ends on its own at once, rather than running out its lifetime.
     assert frames[-1] == "event: session_ended\ndata: {}\n\n"
 

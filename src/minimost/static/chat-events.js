@@ -112,12 +112,117 @@ async function _onSessionEnded() {
   globalThis.location.href = "/login?logged_out=revoked";
 }
 
+// ── Sharing connections between tabs ────────────────────────────────────────
+// Over HTTP/1.1 a browser opens at most six connections to one server, for all
+// its tabs together, and each open stream keeps one for good. Six tabs used to
+// leave none over: a seventh never loaded, and sending hung in all of them.
+//
+// So the tabs share a few places, each a Web Lock, which the browser gives up
+// by itself when a tab closes or crashes. A tab keeps its place while in the
+// background, as it is what makes the sounds and notifications. Once they are
+// all taken, a tab being looked at asks those in the background for theirs, and
+// a background tab without one waits: it catches up when it is next opened, and
+// the tabs that do have a place still notify. If every place is taken by a tab
+// in view, one more asks the server for news every few seconds.
+const _STREAM_PLACES = 4;
+const _PLACE_REPLY_MS = 250; // for a background tab to give its place up
+const _PLACE_RETRY_MS = 5000;
+const _sharesPlaces =
+  typeof BroadcastChannel !== "undefined" && !!navigator.locks;
+const _placeChannel = _sharesPlaces
+  ? new BroadcastChannel("minimost-stream-places")
+  : null;
+let _place = null; // {index, release} while this tab has one
+let _placeTimer = null;
+let _findingPlace = false;
+
+const _inView = () => document.visibilityState === "visible";
+
+// Take place *index* if it is free. Resolves to whether it was.
+function _takePlace(index) {
+  return new Promise((resolve) => {
+    navigator.locks
+      .request(
+        `minimost-stream-${index}`,
+        { ifAvailable: true },
+        (lock) =>
+          // The lock is held until the promise returned here settles.
+          lock &&
+          new Promise((release) => {
+            _place = { index, release };
+            resolve(true);
+          }),
+      )
+      .then(() => resolve(false))
+      .catch(() => resolve(false));
+  });
+}
+
+async function _findPlace() {
+  for (let i = 0; i < _STREAM_PLACES; i++) {
+    if (await _takePlace(i)) return true;
+  }
+  for (let i = 0; i < _STREAM_PLACES && _inView(); i++) {
+    _placeChannel.postMessage({ wanted: i });
+    await new Promise((resolve) => setTimeout(resolve, _PLACE_REPLY_MS));
+    if (await _takePlace(i)) return true;
+  }
+  return false;
+}
+
+// Connect once there is a place, and keep looking until there is.
+async function _connectWhenPlaced() {
+  clearTimeout(_placeTimer);
+  if (_findingPlace) return;
+  _findingPlace = true;
+  const found = await _findPlace().finally(() => {
+    _findingPlace = false;
+  });
+  if (found) {
+    connectEvents();
+    return;
+  }
+  if (_inView()) _fetchNews();
+  _placeTimer = setTimeout(_connectWhenPlaced, _PLACE_RETRY_MS);
+}
+
+// What matters most of what the stream would have brought.
+function _fetchNews() {
+  void fetchMessages();
+  refreshChannels();
+  refreshPrivateChannels();
+  refreshDMs();
+  refreshTotalUnreadCount();
+}
+
+// Another tab is being looked at and has no place. Give it ours if we are in
+// the background, unless a call is going on here.
+_placeChannel?.addEventListener("message", ({ data }) => {
+  if (data.wanted !== _place?.index || _inView() || activeCallId) return;
+  closeEvents();
+  clearTimeout(_connGraceTimer);
+  _connGraceTimer = null;
+  _place.release();
+  _place = null;
+  _placeTimer = setTimeout(_connectWhenPlaced, _PLACE_RETRY_MS);
+});
+
+document.addEventListener("visibilitychange", () => {
+  if (_sharesPlaces && !_place && _placeTimer && _inView()) {
+    void _connectWhenPlaced();
+  }
+});
+
 function connectEvents() {
   // Ancient browsers without EventSource keep working via the one-shot loads in
   // switchChannel/loadSidebar; they just won't receive live push updates.
   if (typeof EventSource === "undefined") return;
 
   closeEvents();
+  if (_sharesPlaces && !_place) {
+    void _connectWhenPlaced();
+    return;
+  }
 
   // Capture the channel this stream is opened for; message events render only
   // into it, so a late frame after a channel switch is dropped by applyMessages.

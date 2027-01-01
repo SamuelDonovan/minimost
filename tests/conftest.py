@@ -81,6 +81,22 @@ def _add_user(auth_db, username, password="Password1!"):
     db.close()
 
 
+def _ensure_user(username):
+    """Give *username* an account, without which no session of theirs is valid.
+
+    For tests that never check a password, so it skips the slow hashing.
+    """
+    import minimost.auth as auth_mod
+
+    db = sqlite3.connect(auth_mod.AUTH_DB)
+    db.execute(
+        "INSERT OR IGNORE INTO users (username, password_hash) VALUES (?, 'x')",
+        (username,),
+    )
+    db.commit()
+    db.close()
+
+
 @pytest.fixture
 def app(isolated_dbs):
     from minimost import create_app

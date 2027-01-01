@@ -37,6 +37,7 @@ import uuid
 from flask import Blueprint, jsonify, request, session
 
 from . import auth
+from . import common
 from . import presence as presence_mod
 
 calls_bp = Blueprint("calls", __name__)
@@ -114,7 +115,7 @@ _SQL_CLEAR_SCREENSHARE = (
 
 
 def _db():
-    db = sqlite3.connect(presence_mod.PRESENCE_DB)
+    db = common.connect(presence_mod.PRESENCE_DB)
     db.row_factory = sqlite3.Row
     db.execute(_WAL)
     return db
@@ -170,7 +171,8 @@ def _post_call_notice(call, now: float) -> None:
     :param now: The moment the call ended.
     """
     try:
-        from .common import shared_db_path, init_messages_db
+        from .chat import post_notice
+        from .common import init_messages_db
 
         if call["answered_ts"]:
             text = "Call ended · " + _format_duration(now - call["answered_ts"])
@@ -178,17 +180,7 @@ def _post_call_notice(call, now: float) -> None:
             text = f"Missed call from {call['initiator']}"
 
         init_messages_db()
-        db = sqlite3.connect(str(shared_db_path()))
-        try:
-            db.execute(_WAL)
-            db.execute(
-                "INSERT INTO messages (channel, sender, content, content_type, ts)"
-                " VALUES (?, 'system', ?, 'system', ?)",
-                (call["channel"], text, now),
-            )
-            db.commit()
-        finally:
-            db.close()
+        post_notice(call["channel"], text)
     except Exception:  # nosec B110 - a notice must never break a hang-up
         pass
 
@@ -326,7 +318,7 @@ def reset_all_screenshares_ended() -> None:
     Called once at application startup so stale share records from a previous
     server run do not block new shares.
     """
-    db = sqlite3.connect(presence_mod.PRESENCE_DB)
+    db = common.connect(presence_mod.PRESENCE_DB)
     db.execute(_WAL)
     now = time.time()
     db.execute(
@@ -345,7 +337,7 @@ def reset_all_calls_ended() -> None:
     ``'active'`` call records from a previous server run do not block new
     calls in the same channels.
     """
-    db = sqlite3.connect(presence_mod.PRESENCE_DB)
+    db = common.connect(presence_mod.PRESENCE_DB)
     db.execute(_WAL)
     now = time.time()
     db.execute(
@@ -791,6 +783,31 @@ def leave_call(db, call_id: str, channel: str, user: str, now: float) -> None:
         _finish_call(db, call_id, now)
 
 
+def leave_channel_calls(channel: str, user: str) -> None:
+    """Take *user*, who is leaving *channel*, off the call going on in it.
+
+    Their place on the call goes too. It is what lets an invited guest who is
+    not in the channel back in, so it would have let them back in as well.
+    """
+    db = _db()
+    try:
+        for row in db.execute(
+            "SELECT c.call_id FROM calls c"
+            " JOIN call_participants p ON p.call_id = c.call_id"
+            " WHERE c.channel = ? AND p.username = ?"
+            " AND c.state IN ('ringing', 'active')",
+            (channel, user),
+        ).fetchall():
+            leave_call(db, row["call_id"], channel, user, time.time())
+            db.execute(
+                "DELETE FROM call_participants WHERE call_id = ? AND username = ?",
+                (row["call_id"], user),
+            )
+        db.commit()
+    finally:
+        db.close()
+
+
 @calls_bp.route("/calls/<call_id>/end", methods=["POST"])
 @auth.login_required
 def end_call(call_id):
@@ -935,7 +952,7 @@ def invite_to_call(call_id):
             return jsonify({"error": _ERR_NOT_PARTICIPANT}), 403
 
         # Verify target user exists
-        auth_db = sqlite3.connect(auth.AUTH_DB)
+        auth_db = common.connect(auth.AUTH_DB)
         auth_db.row_factory = sqlite3.Row
         target_row = auth_db.execute(
             "SELECT username FROM users WHERE username = ?", (target,)

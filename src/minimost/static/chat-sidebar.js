@@ -163,6 +163,9 @@ function applyPrivateChannels(channels) {
 
   const seen = new Set();
   let insertAfter = header;
+  const wasMember = [...sb.querySelectorAll(".sidebar-private")].some(
+    (el) => el.dataset.channel === channel,
+  );
 
   // Rebuilt from scratch: a channel the user has left must stop counting.
   for (const ch of Object.keys(unreadByChannel)) {
@@ -191,6 +194,12 @@ function applyPrivateChannels(channels) {
     document.getElementById("chan").innerText = updatedName;
     // Someone may have joined or left: keep the header's member count true.
     if (typeof updateMembersCount === "function") void updateMembersCount();
+  }
+
+  // Left from another tab or device: this one must not stay in the channel.
+  if (wasMember && !seen.has(channel)) {
+    showToast("You are no longer in this channel");
+    switchChannel("general");
   }
 
   maybeNotifyUnread();

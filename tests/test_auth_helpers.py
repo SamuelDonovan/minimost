@@ -93,7 +93,17 @@ def test_validate_signup_valid_hyphens_underscores():
 
 @pytest.mark.parametrize(
     "name",
-    ["minimost", "MiniMost", "everyone", "here", "Here", "deleteduser", "DeletedUser"],
+    [
+        "minimost",
+        "MiniMost",
+        "system",
+        "System",
+        "everyone",
+        "here",
+        "Here",
+        "deleteduser",
+        "DeletedUser",
+    ],
 )
 def test_validate_signup_reserved_usernames(name):
     err = _validate_signup(name, "Password1!", "Password1!")

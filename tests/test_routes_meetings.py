@@ -12,6 +12,7 @@ import minimost.audit as audit_mod
 import minimost.meetings as meetings_mod
 import minimost.presence as presence_mod
 import minimost.ratelimit as ratelimit_mod
+from tests.conftest import _ensure_user
 
 # ── helpers ───────────────────────────────────────────────────────────────────
 
@@ -30,6 +31,7 @@ def _client_for(app, username):
     )
     db.commit()
     db.close()
+    _ensure_user(username)
     client = app.test_client()
     with client.session_transaction() as sess:
         sess["user"] = username

@@ -7,7 +7,9 @@ import uuid
 
 import pytest
 
+import minimost.auth as auth_mod
 import minimost.presence as presence_mod
+from tests.conftest import _add_user
 
 # ── fixtures ─────────────────────────────────────────────────────────────────
 
@@ -881,6 +883,7 @@ def test_gone_report_rejects_a_non_participant(alice_and_bob, app):
         last_seen_ts=time.time() - 60,
     )
 
+    _add_user(auth_mod.AUTH_DB, "carol")
     carol = app.test_client()
     with carol.session_transaction() as sess:
         sess["user"] = "carol"

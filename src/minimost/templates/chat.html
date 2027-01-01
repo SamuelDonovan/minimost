@@ -3236,11 +3236,10 @@ function regroupMessages(startEl = null) {
 }
 
 // A channel notice posted by the server (welcome greeting, "X renamed the
-// channel", "X added Y", "X has left"), not something a person typed. The
-// `content_type` column is authoritative; `sender` is checked as well so a row
-// written before that column was carried in the payload still reads as one.
+// channel", "X added Y", "X has left"), not something a person typed. Never
+// judged by the sender's name, which a person could have.
 function isSystemMessage(m) {
-    return m.content_type === "system" || m.sender === "system";
+    return m.content_type === "system";
 }
 
 // The username a server welcome notice greets ("Welcome to MiniMost, bob! …"),
@@ -3370,7 +3369,7 @@ function _injectMsgAvatar(msgEl, sender) {
     const slot = msgEl.querySelector(".msg-avatar-slot");
     if (!slot) return;
     let wrap;
-    if (sender === "system") {
+    if (msgEl.classList.contains("system-msg")) {
         wrap = document.createElement("div");
         wrap.className = "avatar-wrap";
         wrap.style.cssText = "width:32px;height:32px;flex-shrink:0";
@@ -3472,6 +3471,8 @@ function applyMessages(data, requestedChannel = channel) {
             // fresh, blank .read-receipt span, so they need repainting too even
             // though they are not new.
             const rerendered = [];
+            // The times of the rows this batch adds.
+            const addedTs = [];
 
             data.forEach(m => {
               // One malformed message must not abort the batch. Without this,
@@ -3482,6 +3483,7 @@ function applyMessages(data, requestedChannel = channel) {
                 if (requestedChannel !== channel) return;
                 const msgId = `msg-${m.id}`;
                 const existing = document.getElementById(msgId);
+                if (m.deleted || m.edited) refreshQuotesOf(m);
 
                 if (m.deleted) {
                     _removeDeletedMsg(existing, m.ts);
@@ -3495,8 +3497,9 @@ function applyMessages(data, requestedChannel = channel) {
                 }
 
                 const msgDate = new Date(m.ts * 1000);
-                const dateKey = msgDate.toDateString();
-                if (_ensureDateDivider(chat, dateKey, msgDate)) appended = true;
+                const olderThanLoaded = !existing && oldestLoadedTs !== null && m.ts < oldestLoadedTs;
+                if (!existing && !olderThanLoaded
+                    && _ensureDateDivider(chat, msgDate.toDateString(), msgDate)) appended = true;
 
                 const time = msgDate.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
                 const fullTime = msgDate.toLocaleString(undefined, {
@@ -3523,7 +3526,7 @@ function applyMessages(data, requestedChannel = channel) {
                     schedulePreview(existing);
                     _checkDeletedFiles(existing);
                     rerendered.push(existing);
-                } else if (oldestLoadedTs !== null && m.ts < oldestLoadedTs) {
+                } else if (olderThanLoaded) {
                     // A change to a message older than the loaded window — an
                     // edit or reaction on history the user hasn't scrolled back
                     // to. There is no element to update, and creating one would
@@ -3545,6 +3548,7 @@ function applyMessages(data, requestedChannel = channel) {
                     schedulePreview(d);
                     _checkDeletedFiles(d);
                     appended = true;
+                    addedTs.push(m.ts);
                     // A channel notice ("X renamed the channel") is not someone
                     // talking to you: it should not ring, and it should not be
                     // counted as a message you missed.
@@ -3632,11 +3636,11 @@ function applyMessages(data, requestedChannel = channel) {
 
             // Track the bottom edge of the loaded window. A first page that
             // came back short means the whole channel fits — nothing to page.
-            const rendered = data.filter(m => !m.deleted).map(m => m.ts);
-            if (rendered.length) {
-                oldestLoadedTs = oldestLoadedTs === null
-                    ? Math.min(...rendered)
-                    : Math.min(oldestLoadedTs, ...rendered);
+            // Only rows that were added count. An older message that merely
+            // changed is skipped above, and moving the edge to it would leave
+            // out everything between the two when scrolling back.
+            if (addedTs.length) {
+                oldestLoadedTs = Math.min(oldestLoadedTs ?? Infinity, ...addedTs);
             }
             if (isFirstPage && data.length < HISTORY_PAGE_SIZE) hasMoreHistory = false;
 
@@ -4090,6 +4094,15 @@ function loadQuotedMsg(msgId, replyToId) {
             const el = document.getElementById(containerId);
             if (el) el.innerHTML = "<em>[unavailable]</em>";
         });
+}
+
+// A message was edited or deleted: show the same wherever it is quoted, and do
+// not hand out what it used to say to replies still to come.
+function refreshQuotesOf(m) {
+    quotedMsgCache[m.id] = m;
+    document.querySelectorAll(`.quoted-msg[data-target-id="${m.id}"]`)
+        .forEach(el => renderQuotedBlock(el.id, m));
+    if (currentReplyId === m.id) showReplyBanner(m);
 }
 
 function startReply(msgId) {

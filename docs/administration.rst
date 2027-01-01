@@ -192,8 +192,8 @@ messages are unaffected); only the deleted user's own messages are removed.
 
 .. note::
 
-   After either deletion the user's session is immediately invalidated and
-   they are redirected to the login page. Private channel memberships and
+   After either deletion every session the user has, in any browser, is
+   immediately invalidated and they are redirected to the login page. Private channel memberships and
    presence records are cleaned up automatically in both cases.
 
 .. note::

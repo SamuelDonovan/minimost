@@ -142,7 +142,7 @@ def test_fallback_constant_is_the_stig_baseline():
     assert _SESSION_IDLE_SECONDS == 15 * 60
 
 
-def test_idle_timeout_respects_configured_window(app):
+def test_idle_timeout_respects_configured_window(app, alice):
     # The window is read live from config, so a longer setting keeps an
     # otherwise-stale session alive.
     app.config["SESSION_IDLE_SECONDS"] = 3600  # one hour
@@ -166,7 +166,7 @@ def test_zero_minutes_disables_idle_timeout_in_reader(tmp_path, monkeypatch):
     assert _session_idle_seconds() == 0
 
 
-def test_disabled_idle_timeout_never_logs_out(app):
+def test_disabled_idle_timeout_never_logs_out(app, alice):
     # session_idle_minutes=0 -> SESSION_IDLE_SECONDS=0: a session idle for a year
     # must survive and must not emit a session_timeout audit record.
     app.config["SESSION_IDLE_SECONDS"] = 0

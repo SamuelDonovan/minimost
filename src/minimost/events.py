@@ -305,7 +305,15 @@ def _emit_collector_updates(collectors, now, wrote, next_due, last_sent, *args):
                 yield _sse(name, text)
 
 
-def _event_stream(user, epoch, channel, channel_ok, after, cap_streams):
+def _may_read(channel, user):
+    """Whether *user* may see *channel* now; ``False`` if that cannot be told."""
+    try:
+        return channel != "" and chat.is_valid_channel(channel, user)
+    except Exception:  # noqa: BLE001 — a single bad tick must not kill the stream
+        return False
+
+
+def _event_stream(user, epoch, channel, after, cap_streams):
     """Generate the SSE frames for one held-open :func:`events` connection.
 
     Kept at module scope (rather than nested in the view) so its tick loop does
@@ -331,6 +339,7 @@ def _event_stream(user, epoch, channel, channel_ok, after, cap_streams):
         last_sent = {}
         last_keepalive = start
         last_gen = None  # None forces a full initial sweep on the first tick
+        channel_ok = False
 
         while time.monotonic() - start < max_seconds:
             now = time.monotonic()
@@ -347,6 +356,11 @@ def _event_stream(user, epoch, channel, channel_ok, after, cap_streams):
             if wrote and not auth.session_is_current(user, epoch):
                 yield _sse("session_ended", "{}")
                 return
+
+            # Access is not settled when the stream opens: the user may leave a
+            # private channel, or be added to it, while it is running.
+            if wrote:
+                channel_ok = _may_read(channel, user)
 
             # Channel-scoped state: messages (cursor-based) plus typing,
             # receipts and screen shares.
@@ -421,7 +435,6 @@ def events():
     resume = _parse_after(request.headers.get("Last-Event-ID"))
     if resume > after:
         after = resume
-    channel_ok = channel != "" and chat.is_valid_channel(channel, user)
 
     headers = {
         "Cache-Control": "no-cache",
@@ -431,9 +444,7 @@ def events():
     }
     return Response(
         stream_with_context(
-            _event_stream(
-                user, session.get("_epoch"), channel, channel_ok, after, cap_streams
-            )
+            _event_stream(user, session.get("_epoch"), channel, after, cap_streams)
         ),
         mimetype="text/event-stream",
         headers=headers,
