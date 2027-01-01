@@ -406,7 +406,7 @@ select {
 }
 #topbar {
   display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr);
   align-items: center;
   background: var(--bg-elevated);
   padding: 6px 10px;
@@ -444,6 +444,12 @@ select {
    notifications) beside it, then members, pins and bookmarks after a divider.
    Done with `order` so the markup, and everything that finds these by id,
    stays as it is. */
+#chan {
+  min-width: 3em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 #topbar-channel > #hamburger-btn {
   order: 0;
 }
@@ -3509,6 +3515,59 @@ a {
   padding: 0;
 }
 
+/* A phone, a tablet held upright, or half a screen: beside the sidebar there is
+   no room for the whole top bar, and what did not fit was out of reach. */
+@media (max-width: 1100px) {
+  #topbar {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+  /* With little room the search box rests as just its magnifier and opens out when
+     tapped. At full width it left the channel side of the bar — menu, members,
+     pins, bookmarks, the name and its bell — no room at all, and the name was
+     squeezed to nothing. */
+  #topbar-search {
+    width: 36px;
+    max-width: none;
+    transition: width 0.15s ease;
+  }
+  #topbar-search:focus-within {
+    width: min(62vw, 260px);
+  }
+  #topbar-search:not(:focus-within) #msg-search-input {
+    padding-right: 0;
+    cursor: pointer;
+  }
+  #topbar-search:not(:focus-within) #msg-search-input::placeholder {
+    color: transparent;
+  }
+  #topbar-channel {
+    min-width: 0;
+    overflow: hidden;
+  }
+  /* The channel name comes first: the controls around it keep their size,
+     and the name takes what is left, cut short with an ellipsis rather than
+     squeezed to nothing. */
+  #topbar-channel > :not(#chan) {
+    flex-shrink: 0;
+  }
+  #chan {
+    flex: 1 1 auto;
+  }
+}
+@media (max-width: 700px) {
+  #sidebar {
+    width: 220px;
+  }
+  /* Settings and Help move into the sidebar's footer (#sidebar-footer). */
+  #help-btn,
+  #settings-btn {
+    display: none;
+  }
+  #sidebar-footer {
+    display: flex;
+  }
+}
+
 @media (max-width: 600px) {
   #sidebar {
     position: fixed;
@@ -3544,45 +3603,8 @@ a {
 
   #topbar {
     padding: 4px 8px;
-    grid-template-columns: minmax(0, 1fr) auto auto;
   }
 
-  /* On a phone the search box rests as just its magnifier and opens out when
-     tapped. At full width it left the channel side of the bar — menu, members,
-     pins, bookmarks, the name and its bell — no room at all, and the name was
-     squeezed to nothing. */
-  #topbar-search {
-    width: 36px;
-    max-width: none;
-    transition: width 0.15s ease;
-  }
-  #topbar-search:focus-within {
-    width: min(62vw, 260px);
-  }
-  #topbar-search:not(:focus-within) #msg-search-input {
-    padding-right: 0;
-    cursor: pointer;
-  }
-  #topbar-search:not(:focus-within) #msg-search-input::placeholder {
-    color: transparent;
-  }
-  #topbar-channel {
-    min-width: 0;
-    overflow: hidden;
-  }
-  /* The channel name comes first: the controls around it keep their size,
-     and the name takes what is left, cut short with an ellipsis rather than
-     squeezed to nothing. */
-  #topbar-channel > :not(#chan) {
-    flex-shrink: 0;
-  }
-  #chan {
-    flex: 1 1 auto;
-    min-width: 3em;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
   /* The counted buttons (members, pins, bookmarks) keep a full-height tap
      target but drop the side padding around their number. */
   #members-btn,
@@ -3596,14 +3618,6 @@ a {
     margin-left: 0;
     padding-left: 3px;
     border-left: 0;
-  }
-  /* Settings and Help move into the drawer's footer (#sidebar-footer). */
-  #help-btn,
-  #settings-btn {
-    display: none;
-  }
-  #sidebar-footer {
-    display: flex;
   }
   #notify-btn {
     padding: 2px;

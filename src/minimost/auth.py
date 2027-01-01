@@ -697,6 +697,10 @@ def logout_everywhere():
     _bump_session_epoch(db, user)
     db.commit()
     db.close()
+    # Imported here because calls imports this module at load time.
+    from .calls import leave_all_calls
+
+    leave_all_calls(user)
     presence.update_presence(user, "offline")
     presence.set_override(user, None)
     session.clear()

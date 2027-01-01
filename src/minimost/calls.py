@@ -60,6 +60,13 @@ _PRESENCE_STALE = 120
 # that actually tracks call membership; twenty missed polls is the threshold.
 _CALL_HEARTBEAT_STALE = 60
 
+# How long a screen share may go without a sign of its sharer before it is no
+# longer shown. They poll for viewers several times a second, but the tab doing
+# so is usually behind what they are showing, and browsers let a background tab
+# run only once a minute. Short gaps are not written down, to spare the disk.
+_SHARE_STALE = 90
+_SHARE_SEEN_EVERY = 10
+
 # How quiet a participant must have gone before another participant's report
 # that they have vanished is acted on (see ``/calls/<id>/gone``).  Comfortably
 # longer than the 3s state poll, so a live participant is never evicted, and
@@ -99,7 +106,8 @@ _SQL_INVITE_PARTICIPANT = (
     " VALUES (?, ?, 'participant', 'pending', ?)"
 )
 _SQL_PARTICIPANT = (
-    "SELECT state FROM call_participants WHERE call_id = ? AND username = ?"
+    "SELECT state, joined_ts FROM call_participants"
+    " WHERE call_id = ? AND username = ?"
 )
 _ERR_NOT_FOUND = "call not found"
 _ERR_CHANNEL_REQUIRED = "channel required"
@@ -783,11 +791,39 @@ def leave_call(db, call_id: str, channel: str, user: str, now: float) -> None:
         _finish_call(db, call_id, now)
 
 
+def leave_all_calls(user: str) -> None:
+    """Take *user* off every call and end their screen shares.
+
+    For when all their browsers are signed out at once, and none of them can do
+    it any more.
+    """
+    now = time.time()
+    db = _db()
+    try:
+        for row in db.execute(
+            "SELECT c.call_id, c.channel FROM calls c"
+            " JOIN call_participants p ON p.call_id = c.call_id"
+            " WHERE p.username = ? AND p.state = 'accepted'"
+            " AND c.state IN ('ringing', 'active')",
+            (user,),
+        ).fetchall():
+            leave_call(db, row["call_id"], row["channel"], user, now)
+        db.execute(
+            "UPDATE screenshares SET state = 'ended', ended_ts = ?"
+            " WHERE sharer = ? AND state = 'active'",
+            (now, user),
+        )
+        db.commit()
+    finally:
+        db.close()
+
+
 def leave_channel_calls(channel: str, user: str) -> None:
     """Take *user*, who is leaving *channel*, off the call going on in it.
 
     Their place on the call goes too. It is what lets an invited guest who is
-    not in the channel back in, so it would have let them back in as well.
+    not in the channel back in, so it would have let them back in as well. If
+    they are sharing their screen there, that ends.
     """
     db = _db()
     try:
@@ -803,6 +839,11 @@ def leave_channel_calls(channel: str, user: str) -> None:
                 "DELETE FROM call_participants WHERE call_id = ? AND username = ?",
                 (row["call_id"], user),
             )
+        db.execute(
+            "UPDATE screenshares SET state = 'ended', ended_ts = ?"
+            " WHERE channel = ? AND sharer = ? AND state = 'active'",
+            (time.time(), channel, user),
+        )
         db.commit()
     finally:
         db.close()
@@ -1008,6 +1049,9 @@ def send_signal(call_id):
         **to** (str): Recipient username.
         **type** (str): ``"offer"``, ``"answer"``, or ``"ice_candidate"``.
         **payload** (object): The SDP object or ICE candidate dict.
+        **session** (number, optional): The recipient's ``joined_ts`` as the
+        sender knows it. The signal is refused if they have joined again since,
+        as it is about a connection their browser no longer has.
 
     :param call_id: UUID of the call.
     :type call_id: str
@@ -1049,6 +1093,8 @@ def send_signal(call_id):
         recipient = db.execute(_SQL_PARTICIPANT, (call_id, to_user)).fetchone()
         if not recipient or recipient["state"] != "accepted":
             return jsonify({"error": "recipient is not on the call"}), 409
+        if data.get("session") not in (None, recipient["joined_ts"]):
+            return jsonify({"error": "recipient has joined again since"}), 409
 
         db.execute(
             "INSERT INTO call_signals"
@@ -1078,7 +1124,8 @@ def get_signals(call_id):
     :type call_id: str
     :query after: ID of the last signal already received (default 0).
     :returns: JSON array of signal objects with ``id``, ``from``, ``type``,
-        ``payload``, and ``ts``.
+        ``payload``, ``ts``, and ``session``, when the sender joined. Joining
+        again deletes what was sent before, so it holds for every signal.
     :rtype: flask.Response (application/json)
     """
     user = session["user"]
@@ -1090,10 +1137,12 @@ def get_signals(call_id):
     db = _db()
     rows = db.execute(
         """
-        SELECT id, from_user, signal_type, payload, ts
-          FROM call_signals
-         WHERE call_id = ? AND to_user = ? AND id > ?
-         ORDER BY id ASC
+        SELECT s.id, s.from_user, s.signal_type, s.payload, s.ts, p.joined_ts
+          FROM call_signals s
+          LEFT JOIN call_participants p
+            ON p.call_id = s.call_id AND p.username = s.from_user
+         WHERE s.call_id = ? AND s.to_user = ? AND s.id > ?
+         ORDER BY s.id ASC
         """,
         (call_id, user, after_id),
     ).fetchall()
@@ -1107,6 +1156,7 @@ def get_signals(call_id):
                 "type": r["signal_type"],
                 "payload": json.loads(r["payload"]),
                 "ts": r["ts"],
+                "session": r["joined_ts"],
             }
             for r in rows
         ]
@@ -1313,9 +1363,10 @@ def start_screenshare():
             (now, channel, user),
         )
         db.execute(
-            "INSERT INTO screenshares (share_id, channel, sharer, state, started_ts)"
-            " VALUES (?, ?, ?, 'active', ?)",
-            (share_id, channel, user, now),
+            "INSERT INTO screenshares"
+            " (share_id, channel, sharer, state, started_ts, last_seen_ts)"
+            " VALUES (?, ?, ?, 'active', ?, ?)",
+            (share_id, channel, user, now, now),
         )
         db.commit()
     finally:
@@ -1371,7 +1422,8 @@ def active_screenshares():
     Route: ``GET /screenshare/active?channel=<channel>``
 
     Polled every second by the client to detect when a channel member starts
-    or stops sharing their screen.  Returns shares for all users, including
+    or stops sharing their screen, or has not been heard from for
+    :data:`_SHARE_STALE` seconds.  Returns shares for all users, including
     the caller's own share if they are currently sharing.
 
     Query parameters:
@@ -1391,8 +1443,9 @@ def active_screenshares():
     db = _db()
     rows = db.execute(
         "SELECT share_id, channel, sharer, started_ts"
-        " FROM screenshares WHERE channel = ? AND state = 'active'",
-        (channel,),
+        " FROM screenshares WHERE channel = ? AND state = 'active'"
+        " AND COALESCE(last_seen_ts, started_ts) >= ?",
+        (channel, time.time() - _SHARE_STALE),
     ).fetchall()
     db.close()
     return jsonify(
@@ -1502,6 +1555,15 @@ def get_share_signals(share_id):
         after_id = 0
 
     db = _db()
+    # For the sharer this poll is also the heartbeat: see _SHARE_STALE.
+    now = time.time()
+    seen = db.execute(
+        "UPDATE screenshares SET last_seen_ts = ?"
+        " WHERE share_id = ? AND sharer = ? AND COALESCE(last_seen_ts, 0) < ?",
+        (now, share_id, user, now - _SHARE_SEEN_EVERY),
+    )
+    if seen.rowcount:
+        db.commit()
     rows = db.execute(
         """
         SELECT id, from_user, signal_type, payload, ts

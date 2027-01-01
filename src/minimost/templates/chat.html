@@ -2407,9 +2407,17 @@ function closeMessageActions(except) {
     });
 }
 
-document.getElementById("chat").addEventListener("pointerup", e => {
-    if (e.pointerType === "mouse") return;
-    const msg = e.target.closest(".msg");
+//
+// On click rather than on lifting the finger: the browser decides what was
+// clicked after that, so a row closed by then lost the tap on its own button,
+// and one opened by then could catch a tap meant for the text. Capturing on
+// the document, as the buttons keep their clicks to themselves.
+let lastPointerType = "mouse";
+document.addEventListener("pointerdown", e => { lastPointerType = e.pointerType; }, true);
+
+document.addEventListener("click", e => {
+    if (lastPointerType === "mouse") return;
+    const msg = e.target.closest?.("#chat .msg");
     if (!msg || e.target.closest("a, button, input, textarea, .reaction-chip")) {
         closeMessageActions(null);
         return;
@@ -2417,7 +2425,7 @@ document.getElementById("chat").addEventListener("pointerup", e => {
     const open = !msg.classList.contains("actions-open");
     closeMessageActions(msg);
     msg.classList.toggle("actions-open", open);
-});
+}, true);
 
 // A tap that misses the message list entirely still dismisses the open row.
 // closest() is called optionally because a pointerup retargeted to the document

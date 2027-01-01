@@ -479,13 +479,21 @@ glare.  Each pair also opens a **negotiated data channel** (``"meta"``, id 0)
 carrying mute and screen-share state, so a participant tile can show that
 someone is muted without a server round trip.
 
+Every time somebody gets on a call, their ``joined_ts`` changes, and that is
+their **session**.  Each signal names the recipient's session, and is refused if
+they have joined again since; each signal delivered names the sender's.  A newer
+session means that the other end of the connection is gone, after a reload for
+example, so the browser replaces it instead of applying the signal to it.
+
 In-call screen share adds the display video track to each existing peer
 connection (renegotiating).  It is **per participant**: any number of people
 may share at the same time, and each share arrives as an extra video track on
 its sharer's connection, so N simultaneous shares need no extra signalling
 path.  Standalone screen share is **viewer-initiated**: each viewer creates the
 offer and the sharer answers with its screen (and, where the browser captured
-it, audio) track, giving a many-sharers-to-many-viewers fan-out.
+it, audio) track, giving a many-sharers-to-many-viewers fan-out.  The sharer's
+poll for viewers doubles as a heartbeat (``screenshares.last_seen_ts``): a share
+whose sharer has been silent for 90 seconds is no longer shown.
 
 **Call lifecycle:**
 

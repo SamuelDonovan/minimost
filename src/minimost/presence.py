@@ -274,9 +274,15 @@ def _init_tables():
             sharer     TEXT NOT NULL,
             state      TEXT NOT NULL DEFAULT 'active',
             started_ts REAL NOT NULL,
-            ended_ts   REAL
+            ended_ts   REAL,
+            last_seen_ts REAL
         )
     """)
+    # Migration: the sharer's heartbeat, like the one of a call's participants.
+    try:
+        db.execute("ALTER TABLE screenshares ADD COLUMN last_seen_ts REAL")
+    except sqlite3.OperationalError:
+        pass
     # Kept beside the call tables so that joining can check the meeting and
     # create its call in one transaction.  AUTOINCREMENT matters: calls refer to
     # a meeting as "meeting:<id>", so an ID must never be used again.

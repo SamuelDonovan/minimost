@@ -213,3 +213,93 @@ def test_a_page_never_splits_what_was_sent_together(alice):
     assert [m["content"] for m in page] == ["part 1", "part 2", "part 3", "last"]
     older = alice.get(f"/messages_before/general?before={page[0]['ts']}&limit=2")
     assert [m["content"] for m in older.get_json()] == ["first"]
+
+
+# ── Calls and screen shares ───────────────────────────────────────────────────
+
+DM = "dm:alice:bob"
+
+
+def _call(alice, bob):
+    call_id = alice.post("/calls/initiate", json={"channel": DM}).get_json()["call_id"]
+    assert bob.post(f"/calls/{call_id}/accept").status_code == 200
+    return f"/calls/{call_id}"
+
+
+def _joined(client, call, username):
+    people = client.get(f"{call}/state").get_json()["participants"]
+    return next(p["joined_ts"] for p in people if p["username"] == username)
+
+
+def test_signals_for_a_connection_from_before_a_rejoin_are_refused(alice_and_bob, bob):
+    call = _call(alice_and_bob, bob)
+
+    def offer(session):
+        body = {"to": "bob", "type": "offer", "payload": {}, "session": session}
+        return alice_and_bob.post(f"{call}/signal", json=body).status_code
+
+    before = _joined(alice_and_bob, call, "bob")
+    assert offer(before) == 200
+    assert bob.post(f"{call}/accept").status_code == 200  # back after a reload
+    now = _joined(alice_and_bob, call, "bob")
+    assert now > before
+    assert offer(before) == 409
+    assert offer(now) == 200
+    assert offer(None) == 200  # a page from before this was added
+
+    signal, _older_page = bob.get(f"{call}/signals").get_json()
+    assert signal["session"] == _joined(bob, call, "alice")
+
+
+def _shares(client):
+    return client.get(f"/screenshare/active?channel={DM}").get_json()
+
+
+def _last_seen(share_id, seconds_ago=None):
+    db = sqlite3.connect(presence_mod.PRESENCE_DB)
+    if seconds_ago is not None:
+        db.execute(
+            "UPDATE screenshares SET last_seen_ts = ?", (time.time() - seconds_ago,)
+        )
+        db.commit()
+    row = db.execute(
+        "SELECT last_seen_ts FROM screenshares WHERE share_id = ?", (share_id,)
+    ).fetchone()
+    db.close()
+    return row[0]
+
+
+def test_share_ends_when_its_sharer_goes_silent(alice_and_bob, bob):
+    share = alice_and_bob.post("/screenshare/start", json={"channel": DM}).get_json()
+    signals = f"/screenshare/{share['share_id']}/signals"
+    assert len(_shares(bob)) == 1
+
+    # A background tab may only get to run once a minute.
+    _last_seen(share["share_id"], seconds_ago=70)
+    assert len(_shares(bob)) == 1
+    _last_seen(share["share_id"], seconds_ago=100)
+    assert _shares(bob) == []
+
+    # Only the sharer's own poll counts, and brings the share back.
+    bob.get(signals)
+    assert _shares(bob) == []
+    alice_and_bob.get(signals)
+    assert len(_shares(bob)) == 1
+
+
+def test_signing_out_everywhere_hangs_up_and_stops_sharing(alice_and_bob, bob):
+    alice_and_bob.post("/screenshare/start", json={"channel": DM})
+    call = _call(alice_and_bob, bob)
+    alice_and_bob.post("/logout-everywhere")
+
+    assert _shares(bob) == []
+    assert bob.get(f"{call}/state").get_json()["state"] == "ended"
+
+
+def test_leaving_a_channel_stops_sharing_in_it(alice_and_bob, bob):
+    channel, leave = _team(alice_and_bob)
+    bob.post("/screenshare/start", json={"channel": channel})
+    active = f"/screenshare/active?channel={channel}"
+    assert len(alice_and_bob.get(active).get_json()) == 1
+    bob.post(leave)
+    assert alice_and_bob.get(active).get_json() == []

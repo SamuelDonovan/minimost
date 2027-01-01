@@ -1183,6 +1183,31 @@ describe("_handleCallSignal()", () => {
     expect(remoteParticipants.has("bob")).toBe(true);
   });
 
+  test("connects anew to somebody who left and came back", async () => {
+    global.activeCallId = "c1";
+    const signal = (session) => ({
+      from: "bob",
+      type: "offer",
+      payload: { type: "offer" },
+      session,
+    });
+    await _handleCallSignal(signal(10));
+    const before = remoteParticipants.get("bob");
+    await _handleCallSignal(signal(10));
+    expect(remoteParticipants.get("bob")).toBe(before);
+
+    await _handleCallSignal(signal(20));
+    const after = remoteParticipants.get("bob");
+    expect(after).not.toBe(before);
+    expect(before.pc.close).toHaveBeenCalled();
+    const sent = fetch.mock.calls.filter(([url]) => url === "/calls/c1/signal");
+    expect(JSON.parse(sent[sent.length - 1][1].body).session).toBe(20);
+
+    // An answer about the call from before they came back changes nothing.
+    _diffParticipants(new Set(["bob"]), new Map([["bob", 10]]));
+    expect(remoteParticipants.get("bob")).toBe(after);
+  });
+
   test("buffers ICE candidates that arrive before the offer", async () => {
     const p = addPeer("bob");
     await _handleCallSignal({
@@ -2636,7 +2661,7 @@ describe("being alone in a meeting", () => {
       title: "Retro",
     });
     expect(document.getElementById("call-incoming-context").textContent).toBe(
-      "in Retro",
+      "in Retro Accepting leaves your current call.",
     );
     closeIncomingCallUI();
   });
@@ -2842,9 +2867,21 @@ describe("call invite panel", () => {
 // ── Incoming calls ────────────────────────────────────────────────────────────
 
 describe("applyIncomingCalls()", () => {
-  test("ignores incoming calls while already in one", () => {
+  test("shows who is calling while on another call, and says what accepting does", () => {
     global.activeCallId = "c1";
-    applyIncomingCalls([{ call_id: "c2", initiator: "bob" }]);
+    applyIncomingCalls([
+      { call_id: "c1", initiator: "carol" },
+      { call_id: "c2", initiator: "bob" },
+    ]);
+    expect(document.getElementById("call-incoming").style.display).toBe("flex");
+    expect(document.getElementById("call-caller-name").textContent).toBe("bob");
+    applyIncomingCalls([]);
+    expect(document.getElementById("call-incoming").style.display).toBe("none");
+  });
+
+  test("does not announce the call one is already on", () => {
+    global.activeCallId = "c1";
+    applyIncomingCalls([{ call_id: "c1", initiator: "bob" }]);
     expect(document.getElementById("call-incoming").style.display).toBe("none");
   });
 

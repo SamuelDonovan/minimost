@@ -310,12 +310,14 @@ function openIncomingCallUI(callData) {
     const named =
       callData.channel?.startsWith("private:") || _isOpenCall(callData.channel);
     ctx.textContent = named ? `in ${label}` : "";
+    if (activeCallId) ctx.textContent += " Accepting leaves your current call.";
   }
 
   document.getElementById("call-incoming").style.display = "flex";
   if (!notifMuted) {
     const a = new Audio("/static/receiving_call.mp3");
-    a.loop = true;
+    // Once is enough over somebody who is already talking.
+    a.loop = !activeCallId;
     a.play().catch(() => {});
     ringAudio = a;
   }
@@ -926,12 +928,16 @@ function _stopSpeakingPoll() {
 
 // ── In-call signaling ──────────────────────────────────────────────────────────
 
-function _sendCallSignal(toUser, type, payload) {
+// Every time somebody gets on a call, the server gives them a new session: the
+// time they joined. Signals carry the one they are meant for and the one they
+// are from, so that what two browsers say to each other is never applied to a
+// connection left over from before one of them reloaded or stepped out.
+function _sendCallSignal(toUser, type, payload, session) {
   if (!activeCallId) return Promise.resolve();
   return fetch(`/calls/${activeCallId}/signal`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ to: toUser, type, payload }),
+    body: JSON.stringify({ to: toUser, type, payload, session }),
   }).catch(() => {});
 }
 
@@ -994,7 +1000,7 @@ async function _pollCallSignals() {
 
 async function _handleCallSignal(sig) {
   const u = sig.from;
-  if (!remoteParticipants.has(u)) _addRemoteParticipant(u);
+  _meetParticipant(u, sig.session);
   const pState = remoteParticipants.get(u);
   if (!pState?.pc) return;
   const pc = pState.pc;
@@ -1021,7 +1027,12 @@ async function _handleCallSignal(sig) {
 
     if (desc.type === "offer") {
       await pc.setLocalDescription();
-      await _sendCallSignal(u, pc.localDescription.type, pc.localDescription);
+      await _sendCallSignal(
+        u,
+        pc.localDescription.type,
+        pc.localDescription,
+        pState.session,
+      );
     }
   } catch (e) {
     console.warn("Signal handling error:", e);
@@ -1117,6 +1128,7 @@ function _createPeerConnection(username, pState) {
         username,
         pc.localDescription.type,
         pc.localDescription,
+        pState.session,
       );
     } catch (e) {
       console.warn("Negotiation error:", e);
@@ -1127,7 +1139,12 @@ function _createPeerConnection(username, pState) {
 
   pc.onicecandidate = ({ candidate }) => {
     if (candidate)
-      void _sendCallSignal(username, "ice_candidate", candidate.toJSON());
+      void _sendCallSignal(
+        username,
+        "ice_candidate",
+        candidate.toJSON(),
+        pState.session,
+      );
   };
 
   pc.ontrack = (e) => _handleRemoteTrack(username, e);
@@ -1261,10 +1278,25 @@ function _setRemoteSharing(username, sharing) {
 
 // ── Participant management ─────────────────────────────────────────────────────
 
-function _addRemoteParticipant(username) {
+// Somebody is on the call, in *session*. Connect to them if we are not, and
+// start over if they have been away: the other end of our connection is gone.
+function _meetParticipant(username, session) {
+  const known = remoteParticipants.get(username);
+  // Only ever forwards, as an answer about the call may arrive late.
+  if (known?.session && session > known.session) {
+    _removeRemoteParticipant(username, { returning: true });
+  } else if (known) {
+    known.session ??= session;
+    return;
+  }
+  _addRemoteParticipant(username, session);
+}
+
+function _addRemoteParticipant(username, session) {
   if (remoteParticipants.has(username)) return;
   const pState = {
     username,
+    session,
     pc: null,
     dc: null,
     // Deterministic, opposite on the two ends → exactly one polite peer.
@@ -1290,7 +1322,7 @@ function _addRemoteParticipant(username) {
   _renderCall();
 }
 
-function _removeRemoteParticipant(username) {
+function _removeRemoteParticipant(username, { returning = false } = {}) {
   const pState = remoteParticipants.get(username);
   if (!pState) return;
   clearTimeout(pState.goneTimer);
@@ -1308,7 +1340,7 @@ function _removeRemoteParticipant(username) {
   remoteParticipants.delete(username);
   // Only play the departure sound when the call is still ongoing — activeCallId
   // is null during full teardown (_cleanupCall), so this won't fire then.
-  if (activeCallId) {
+  if (activeCallId && !returning) {
     _playCue("left_call");
   }
   _renderCall();
@@ -2225,6 +2257,7 @@ const acceptCall = _oneAtATime(async () => {
   closeIncomingCallUI();
   if (!resp.ok) return;
   const accepted = await resp.json().catch(() => ({}));
+  if (activeCallId) await endCall();
   await _enterCall(call_id, callChannel || channel, accepted.last_signal_id);
 });
 
@@ -2291,10 +2324,8 @@ function _startCallStatePolling() {
   callStatePollId = setInterval(_pollCallState, 3000);
 }
 
-function _diffParticipants(accepted) {
-  for (const u of accepted) {
-    if (!remoteParticipants.has(u)) _addRemoteParticipant(u);
-  }
+function _diffParticipants(accepted, sessions = new Map()) {
+  for (const u of accepted) _meetParticipant(u, sessions.get(u));
   for (const u of remoteParticipants.keys()) {
     if (!accepted.has(u)) _removeRemoteParticipant(u);
   }
@@ -2383,7 +2414,10 @@ async function _pollCallState() {
       if (p.username !== CURRENT_USER && p.state === "pending")
         pendingInvitees.add(p.username);
     }
-    _diffParticipants(accepted);
+    _diffParticipants(
+      accepted,
+      new Map(participants.map((p) => [p.username, p.joined_ts])),
+    );
 
     if (data.state === "active" && _isStranded(accepted.size)) {
       await endCall();
@@ -2596,7 +2630,6 @@ const joinActiveCall = _oneAtATime(async () => {
 // React to the set of currently-ringing calls, pushed by the SSE
 // "incoming_calls" event (chat-events.js) in the /calls/incoming shape.
 function applyIncomingCalls(calls) {
-  if (activeCallId) return;
   if (incomingCallData) {
     const stillRinging = calls.some(
       (c) => c.call_id === incomingCallData.call_id,
@@ -2604,7 +2637,8 @@ function applyIncomingCalls(calls) {
     if (!stillRinging) closeIncomingCallUI();
     return;
   }
-  if (calls.length > 0) openIncomingCallUI(calls[0]);
+  const call = calls.find((c) => c.call_id !== activeCallId);
+  if (call) openIncomingCallUI(call);
 }
 
 // ── Keyboard shortcuts ────────────────────────────────────────────────────────
@@ -2657,6 +2691,12 @@ document.addEventListener(
   },
   true,
 );
+
+// Hang up and stop sharing before signing out. Once signed out it is too late to
+// tell the server, and the others would go on seeing us there.
+async function leaveCallAndShare() {
+  await Promise.all([endCall(), standaloneShareId && _stopStandaloneShare()]);
+}
 
 // Leaving the page mid-call would otherwise leave the call row live until the
 // server's own staleness sweep catches it, and a channel holds only one call at
