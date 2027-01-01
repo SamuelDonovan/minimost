@@ -206,8 +206,7 @@ function openScheduleMenu(event, scheduledId = null) {
     msgBox.focus();
     return;
   }
-  closeScheduleMenu();
-  globalThis.closeReminderMenu?.();
+  closePopups();
   _scheduleMenuFor = target;
   _scheduleMenuBtn = event?.currentTarget || null;
   document.getElementById("schedule-error").textContent = "";

@@ -76,6 +76,7 @@ beforeAll(() => {
   global.nativeNotifEnabled = true;
   global._searchChannelLabel = (ch) => `#${ch}`;
 
+  loadScript("chat-modals.js"); // for closePopups()
   loadScript("chat-pins.js");
   loadScript("chat-reminders.js");
 });

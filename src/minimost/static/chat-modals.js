@@ -140,6 +140,31 @@ document.addEventListener(
   true,
 );
 
+// ── One popup at a time ──────────────────────────────────────────────────────
+// Each menu and picker closes when a click lands outside it, but the buttons
+// that open them stop their own click so that it does not close what it just
+// opened. That hides the click from every other popup too, so whatever opens
+// one calls this first.
+
+const POPUP_CLOSERS = [
+  "closeBookmarksPanel",
+  "closeCodeBlockPicker",
+  "closeEmojiPicker",
+  "closeMsgMenu",
+  "closeNotifyMenu",
+  "closePinsPanel",
+  "closeReactionPicker",
+  "closeReminderMenu",
+  "closeScheduleMenu",
+  "closeSearchPanel",
+];
+
+// Close every popup that is open. The names are looked up when needed, as the
+// scripts that define them load after this one.
+function closePopups() {
+  for (const name of POPUP_CLOSERS) globalThis[name]?.();
+}
+
 // ── Help ─────────────────────────────────────────────────────────────────────
 // The help dialog outgrew a single scroll: it is nine sections of reference
 // material, so it gets a filter box and a jump list built from its own

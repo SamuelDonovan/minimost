@@ -11,6 +11,7 @@ beforeAll(() => {
   global.bindPCTooltip = jest.fn();
   global.nativeNotifEnabled = false;
   global.notifMuted = false;
+  loadScript("chat-modals.js"); // for closePopups()
   loadScript("chat-sidebar.js");
 
   // Stubs for dm
@@ -601,4 +602,18 @@ describe("openEmojiPicker() with a target field", () => {
     expect(picker().style.display).toBe("block");
     expect(picker().classList.contains("for-field")).toBe(true);
   });
+});
+
+test("opening the reaction picker closes the message menu", () => {
+  global.closeMsgMenu = jest.fn();
+  openReactionPicker(1, {
+    stopPropagation() {},
+    currentTarget: document.createElement("button"),
+  });
+  expect(closeMsgMenu).toHaveBeenCalled();
+  expect(document.getElementById("reaction-picker").style.display).toBe(
+    "block",
+  );
+  closeReactionPicker();
+  delete global.closeMsgMenu;
 });

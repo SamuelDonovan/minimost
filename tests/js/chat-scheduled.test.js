@@ -48,6 +48,7 @@ beforeAll(() => {
       <input id="schedule-custom-input" type="datetime-local">
       <div id="schedule-error"></div>
     </dialog>`;
+  loadScript("chat-modals.js"); // for closePopups()
   loadScript("chat-reminders.js");
   loadScript("chat-scheduled.js");
 });

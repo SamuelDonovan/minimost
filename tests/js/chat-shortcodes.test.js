@@ -21,6 +21,7 @@ beforeAll(() => {
   global.openModal = jest.fn();
   global.closeModal = jest.fn();
   global.showToast = jest.fn();
+  loadScript("chat-modals.js"); // for closePopups()
   loadScript("chat-reactions.js");
 
   document.body.insertAdjacentHTML(

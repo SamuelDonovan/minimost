@@ -572,10 +572,7 @@ let currentPickerMsgId = null;
 
 function openReactionPicker(msgId, event) {
   event.stopPropagation();
-  if (currentPickerMsgId !== null) {
-    const prev = document.getElementById("msg-" + currentPickerMsgId);
-    if (prev) prev.classList.remove("reaction-picker-open");
-  }
+  closePopups();
   currentPickerMsgId = msgId;
   const msgEl = document.getElementById("msg-" + msgId);
   if (msgEl) msgEl.classList.add("reaction-picker-open");
@@ -777,6 +774,7 @@ function openEmojiPicker(event, target = null) {
     closeEmojiPicker();
     if (sameOpener) return;
   }
+  closePopups();
   _emojiPickerTarget = target;
   _emojiPickerOpener = opener;
   picker.classList.toggle("for-field", !!target);

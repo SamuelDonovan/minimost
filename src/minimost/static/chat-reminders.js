@@ -331,6 +331,7 @@ function _renderReminderMenu() {
 function openReminderMenu(msgId, event) {
   event?.stopPropagation();
   if (!reminderMenu) return;
+  closePopups();
   _reminderMenuMsgId = Number(msgId);
   _setReminderError("");
   const input = document.getElementById("reminder-custom-input");

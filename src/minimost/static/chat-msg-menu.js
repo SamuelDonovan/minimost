@@ -123,9 +123,7 @@ function openMsgMenu(msgId, event) {
     closeMsgMenu(); // a second click on ⋯ toggles it shut
     return;
   }
-  closeMsgMenu();
-  globalThis.closeReminderMenu?.();
-  globalThis.closeScheduleMenu?.();
+  closePopups();
   _msgMenuId = id;
   _msgMenuBtn = btn;
   _renderMsgMenu(id);

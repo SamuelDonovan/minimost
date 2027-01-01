@@ -11,6 +11,7 @@ beforeAll(() => {
   global.bindPCTooltip = jest.fn();
   global.nativeNotifEnabled = false;
   global.notifMuted = false;
+  loadScript("chat-modals.js"); // for closePopups()
   loadScript("chat-sidebar.js");
 
   // DM stubs

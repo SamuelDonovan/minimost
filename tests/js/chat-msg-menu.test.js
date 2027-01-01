@@ -43,6 +43,7 @@ beforeAll(() => {
   global.formatReminderTime = () => "tomorrow 9:00 AM";
   global.requestDeleteMsg = jest.fn(() => false);
   global.disarmDelete = jest.fn();
+  loadScript("chat-modals.js"); // for closePopups()
   loadScript("chat-msg-menu.js");
 });
 
@@ -254,4 +255,13 @@ describe("keyboard", () => {
     expect(shown()).toBe(false);
     expect(document.activeElement).toBe(btn);
   });
+});
+
+test("opening it closes any other popup, such as the reaction picker", () => {
+  global.closeReactionPicker = jest.fn();
+  addMessage(1);
+  open(1);
+  expect(closeReactionPicker).toHaveBeenCalled();
+  expect(shown()).toBe(true);
+  delete global.closeReactionPicker;
 });
