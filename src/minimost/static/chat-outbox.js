@@ -100,6 +100,17 @@ function _scheduleFlush() {
     : null;
 }
 
+// A file that was changed after it was attached can no longer be read, which
+// looks just like being offline but would never get better.
+async function _filesReadable(files) {
+  try {
+    await Promise.all(files.map((f) => f.slice(0, 1).arrayBuffer()));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 // Post one waiting message. Returns false if the rest should wait too.
 async function _sendQueued(message) {
   let res;
@@ -109,7 +120,10 @@ async function _sendQueued(message) {
       body: messageForm(message),
     });
   } catch {
-    return false;
+    if (await _filesReadable(message.files)) return false;
+    message.error = "a file changed or is gone. Attach it again";
+    _outboxChanged();
+    return true;
   }
   // Signed out meanwhile. The text is stored, and is sent after signing in.
   if (res.redirected || _OUTBOX_RETRY_STATUS.has(res.status)) return false;

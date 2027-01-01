@@ -130,3 +130,34 @@ describe("an edit left open when switching conversation", () => {
     expect(kept.size).toBe(0);
   });
 });
+
+describe("putBack()", () => {
+  const refused = { channel: "general", text: "first", replyId: null };
+
+  function setUp(channel, typed) {
+    const env = {
+      channel,
+      msgBox: { value: typed },
+      sendNext: true,
+      currentReplyId: null,
+      channelDrafts: new Map(),
+      updateCharCount: jest.fn(),
+      updateSendState: jest.fn(),
+      storeDraft: jest.fn(),
+    };
+    load(["putBack"], env).putBack(refused);
+    return env;
+  }
+
+  test("goes in front of what was typed since", () => {
+    const env = setUp("general", "second");
+    expect(env.msgBox.value).toBe("first\nsecond");
+    expect(env.sendNext).toBe(false);
+  });
+
+  test("becomes the draft of a conversation that was left", () => {
+    const env = setUp("random", "other");
+    expect(env.msgBox.value).toBe("other");
+    expect(env.channelDrafts.get("general").text).toBe("first");
+  });
+});

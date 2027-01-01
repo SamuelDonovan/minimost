@@ -61,7 +61,7 @@ def test_requires_auth(client):
 
 
 def test_escapes_unknown_name_in_error(alice):
-    resp = _schedule(alice, channel="dm:alice:%3Cb%3Eghost%3Cb%3E")
+    resp = _schedule(alice, channel="dm:%3Cb%3Eghost%3Cb%3E:alice")
     assert resp.status_code == 400
     assert b"&lt;b&gt;ghost" in resp.data
     assert b"<b>" not in resp.data

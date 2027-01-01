@@ -70,6 +70,7 @@ import html
 import json
 import math
 from pathlib import Path
+from urllib.parse import quote
 from typing import List, Optional
 
 # From Flask
@@ -85,7 +86,6 @@ from flask import (
     Blueprint,
     Response,
 )
-from werkzeug.utils import secure_filename as _secure_filename
 from werkzeug.security import check_password_hash
 
 # Local Imports
@@ -730,9 +730,13 @@ def is_valid_channel(channel: str, user: str) -> bool:
     """
     if channel.startswith("dm:"):
         parts = channel.split(":")
-        return len(parts) >= 3 and user in parts[1:]
+        # One conversation has one name: "dm:b:a" would be a second, separate one.
+        canonical = channel == normalize_dm(parts[1:])
+        return len(parts) >= 3 and user in parts[1:] and canonical
     if channel.startswith(PRIVATE_CHANNEL_PREFIX):
         try:
+            if channel != f"{PRIVATE_CHANNEL_PREFIX}{int(channel.split(':')[1])}":
+                return False
             return user in get_private_channel_members(int(channel.split(":")[1]))
         except (ValueError, IndexError):
             return False
@@ -1698,6 +1702,10 @@ def upload_avatar():
         mb = max_bytes // (1024 * 1024)
         return f"file too large (max {mb} MB)", 413
 
+    if not preview_mod._image_mimetype(f.stream.read(16)):
+        return "that file is not a picture", 400
+    f.stream.seek(0)
+
     filename = f"{uuid.uuid4().hex}.jpg"
     f.save(AVATAR_DIR / filename)
 
@@ -1786,6 +1794,7 @@ def _apply_delete_to_messages(user, delete_type):
     automatically via its triggers (rename re-indexes; delete removes).
     """
     db = get_db()
+    files = []
     if delete_type == "soft":
         db.execute(
             # client_msg_id is unique per sender, and senders merge here.
@@ -1793,9 +1802,23 @@ def _apply_delete_to_messages(user, delete_type):
             " WHERE sender = ?",
             (user,),
         )
+        db.execute(
+            "UPDATE OR IGNORE reactions SET reactor = 'Deleted User'"
+            " WHERE reactor = ?",
+            (user,),
+        )
     else:
+        files = db.execute(
+            "SELECT DISTINCT filename FROM messages"
+            " WHERE sender = ? AND filename IS NOT NULL",
+            (user,),
+        ).fetchall()
         db.execute("DELETE FROM messages WHERE sender = ?", (user,))
-        db.execute("DELETE FROM reactions WHERE reactor = ?", (user,))
+    # Two deleted users' same reaction is one; this takes out the one left over.
+    db.execute("DELETE FROM reactions WHERE reactor = ?", (user,))
+    db.execute(
+        "UPDATE pins SET pinned_by = 'Deleted User' WHERE pinned_by = ?", (user,)
+    )
     db.execute("DELETE FROM read_state WHERE user = ?", (user,))
     db.execute("DELETE FROM dm_hidden WHERE user = ?", (user,))
     # Bookmarks and reminders are private to their owner, so they go with the
@@ -1804,6 +1827,8 @@ def _apply_delete_to_messages(user, delete_type):
     db.execute("DELETE FROM reminders WHERE user = ?", (user,))
     db.commit()
     db.close()
+    for row in files:
+        _unlink_quietly(UPLOAD_DIR / row["filename"])
 
 
 @chat_bp.route("/delete_account", methods=["POST"])
@@ -1890,6 +1915,7 @@ def delete_account():
     adb.execute("DELETE FROM users WHERE username = ?", (user,))
     adb.execute("DELETE FROM user_settings WHERE username = ?", (user,))
     adb.execute("DELETE FROM password_reset_tokens WHERE username = ?", (user,))
+    adb.execute("DELETE FROM password_history WHERE username = ?", (user,))
     adb.commit()
     adb.close()
 
@@ -2670,7 +2696,12 @@ def files(filename):
             as_attachment=True,
             name=download_name,
         )
-    return send_from_directory(UPLOAD_DIR, filename)
+    resp = send_from_directory(UPLOAD_DIR, filename)
+    if len(filename) > 33 and filename[32] == "_":
+        # What "Save image as" suggests: the name it was sent under.
+        quoted = quote(filename[33:])
+        resp.headers["Content-Disposition"] = f"inline; filename*=UTF-8''{quoted}"
+    return resp
 
 
 # How much of an uploaded file /file_preview reads, and how much of that it
@@ -2693,13 +2724,10 @@ def file_preview(filename):
     :func:`minimost.preview.looks_like_text`). Returns ``{}`` for binary or
     unreadable files.
     """
-    safe_name = _secure_filename(filename)
-    if not safe_name:
-        abort(404)
     # Same visibility rule as /files — the preview returns the file's contents.
-    if not _can_access_file(safe_name, session["user"]):
+    if not _can_access_file(filename, session["user"]):
         abort(404)
-    path = UPLOAD_DIR / safe_name
+    path = UPLOAD_DIR / Path(filename).name
 
     # Strip the 32-char UUID prefix to recover the original filename — needed
     # both for the header and for matching special names (Makefile, Jenkinsfile)
@@ -3557,6 +3585,24 @@ VALID_REACTIONS = {
 MAX_STORED_NAME_LEN = 200
 
 
+def _shorten_name(name: str, ext: str) -> str:
+    """Cut *name* to :data:`MAX_STORED_NAME_LEN` bytes, keeping its extension."""
+    if len(name.encode()) <= MAX_STORED_NAME_LEN:
+        return name
+    keep = ext if len(ext.encode()) <= 20 else ""
+    room = MAX_STORED_NAME_LEN - len(keep.encode())
+    return name.encode()[:room].decode(errors="ignore") + keep
+
+
+def _storable(name: str) -> bool:
+    """Whether the file system can take *name* (not if its encoding is ASCII)."""
+    try:
+        os.fsencode(name)
+    except UnicodeEncodeError:
+        return False
+    return True
+
+
 def _save_uploaded_files(files) -> List[str]:
     """Save uploaded files of any type, returning their stored filenames.
 
@@ -3576,12 +3622,10 @@ def _save_uploaded_files(files) -> List[str]:
         # ("фото.png" comes back as "png"). Either way the stored name must
         # still end in the real extension, which is how an image is told apart.
         fallback = "image" if ext in IMAGE_EXTENSIONS else "file"
-        safe = _secure_filename(f.filename)
-        if not safe or os.path.splitext(safe)[1].lower() != ext:
+        safe = common.safe_filename(f.filename)
+        if not safe or os.path.splitext(safe)[1].lower() != ext or not _storable(safe):
             safe = f"{fallback}{ext}"
-        if len(safe) > MAX_STORED_NAME_LEN:
-            keep = ext if len(ext) <= 20 else ""
-            safe = safe[: MAX_STORED_NAME_LEN - len(keep)] + keep
+        safe = _shorten_name(safe, ext)
         filename = f"{uid}_{safe}"
         f.save(UPLOAD_DIR / filename)
         filenames.append(filename)
@@ -3892,7 +3936,8 @@ def delete_custom_emoji(name):
         ).fetchone()
         if not row:
             return _NOT_FOUND, 404
-        if row["creator"] != user:
+        # Anybody may tidy up after an account that is gone.
+        if row["creator"] != user and row["creator"] in all_users():
             return "only the uploader can delete this emoji", 403
         key = f":{name}:"
         db.execute(
@@ -4316,7 +4361,9 @@ def set_reminder():
         ).rowcount
         if not moved:
             count = db.execute(
-                "SELECT COUNT(*) FROM reminders WHERE user = ?", (user,)
+                "SELECT COUNT(*) FROM reminders r JOIN messages m"
+                " ON m.id = r.message_id WHERE r.user = ? AND m.deleted = 0",
+                (user,),
             ).fetchone()[0]
             if count >= MAX_REMINDERS_PER_USER:
                 return f"too many reminders (max {MAX_REMINDERS_PER_USER})", 409
@@ -4700,7 +4747,7 @@ def create_private_channel():
     """
     user = session["user"]
     data = request.get_json(silent=True) or {}
-    name = (data.get("name") or "").strip()
+    name = common.clean_name(data.get("name"))
 
     if not name:
         return "name required", 400
@@ -4841,7 +4888,7 @@ def rename_private_channel(channel_id):
         return "forbidden", 403
 
     data = request.get_json(silent=True) or {}
-    name = (data.get("name") or "").strip()
+    name = common.clean_name(data.get("name"))
     if not name:
         return "name required", 400
 

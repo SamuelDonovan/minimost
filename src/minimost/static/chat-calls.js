@@ -724,6 +724,13 @@ if (typeof ResizeObserver !== "undefined" && document.getElementById("input")) {
       `${entry.target.offsetHeight}px`,
     );
   }).observe(document.getElementById("input"));
+  new ResizeObserver(([entry]) => {
+    const docked = callMinimized ? entry.target.offsetHeight : 0;
+    document.documentElement.style.setProperty(
+      "--call-dock-height",
+      `${docked && docked + 10}px`,
+    );
+  }).observe(document.getElementById("call-panel"));
 }
 
 function toggleCallMinimized(force) {
@@ -2213,7 +2220,10 @@ async function _handleRingTimeout() {
   const status = document.getElementById("call-status-text");
   if (status) status.textContent = "No answer";
   _playCue("hang_up");
-  setTimeout(_cleanupCall, 2000);
+  // Unless the next call has begun by then.
+  setTimeout(() => {
+    if (!activeCallId) _cleanupCall();
+  }, 2000);
 }
 
 // Take up a call the server has just put this user on: open the microphone and
@@ -2377,7 +2387,10 @@ function _callIsOverForUs(state, participants) {
 // empty call with the timer running; hanging up locally also releases the
 // channel for the next call. Meetings and rooms are different (_isOpenCall).
 function _isStranded(others) {
-  return others === 0 && !_isOpenCall(activeCallChannel);
+  // Somebody who is still being rung may yet join.
+  return (
+    others === 0 && !pendingInvitees.size && !_isOpenCall(activeCallChannel)
+  );
 }
 
 // Somebody answered the call we were placing.
@@ -2592,7 +2605,7 @@ function _renderCallJoinBanner() {
   if (!banner) return;
   const call = _activeChannelCall;
   // Nothing to offer while you are already in a call, or on your own ring.
-  if (!call || call.joined || activeCallId || incomingCallData) {
+  if (!call || activeCallId || incomingCallData) {
     banner.style.display = "none";
     _callJoinKey = "";
     return;
@@ -2600,7 +2613,11 @@ function _renderCallJoinBanner() {
 
   const names = call.participants;
   let who;
-  if (names.length === 1) {
+  if (call.joined) {
+    // In another tab or on another device, or this browser closed without
+    // hanging up. Joining brings the call here.
+    who = "You are on this call, but not here";
+  } else if (names.length === 1) {
     who = `${names[0]} is on a call`;
   } else {
     const shown = names.slice(0, 2).join(", ");

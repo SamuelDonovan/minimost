@@ -182,17 +182,17 @@ The link preview endpoint applies three defences in order before making any
 outgoing request:
 
 1. **Scheme check** — only ``http`` and ``https`` URLs are accepted.
-2. **Allowlist** (:func:`minimost.preview._is_allowed_host`) — the hostname
-   must be an exact match or subdomain of an entry in
-   :data:`minimost.preview._ALLOWED_PREVIEW_HOSTS`. Currently only
-   ``bitbucket.org`` is permitted.
-3. **Private-range block** (:func:`minimost.preview._is_safe_url`) — the
+2. **Private-range block** (:func:`minimost.preview._is_safe_url`) — the
    hostname is matched against a regex that rejects loopback and RFC 1918
    private ranges (``localhost``, ``127.x.x.x``, ``10.x.x.x``,
    ``172.16–31.x.x``, ``192.168.x.x``, ``::1``).
-4. **DNS resolution check** (:func:`minimost.preview._resolves_to_public_ip`)
+3. **DNS resolution check** (:func:`minimost.preview._resolves_to_public_ip`)
    — the hostname is resolved and every returned IP address is verified to be
-   public, preventing DNS rebinding attacks.
+   public.
+
+The connection is then made to an address checked in the same lookup
+(:func:`minimost.preview._connect_public`), so a name that changes its address in
+between (DNS rebinding) gains nothing. Redirects go through the same checks.
 
 **Service tokens**
 

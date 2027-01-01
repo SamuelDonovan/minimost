@@ -1005,6 +1005,17 @@ function _clearGg() {
   clearTimeout(_ggTimer);
 }
 
+// The start of the conversation, not just of what has been loaded of it.
+async function _goToOldest(container) {
+  const from = channel;
+  let oldest = null;
+  while (hasMoreHistory && channel === from && oldest !== oldestLoadedTs) {
+    oldest = oldestLoadedTs;
+    await loadOlderMessages();
+  }
+  if (channel === from) container.scrollTop = 0;
+}
+
 function _handleNormalKey(e) {
   const scrollContainer = document.getElementById("chat");
   const scrollRate = 200;
@@ -1026,7 +1037,7 @@ function _handleNormalKey(e) {
   } else if (e.key === "g") {
     if (_ggPending) {
       _clearGg();
-      scrollContainer.scrollTop = 0;
+      void _goToOldest(scrollContainer);
     } else {
       _armGg();
     }
@@ -1050,6 +1061,29 @@ function _handleVimKey(e) {
   }
 }
 
+// Close what is open, and only if nothing was, drop the reply being written.
+function _handleEscape() {
+  const popup = [...document.querySelectorAll(_POPUPS)].some(
+    (el) => el.checkVisibility?.() && !el.hidden,
+  );
+  if (openModalStack.length) {
+    // closeModal() gives the focus back to what opened the dialog.
+    closeAllModalsAndFocusChat(false);
+  } else if (popup) {
+    closePopups();
+    focusMessageInput();
+  } else if (currentReplyId === null) {
+    document.activeElement?.blur();
+    closeAllModalsAndFocusChat();
+  } else {
+    cancelReply();
+    focusMessageInput();
+  }
+}
+
+const _POPUPS =
+  "#reaction-picker, #emoji-picker, #codeblock-picker, #schedule-menu, #reminder-menu, #msg-menu";
+
 function userInput(e) {
   const isInput = e.target.matches("input, textarea, select");
   // A dialog has the keyboard to itself, apart from Escape, which closes it.
@@ -1060,8 +1094,7 @@ function userInput(e) {
       exitVisualMode();
       return;
     }
-    document.activeElement?.blur();
-    closeAllModalsAndFocusChat();
+    _handleEscape();
   } else if (e.key === "?" && !isInput) {
     e.preventDefault();
     openHelp();
@@ -1090,7 +1123,7 @@ function focusChatContainer() {
   chatContainer.focus(); // focus the div
 }
 
-function closeAllModalsAndFocusChat() {
+function closeAllModalsAndFocusChat(focusChat = true) {
   // Each overlay goes through its own close function rather than hiding the
   // element here: that is what unwinds the shared focus stack in chat-modals.js
   // (and, for Account and Members, backs out of any armed confirmation).
@@ -1129,7 +1162,7 @@ function closeAllModalsAndFocusChat() {
     dmUsersInput.value = "";
   }
 
-  focusChatContainer();
+  if (focusChat) focusChatContainer();
 }
 
 function scrollIntoViewIfNeeded(el) {
@@ -1176,8 +1209,10 @@ function buildSearchQuery() {
     if (!Number.isNaN(t)) params.set("start", String(t / 1000));
   }
   if (searchEnd.value) {
-    const t = Date.parse(`${searchEnd.value}T00:00:00`);
-    if (!Number.isNaN(t)) params.set("end", String(t / 1000 + 86400));
+    // Up to the next midnight, which is not always 24 hours on.
+    const t = new Date(`${searchEnd.value}T00:00:00`);
+    t.setDate(t.getDate() + 1);
+    if (!Number.isNaN(t.getTime())) params.set("end", String(t / 1000));
   }
   return params;
 }

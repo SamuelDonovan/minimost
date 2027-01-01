@@ -124,7 +124,10 @@ const MSG_ACTIONS = new Map(
     "copy-code": (event, el) => copyCodeBlock(el),
     "copy-line": (event, el) => void copyLineLink(el),
     edit: (event, el, id) => startEdit(id),
-    jump: (event, el, id) => scrollToMsg(id),
+    jump: (event, el, id) =>
+      document.getElementById(`msg-${id}`)
+        ? scrollToMsg(id)
+        : void openMessageLink(id),
     "open-channel": (event, el) => switchChannel(el.dataset.channel),
     menu: (event, el, id) => openMsgMenu(id, event),
     react: (event, el, id) => openReactionPicker(id, event),
@@ -158,6 +161,16 @@ document.body.addEventListener(
 // "retention" swaps in the "file has expired" picture, "alt" the alt text.
 // Error events do not bubble, so this listens in the capture phase too.
 
+// Only a file that is gone has expired; a damaged one is still there to download.
+async function _explainMissingImage(img) {
+  const found = await fetch(img.src, { method: "HEAD" }).catch(() => null);
+  if (found?.status === 404) img.src = "/static/retention.png";
+  else
+    img.replaceWith(
+      "This picture can't be shown. Open it to download the file.",
+    );
+}
+
 document.addEventListener(
   "error",
   (event) => {
@@ -165,7 +178,7 @@ document.addEventListener(
     const fallback = img.dataset?.fallback;
     if (!fallback) return;
     delete img.dataset.fallback; // once only, should the stand-in fail as well
-    if (fallback === "retention") img.src = "/static/retention.png";
+    if (fallback === "retention") void _explainMissingImage(img);
     else if (fallback === "alt") img.replaceWith(img.alt);
   },
   true,

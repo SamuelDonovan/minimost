@@ -368,6 +368,10 @@ button[type="submit"]:disabled {
   gap: 4px;
 }
 
+.pw-reqs[hidden] {
+  display: none;
+}
+
 .pw-reqs li {
   color: var(--fg-faint);
 }

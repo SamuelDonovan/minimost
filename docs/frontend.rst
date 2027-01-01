@@ -360,7 +360,8 @@ custom items at the end of both the reaction and composer emoji pickers.
 
 * **In messages** a custom emoji is the text ``:name:``. ``formatText()`` turns
   known shortcodes into ``<img class="custom-emoji">`` as its last step,
-  skipping ``<code>`` and ``<a>`` contents, and ``isEmojiOnly()`` counts them
+  skipping ``<code>`` and ``<a>`` contents and codes inside a word or number
+  (``root:x:0:0``, ``10:49:45``), and ``isEmojiOnly()`` counts them
   so a message of only custom emoji is shown large.
 * **As reactions** the key is ``:name:``, which never collides with a built-in
   reaction name. ``reactionGlyphHtml()`` draws the image on the chip.
@@ -852,10 +853,13 @@ rule the server uses.
 
 While a send is on its way, ``sendInFlight`` holds its channel and
 ``applySendingState()`` shows a spinner and "Sending…" on the Send button.
-Further clicks on Send or presses of Enter are ignored until the server
-answers, so a slow upload (a large GIF, say) cannot be posted twice. The
-conversation's text box, attach button and previews are locked meanwhile, so
-what was sent is exactly what gets cleared on success. If the user switches
+A message of only text leaves the box at once, so the next one can be typed
+meanwhile; pressing Enter on it sends it as soon as the first is through. If the
+server refuses the first, ``putBack()`` returns it to the box, ahead of anything
+typed since. With attachments, further clicks on Send or presses of Enter are
+ignored until the server answers, so a slow upload (a large GIF, say) cannot be
+posted twice. The conversation's text box, attach button and previews are locked
+meanwhile, so what was sent is exactly what gets cleared on success. If the user switches
 to another conversation mid-send, that one stays editable, and the sent
 message is dropped from the old conversation's saved draft once the server
 confirms it.
@@ -1371,7 +1375,7 @@ answering a call and joining a channel's call also use.  The address bar stays o
 the link for as long as the call lasts, so a refresh offers the way back in.
 
 A link to this server's own ``/meet/`` in a message opens in the current tab, as
-a second tab would put the same person in the call twice; while a call is running
+a second tab would only move the call there; while a call is running
 the click is refused instead of dropping it.  Meeting links are not previewed.
 
 Voice Rooms

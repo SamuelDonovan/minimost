@@ -72,6 +72,7 @@ _PRIVATE_RANGES : re.Pattern
 """
 
 import datetime
+import http.client
 import json
 import re
 import ipaddress
@@ -390,27 +391,67 @@ def _resolves_to_public_ip(hostname):
         infos = socket.getaddrinfo(hostname, None)
     except Exception:
         return False
+    return bool(infos) and all(_is_public_ip(info[4][0]) for info in infos)
 
-    if not infos:
+
+def _is_public_ip(addr):
+    """Return True if *addr* is an address on the public internet."""
+    try:
+        ip = ipaddress.ip_address(addr)
+    except ValueError:
         return False
+    ip = getattr(ip, "ipv4_mapped", None) or ip
+    return ip.is_global and not (ip.is_multicast or ip.is_reserved)
 
-    for info in infos:
-        addr = info[4][0]
+
+def _connect_public(address, timeout=_TIMEOUT, source_address=None):
+    """Connect to *address*, looking its name up once and for all.
+
+    A name can resolve to a public address when it is checked and to
+    ``127.0.0.1`` a moment later (DNS rebinding). So the address connected to
+    is the very one that was checked.
+    """
+    host, port = address
+    error = None
+    for *_, target in socket.getaddrinfo(host, port, type=socket.SOCK_STREAM):
+        if not _is_public_ip(target[0]):
+            raise OSError("not a public address: {0}".format(host))
         try:
-            ip = ipaddress.ip_address(addr)
-        except ValueError:
-            return False
-        if (
-            ip.is_private
-            or ip.is_loopback
-            or ip.is_link_local
-            or ip.is_reserved
-            or ip.is_multicast
-            or ip.is_unspecified
-        ):
-            return False
+            return socket.create_connection(target[:2], timeout, source_address)
+        except OSError as exc:
+            error = exc
+    raise error or OSError("no address for {0}".format(host))
 
-    return True
+
+class _PublicHTTPConnection(http.client.HTTPConnection):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._create_connection = _connect_public
+
+
+class _PublicHTTPSConnection(http.client.HTTPSConnection):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._create_connection = _connect_public
+
+
+# A configured proxy is usually on the local network, and does its own lookups.
+def _proxied(req):
+    return req.has_proxy() or bool(getattr(req, "_tunnel_host", None))
+
+
+class _PublicHTTPHandler(urllib.request.HTTPHandler):
+    def http_open(self, req):
+        if _proxied(req):
+            return super().http_open(req)
+        return self.do_open(_PublicHTTPConnection, req)
+
+
+class _PublicHTTPSHandler(urllib.request.HTTPSHandler):
+    def https_open(self, req):
+        if _proxied(req):
+            return super().https_open(req)
+        return self.do_open(_PublicHTTPSConnection, req)
 
 
 class _SafeRedirectHandler(urllib.request.HTTPRedirectHandler):
@@ -460,7 +501,9 @@ def _add_token_header(req, url):
 # Opener that enforces the redirect allowlist above. Used instead of the bare
 # ``urllib.request.urlopen`` (which installs the default, unchecked redirect
 # handler) for every outbound preview fetch.
-_OPENER = urllib.request.build_opener(_SafeRedirectHandler)
+_OPENER = urllib.request.build_opener(
+    _SafeRedirectHandler, _PublicHTTPHandler, _PublicHTTPSHandler
+)
 
 
 def _fetch(url, max_bytes=65536):

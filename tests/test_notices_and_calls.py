@@ -70,9 +70,9 @@ def test_profiles_change_with_colour_photo_and_bio(app, alice):
     alice.post("/settings", json={"name_color": "#112233", "bio": "two"})
     assert current()["bio"] != first["bio"]
 
-    alice.post("/avatar", data={"avatar": (io.BytesIO(b"jpeg"), "a.jpg")})
+    alice.post("/avatar", data={"avatar": (io.BytesIO(b"\xff\xd8\xff one"), "a.jpg")})
     photo = current()["avatar"]
-    alice.post("/avatar", data={"avatar": (io.BytesIO(b"other"), "a.jpg")})
+    alice.post("/avatar", data={"avatar": (io.BytesIO(b"\xff\xd8\xff two"), "a.jpg")})
     assert photo and current()["avatar"] not in (None, photo)
 
 

@@ -89,10 +89,22 @@ describe("message controls", () => {
 });
 
 describe("images that fail to load", () => {
-  test("show the retention picture, once", () => {
+  const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  test("a file that is still there is damaged, not expired", async () => {
+    global.fetch = jest.fn(() => Promise.resolve({ status: 200 }));
+    $("chat").innerHTML = '<img src="/files/x.png" data-fallback="retention">';
+    $("chat").firstChild.dispatchEvent(new Event("error"));
+    await settled();
+    expect($("chat").textContent).toMatch(/can't be shown/);
+  });
+
+  test("show the retention picture, once", async () => {
+    global.fetch = jest.fn(() => Promise.resolve({ status: 404 }));
     $("chat").innerHTML = '<img src="/files/x.png" data-fallback="retention">';
     const img = $("chat").firstChild;
     img.dispatchEvent(new Event("error"));
+    await settled();
     expect(img.getAttribute("src")).toBe("/static/retention.png");
     expect(img.dataset.fallback).toBeUndefined();
   });

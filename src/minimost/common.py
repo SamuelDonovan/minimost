@@ -24,7 +24,9 @@ DB_DIR : pathlib.Path
 
 from pathlib import Path
 from typing import Optional
+import re
 import sqlite3
+import unicodedata
 import weakref
 
 from flask import g, has_app_context
@@ -49,6 +51,41 @@ def send_attachment(send_func, *args, name, **kwargs):
         return send_func(*args, download_name=name, **kwargs)
     except TypeError:
         return send_func(*args, attachment_filename=name, **kwargs)
+
+
+def clean_name(value) -> str:
+    """Return *value* as a name people can read, or ``""`` if it is not one.
+
+    Takes out control and formatting characters, which can turn the text around
+    or hide in it, and refuses what would show as nothing at all. The two
+    joiners stay: emoji and several scripts are written with them.
+    """
+    if not isinstance(value, str):
+        return ""
+    joiners = "\u200c\u200d"
+    text = "".join(
+        " " if c.isspace() else c
+        for c in value
+        if c.isspace() or c in joiners or unicodedata.category(c)[0] != "C"
+    )
+    # Letters and symbols that are drawn as empty space.
+    blank = "\u2800\u3164\u115f\u1160\uffa0"
+    if not any(unicodedata.category(c)[0] in "LNPS" and c not in blank for c in text):
+        return ""
+    return " ".join(text.split())
+
+
+def safe_filename(name: str) -> str:
+    """Return *name* with only letters, digits, marks and ``. _ -`` in it.
+
+    Like Werkzeug's ``secure_filename``, but in any alphabet: that one drops
+    everything that is not ASCII, and with it most of a Russian or Chinese name.
+    """
+    name = unicodedata.normalize("NFC", name.replace("\\", "/").split("/")[-1])
+    kept = "".join(
+        c if c in "._-" or unicodedata.category(c)[0] in "LMN" else "_" for c in name
+    )
+    return re.sub("_+", "_", kept).strip("._")
 
 
 def user_db_path(username: str) -> Path:

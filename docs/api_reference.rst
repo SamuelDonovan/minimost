@@ -952,7 +952,7 @@ Avatars
    :form avatar: Image file (``multipart/form-data``). Stored as-is as a
        ``.jpg`` (the client pre-resizes to 128 × 128 px).
    :status 200: Returns ``"ok"``; avatar saved.
-   :status 400: No file provided.
+   :status 400: No file provided, or it is not a picture.
    :status 413: File exceeds ``max_avatar_size_mb``.
 
 .. http:delete:: /avatar

@@ -187,7 +187,7 @@ recovered, and its username is retired (see the note below).
 
 Removes the user's login credentials, settings, and avatar, and additionally
 deletes every message they ever sent (and its reactions) from the shared message
-store. Private channels the user created are left intact (other members'
+store, along with the files attached to them. Private channels the user created are left intact (other members'
 messages are unaffected); only the deleted user's own messages are removed.
 
 .. note::

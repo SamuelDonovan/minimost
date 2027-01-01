@@ -458,11 +458,11 @@ uploads/ directory
 
 Stores all message file attachments. Two naming schemes are used:
 
-- **Images** (``jpg``, ``jpeg``, ``png``, ``gif``, ``webp``) are stored as
-  ``<uuid32hex><ext>`` (e.g. ``a3f1b2c4d5e6f7a8b9c0d1e2f3a4b5c6.jpg``).
-- **All other files** are stored as ``<uuid32hex>_<original_filename>`` (e.g.
+- Files are stored as ``<uuid32hex>_<original_filename>`` (e.g.
   ``a3f1b2c4d5e6f7a8b9c0d1e2f3a4b5c6_report.pdf``), preserving the original
-  name while still preventing collisions and path-traversal attacks.
+  name while still preventing collisions and path-traversal attacks. Letters of
+  every alphabet are kept; other characters become ``_``.
+- Images from older versions are ``<uuid32hex><ext>``, without a name.
 
 Files are automatically purged by a background thread that runs every 24 hours,
 using both age-based retention and a directory-wide size cap from

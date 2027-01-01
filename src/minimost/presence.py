@@ -251,7 +251,7 @@ def _init_tables():
     # and `last_seen_ts` is the in-call heartbeat — the state poll every client
     # already runs while it is on a call.  Between them they tell a participant
     # who is genuinely there from a row left behind by a browser that died.
-    for _column in ("invited_ts REAL", "last_seen_ts REAL"):
+    for _column in ("invited_ts REAL", "last_seen_ts REAL", "invited_by TEXT"):
         try:
             db.execute(f"ALTER TABLE call_participants ADD COLUMN {_column}")
         except sqlite3.OperationalError:

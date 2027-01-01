@@ -16,7 +16,8 @@ let _customEmojiListJson = "";
 
 // Same shape the server enforces (chat.CUSTOM_EMOJI_NAME_RE).
 const CUSTOM_EMOJI_NAME_RE = /^[a-z0-9]+(?:[_-][a-z0-9]+)*$/;
-const _CUSTOM_EMOJI_CODE_RE = /:([a-z0-9]+(?:[_-][a-z0-9]+)*):/g;
+const _CUSTOM_EMOJI_CODE_RE =
+  /:([a-z0-9]+(?:[_-][a-z0-9]+)*):(?![\p{L}\p{N}_])/gu;
 
 // Uploaded stills larger than this are scaled down before upload; they are
 // only ever drawn at text size.
@@ -117,21 +118,28 @@ function applyCustomEmojiImages(html) {
   return out;
 }
 
+// Whether the code at *at* is not part of a word or number: "root:x:0:0" and
+// "10:49:45" hold no emoji. (Safari only learned lookbehind in 2023.)
+function _standsAlone(text, at) {
+  return !/[\p{L}\p{N}_]$/u.test(text.slice(Math.max(0, at - 2), at));
+}
+
 // A custom emoji wins over a built-in of the same name: someone uploaded it
 // on purpose.
 function _replaceCustomEmojiCodes(text) {
-  return text.replace(
-    _CUSTOM_EMOJI_CODE_RE,
-    (code, name) => customEmojiImgHtml(name) || builtinEmojiFor(name) || code,
-  );
+  return text.replace(_CUSTOM_EMOJI_CODE_RE, (code, name, at) => {
+    if (!_standsAlone(text, at)) return code;
+    return customEmojiImgHtml(name) || builtinEmojiFor(name) || code;
+  });
 }
 
 // Remove every known `:name:` from plain text (used to spot emoji-only
 // messages, which are shown large).
 function stripCustomEmojiCodes(text) {
-  return text.replace(_CUSTOM_EMOJI_CODE_RE, (code, name) =>
-    customEmojis.has(name) || builtinEmojiFor(name) ? "" : code,
-  );
+  return text.replace(_CUSTOM_EMOJI_CODE_RE, (code, name, at) => {
+    const known = customEmojis.has(name) || builtinEmojiFor(name);
+    return known && _standsAlone(text, at) ? "" : code;
+  });
 }
 
 function _customPickerItem(e, className, onPick) {

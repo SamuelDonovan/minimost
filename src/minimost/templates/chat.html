@@ -1482,7 +1482,7 @@ function updateCharCount() {
 // "typing" event (chat-events.js).
 function applyTyping(users) {
             const el = document.getElementById("typing-indicator");
-            const hasUsers = users && users.length > 0;
+            const hasUsers = users?.length > 0 && channel !== MENTIONS_CHANNEL;
 
             if (!hasUsers) {
                 if (_typingShowing) {
@@ -1890,11 +1890,14 @@ let pendingFiles = [];
 // is still going is ignored rather than posting the message twice.
 let sendInFlight = null;
 
-// The composer for the conversation being sent from is locked until the
-// server answers, so what is on screen is exactly what was sent and can be
-// cleared on success. Other conversations stay editable.
+// Whether Enter was pressed on the next message before the last was through.
+let sendNext = false;
+
+// While attachments upload, the composer they are sent from is locked, so what
+// is on screen is exactly what was sent. A message of only text leaves the box
+// at once (see send()), and the next one can be typed straight away.
 function composerLocked() {
-    return sendInFlight !== null && sendInFlight.channel === channel;
+    return sendInFlight !== null && sendInFlight.locks && sendInFlight.channel === channel;
 }
 
 // Reflect sendInFlight in the UI: Send shows a spinner and "Sending…", and the
@@ -3833,7 +3836,10 @@ function clearSentDraft(sentChannel) {
 function send(sendAt = null) {
     // Already sending: ignore the extra click or Enter instead of posting the
     // same message a second time.
-    if (sendInFlight !== null) return;
+    if (sendInFlight !== null) {
+        sendNext = !sendAt && !composerLocked();
+        return;
+    }
 
     const text = msgBox.value.trim();
 
@@ -3876,7 +3882,13 @@ function send(sendAt = null) {
         return;
     }
 
-    sendInFlight = { channel: sentChannel };
+    // Typing goes on while a text is on its way, so it leaves the box now and
+    // comes back if the server will not have it.
+    const early = !message.files.length && !sendAt;
+    if (early) clearSentDraft(sentChannel);
+    const sent = () => { if (!early) clearSentDraft(sentChannel); };
+    const refused = () => { if (early) putBack(message); };
+    sendInFlight = { channel: sentChannel, locks: !early };
     applySendingState();
 
     fetch(`/${sendAt ? "schedule" : "send"}/${sentChannel}`, {
@@ -3886,14 +3898,18 @@ function send(sendAt = null) {
         if (r.redirected) {
             // The session ended and this is the login page, not an answer. The
             // text is kept as a draft and is back in the box after signing in.
+            refused();
             saveDraftNow();
             globalThis.location.assign("/login");
-        } else if (r.ok) {
+            return;
+        }
+        if (r.ok) {
             // The server cleared our typing row with the send; let the next
             // keystroke announce typing again straight away rather than
             // waiting out the throttle window.
             lastTypingSend = 0;
-            clearSentDraft(sentChannel);
+            sent();
+            globalThis.releaseMarkReadHold?.(sentChannel);
             if (!sendAt) globalThis.welcomeStepDone?.("hello");
             // Replying means the messages above have been read.
             if (!sendAt && channel === sentChannel && !markReadHeld()) setUnreadBoundary(null);
@@ -3903,7 +3919,10 @@ function send(sendAt = null) {
             } else {
                 fetchMessages();
             }
-        } else if (r.status === 413) {
+            return;
+        }
+        refused();
+        if (r.status === 413) {
             // Server rejected the message (too long, or a slipped-through paste).
             // Keep the text and say why, instead of the message just vanishing.
             updateCharCount();
@@ -3935,12 +3954,33 @@ function send(sendAt = null) {
             showToast("Couldn't schedule that. You appear to be offline. The message is still in the box.");
             return;
         }
-        clearSentDraft(sentChannel);
+        sent();
         queueUnsent(message);
     }).finally(() => {
         sendInFlight = null;
         applySendingState();
+        const again = sendNext && channel === sentChannel;
+        sendNext = false;
+        if (again) send();
     });
+}
+
+// Give back a message the server refused, ahead of anything typed since.
+function putBack({ channel: ch, text, replyId }) {
+    if (channel === ch) {
+        sendNext = false;
+        const typed = msgBox.value;
+        msgBox.value = typed ? `${text}\n${typed}` : text;
+        if (replyId !== null && currentReplyId === null) startReply(replyId);
+        updateCharCount();
+        updateSendState();
+        return;
+    }
+    const draft = channelDrafts.get(ch) ?? { text: "", files: [], replyId: null };
+    draft.text = draft.text ? `${text}\n${draft.text}` : text;
+    draft.replyId ??= replyId;
+    channelDrafts.set(ch, draft);
+    storeDraft(ch);
 }
 
 // Edit Messages
@@ -4223,7 +4263,8 @@ function startReply(msgId) {
             .then(data => {
                 if (!data) return;
                 quotedMsgCache[msgId] = data;
-                showReplyBanner(data);
+                // Cancelled, or another conversation opened, in the meantime.
+                if (currentReplyId === msgId) showReplyBanner(data);
             });
     }
     msgBox.focus();

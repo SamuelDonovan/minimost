@@ -546,6 +546,8 @@ function _emojiPickerItem(r) {
   search.addEventListener("keydown", function (e) {
     if (e.key === "Escape") {
       closeReactionPicker();
+      e.stopPropagation();
+      focusMessageInput();
     } else if (e.key === "Enter") {
       e.preventDefault();
       const first = Array.from(
@@ -712,10 +714,9 @@ let _emojiPickerOpener = null;
       const target = _emojiPickerTarget;
       closeEmojiPicker();
       // In a dialog, Escape backs out of the dropdown only, not the dialog.
-      if (target) {
-        e.stopPropagation();
-        target.focus();
-      }
+      e.stopPropagation();
+      if (target) target.focus();
+      else focusMessageInput();
     } else if (e.key === "Enter") {
       e.preventDefault();
       const first = Array.from(

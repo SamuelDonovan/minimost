@@ -31,7 +31,7 @@ from functools import wraps
 
 from flask import Blueprint, jsonify, request, session
 
-from . import auth, calls, chat, meetings, ratelimit
+from . import auth, calls, chat, common, meetings, ratelimit
 
 rooms_bp = Blueprint("rooms", __name__)
 
@@ -199,7 +199,7 @@ def join_room():
 
 def _clean_name(value):
     """Return ``(name, None)``, or ``(None, error)`` if it cannot be a name."""
-    name = " ".join(value.split()) if isinstance(value, str) else ""
+    name = common.clean_name(value)
     if not name:
         return None, "Give the room a name."
     if len(name) > MAX_ROOM_NAME_LEN:

@@ -97,6 +97,14 @@ def init_auth_db():
             session_epoch INTEGER NOT NULL DEFAULT 0
         )
     """)
+    try:
+        # Two sign-ups at the same moment could otherwise take "Ann" and "ann".
+        db.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_users_nocase"
+            " ON users (username COLLATE NOCASE)"
+        )
+    except sqlite3.IntegrityError:
+        pass  # two such accounts exist already
     db.execute("""
         CREATE TABLE IF NOT EXISTS password_history (
             username      TEXT NOT NULL,

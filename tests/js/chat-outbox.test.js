@@ -188,3 +188,15 @@ describe("with a second tab open", () => {
     expect(channelDrafts.has("random")).toBe(false);
   });
 });
+
+test("a file that changed since is an error, not a lost connection", async () => {
+  outbox = [];
+  global.fetch = jest.fn(() => Promise.reject(new TypeError("failed")));
+  const unreadable = {
+    name: "a.log",
+    slice: () => ({ arrayBuffer: () => Promise.reject(new Error("gone")) }),
+  };
+  queueUnsent(message("changed", { files: [unreadable] }));
+  await flushOutbox();
+  expect(outbox[0].error).toMatch(/Attach it again/);
+});

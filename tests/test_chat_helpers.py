@@ -214,7 +214,7 @@ def test_save_uploaded_files_names_an_unnameable_image():
     from unittest.mock import MagicMock
 
     f = MagicMock()
-    f.filename = "фото.png"
+    f.filename = "???.png"
     f.save = MagicMock()
     (name,) = chat_mod._save_uploaded_files([f])
     assert name[33:] == "image.png"

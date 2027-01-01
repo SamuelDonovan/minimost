@@ -159,7 +159,7 @@ def _format_duration(seconds: float) -> str:
     return f"{secs}s"
 
 
-def _post_call_notice(call, now: float) -> None:
+def _post_call_notice(call, now: float, declined: bool = False) -> None:
     """Leave a record of a finished call in the channel it happened in.
 
     A call used to vanish without trace: someone who missed the thirty-second
@@ -185,11 +185,13 @@ def _post_call_notice(call, now: float) -> None:
         answered = bool(call["answered_ts"])
         if answered:
             text = "Call ended · " + _format_duration(now - call["answered_ts"])
+        elif declined:
+            text = f"Call from {call['initiator']} was declined"
         else:
             text = f"Missed call from {call['initiator']}"
 
         init_messages_db()
-        post_notice(call["channel"], text, quiet=answered)
+        post_notice(call["channel"], text, quiet=answered or declined)
     except Exception:  # nosec B110 - a notice must never break a hang-up
         pass
 
@@ -258,7 +260,7 @@ def _finish_call(db, call_id: str, now: float, state: str = "ended") -> bool:
     ).fetchone()
     # A meeting or room has no channel in which anybody could read the notice.
     if call and not _is_open_call(call["channel"]):
-        _post_call_notice(call, now)
+        _post_call_notice(call, now, declined=state == "rejected")
     return True
 
 
@@ -378,7 +380,8 @@ def _participants_for_channel(channel: str) -> list:
     :rtype: list of str
     """
     if channel.startswith("dm:"):
-        return channel.split(":")[1:]
+        people = channel.split(":")[1:]
+        return people if people == sorted(set(people)) else []
     if channel.startswith("private:"):
         from .chat import get_private_channel_members
 
@@ -481,7 +484,7 @@ def incoming_calls():
     for the rest of the call's life.
 
     :returns: JSON array of call objects with ``call_id``, ``channel``,
-        ``initiator``, ``started_ts``, and ``title``, which names the meeting
+        ``initiator`` (for an invitation, who sent it), ``started_ts``, and ``title``, which names the meeting
         or private room for an invitation into one and is ``null`` otherwise.
     :rtype: flask.Response (application/json)
     """
@@ -491,7 +494,8 @@ def incoming_calls():
     db = _db()
     rows = db.execute(
         """
-        SELECT c.call_id, c.channel, c.initiator, c.started_ts,
+        SELECT c.call_id, c.channel, c.started_ts,
+               COALESCE(cp.invited_by, c.initiator) AS initiator,
                COALESCE(m.title, r.name) AS title
           FROM calls c
           JOIN call_participants cp ON c.call_id = cp.call_id
@@ -1021,6 +1025,11 @@ def invite_to_call(call_id):
                 _SQL_INVITE_PARTICIPANT,
                 (call_id, target, time.time()),
             )
+        db.execute(
+            "UPDATE call_participants SET invited_by = ?"
+            " WHERE call_id = ? AND username = ?",
+            (user, call_id, target),
+        )
         db.commit()
     finally:
         db.close()

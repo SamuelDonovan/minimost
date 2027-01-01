@@ -160,15 +160,17 @@ document.addEventListener("keydown", (e) => {
 // Opening a channel marks it read, and so does every message that arrives
 // while it is on screen, which would undo this at once. So once the user
 // marks something unread in the open channel, it is held unread until they
-// leave it: switchChannel() clears the hold, and coming back reads it as usual.
+// leave it or write in it: switchChannel() clears the hold, and coming back reads it as usual.
 let markReadHeldFor = null;
 
 function markReadHeld() {
   return markReadHeldFor !== null && markReadHeldFor === channel;
 }
 
-function releaseMarkReadHold() {
-  markReadHeldFor = null;
+// Leaving the channel ends the hold, and so does writing in it (*ch*): the
+// server takes that as having read everything above.
+function releaseMarkReadHold(ch = markReadHeldFor) {
+  if (ch === markReadHeldFor) markReadHeldFor = null;
 }
 
 async function markUnread(msgId) {

@@ -122,6 +122,21 @@ describe("applyCustomEmojiImages()", () => {
   });
 });
 
+describe("codes inside words and numbers", () => {
+  beforeEach(() => {
+    global.builtinEmojiFor = (n) => ({ x: "X", 49: "N", tada: "T" })[n];
+  });
+
+  test.each([
+    ["root:x:0:0", "root:x:0:0"],
+    ["10:49:45", "10:49:45"],
+    [":tada::tada:", "TT"],
+    ["(:tada:) :x:", "(T) X"],
+  ])("%s becomes %s", (text, shown) => {
+    expect(_replaceCustomEmojiCodes(text)).toBe(shown);
+  });
+});
+
 describe("stripCustomEmojiCodes()", () => {
   test("removes only known codes", () => {
     expect(stripCustomEmojiCodes(":blob::nope:")).toBe(":nope:");

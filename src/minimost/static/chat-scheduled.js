@@ -123,7 +123,20 @@ function placeScheduled() {
 
 // Entry point for the SSE `scheduled` event and every route's response.
 function applyScheduled(data) {
+  const failed = new Set(
+    scheduledMessages.filter((s) => s.error).map((s) => s.id),
+  );
   scheduledMessages = Array.isArray(data) ? data : [];
+  for (const s of scheduledMessages) {
+    if (s.error && !failed.has(s.id) && s.channel !== channel) {
+      showToast(
+        `A scheduled message was not sent: ${s.error}`,
+        "error",
+        15000,
+        () => switchChannel(s.channel),
+      );
+    }
+  }
   renderScheduled();
 }
 

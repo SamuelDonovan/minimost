@@ -434,6 +434,8 @@ def login():
     :returns: A rendered ``login.html`` template.
     :rtype: flask.Response
     """
+    if "user" in session:
+        return redirect("/")
     return render_template(_LOGIN_TEMPLATE, logged_out=request.args.get("logged_out"))
 
 
@@ -948,6 +950,8 @@ def signup():
     :returns: A rendered ``signup.html`` template.
     :rtype: flask.Response
     """
+    if "user" in session:
+        return redirect("/")
     return render_template(_SIGNUP_TEMPLATE)
 
 

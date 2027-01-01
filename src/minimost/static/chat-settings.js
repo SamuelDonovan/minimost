@@ -280,6 +280,10 @@ function _resizeImage(file, size, onDone) {
     ctx.drawImage(img, sx, sy, srcMin, srcMin, 0, 0, size, size);
     canvas.toBlob((blob) => onDone(blob), "image/jpeg", 0.88);
   };
+  img.onerror = () => {
+    URL.revokeObjectURL(url);
+    showToast(`"${file.name}" is not a picture that can be used here.`);
+  };
   img.src = url;
 }
 

@@ -5323,6 +5323,14 @@ a {
   text-align: center;
 }
 
+/* On a phone the card is as wide as the message list, so there is room below
+   the newest message for it. chat-calls.js keeps the height up to date. */
+@media (max-width: 600px) {
+  #chat {
+    padding-bottom: calc(10px + var(--call-dock-height, 0px));
+  }
+}
+
 /* ── Minimized dock ──────────────────────────────────────────────────────────
    The call collapses into a corner card so the channel stays usable while it
    runs.  Everything is the same DOM — only the box it lives in changes. */
@@ -5634,6 +5642,7 @@ a {
   min-width: 0;
 }
 .users-list-name {
+  overflow-wrap: anywhere;
   font-weight: 600;
   font-size: 0.95em;
 }
@@ -6608,7 +6617,7 @@ a {
 #palette-btn kbd {
   margin-left: auto;
   font-size: 11px;
-  color: var(--fg-dim);
+  color: var(--fg-muted);
 }
 @media (pointer: coarse) {
   #palette-btn kbd {
@@ -6861,7 +6870,7 @@ a {
 }
 #meeting-form {
   display: grid;
-  grid-template-columns: auto 1fr;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   gap: 10px 12px;
   margin-top: 14px;

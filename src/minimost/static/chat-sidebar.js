@@ -317,6 +317,36 @@ let currentPresence = "offline";
 // focused tab with nothing changing would vanish from everyone's view.
 const PRESENCE_HEARTBEAT_MS = 30_000;
 
+// What one tab tells the others: that it is going away, so that the one in use
+// can say the user is still here, and whether it is the one in front.
+const _tabs =
+  typeof BroadcastChannel === "undefined"
+    ? null
+    : new BroadcastChannel(`minimost-tabs-${CURRENT_USER}`);
+let _frontSeen = 0; // when another tab last said it was in front
+
+_tabs?.addEventListener("message", ({ data }) => {
+  if (data.front !== undefined) _frontSeen = data.front ? Date.now() : 0;
+  if (data.away && currentPresence === "active" && _tabVisible()) {
+    // After the other tab's own report, which would otherwise have the last word.
+    setTimeout(() => _postPresence(currentPresence), 400);
+  }
+});
+
+const _tabVisible = () => document.visibilityState === "visible";
+
+// Whether the user is looking at MiniMost in another tab. That tab repeats it
+// with its heartbeat, so one that crashed is not believed for long.
+function otherTabInFront() {
+  return Date.now() - _frontSeen < 2 * PRESENCE_HEARTBEAT_MS;
+}
+
+function _reportFront() {
+  _tabs?.postMessage({ front: pageActive() });
+}
+globalThis.addEventListener("focus", _reportFront);
+globalThis.addEventListener("blur", _reportFront);
+
 function sendPresence(state) {
   if (state === currentPresence) return;
   currentPresence = state;
@@ -344,11 +374,14 @@ function _postPresence(state, heartbeat = false) {
 // PRESENCE_TIMEOUT allows for.
 setInterval(() => {
   if (currentPresence !== "offline") _postPresence(currentPresence, true);
+  if (pageActive()) _reportFront();
 }, PRESENCE_HEARTBEAT_MS);
 
 // Report in as soon as the page loads, rather than waiting for the first
 // mouse move or key press.
-sendPresence(document.visibilityState === "visible" ? "active" : "hidden");
+sendPresence(_tabVisible() ? "active" : "hidden");
+if (_tabVisible()) _reportFront();
+else _tabs?.postMessage({ away: true });
 
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible") {
@@ -358,6 +391,7 @@ document.addEventListener("visibilitychange", () => {
     // browsers (especially on Windows) may cancel in-flight fetch requests
     // the moment the tab becomes invisible.
     currentPresence = "hidden";
+    _tabs?.postMessage({ away: true, front: false });
     navigator.sendBeacon(
       "/presence",
       new Blob([JSON.stringify({ state: "hidden" })], {
@@ -375,6 +409,7 @@ window.addEventListener("focus", () => {
 });
 
 window.addEventListener("pagehide", () => {
+  _tabs?.postMessage({ away: true, front: false });
   navigator.sendBeacon(
     "/presence",
     new Blob([JSON.stringify({ state: "offline" })], {
@@ -492,7 +527,7 @@ function pageActive() {
 // default is silence while the page is in front of them; the "notify while
 // active" setting opts out of that and alerts on everything.
 function alertsSuppressed() {
-  return pageActive() && !notifyWhenActive;
+  return (pageActive() || otherTabInFront()) && !notifyWhenActive;
 }
 
 // A message rendered into the channel the user is watching keeps counting as

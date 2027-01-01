@@ -8,6 +8,7 @@ const { loadScript } = require("./loadScript");
 beforeAll(() => {
   // Stub all functions defined in earlier files that chat-search.js references
   global.openModalStack = [];
+  global.currentReplyId = null;
   global.dmModal = document.getElementById("dm-modal");
   global.dmSuggestions = document.getElementById("dm-suggestions");
   global.dmUsersInput = document.getElementById("dm-users");
@@ -512,6 +513,16 @@ describe("userInput()", () => {
     userInput(makeEvent("Escape"));
     // closeAllModalsAndFocusChat is called — every overlay is dismissed
     expect(global.closeDmModal).toHaveBeenCalled();
+  });
+
+  test("Escape with nothing open cancels the reply", () => {
+    global.cancelReply = jest.fn();
+    global.focusMessageInput = jest.fn();
+    global.currentReplyId = 7;
+    userInput(makeEvent("Escape"));
+    global.currentReplyId = null;
+    expect(cancelReply).toHaveBeenCalled();
+    expect(focusMessageInput).toHaveBeenCalled();
   });
 
   test("? key opens help (not in an input)", () => {
