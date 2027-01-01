@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <a href="https://minimost.readthedocs.io/en/latest/overview.html#trailer"><b>▶ Watch the full trailer</b></a> (72 seconds, with sound)
+  <a href="https://minimost.readthedocs.io/en/latest/overview.html#trailer"><b>▶ Watch the full trailer</b></a> (76 seconds, with sound)
   &nbsp;·&nbsp; <a href="#quick-start"><b>Quick start</b></a>
   &nbsp;·&nbsp; <a href="https://minimost.readthedocs.io/en/latest/"><b>Documentation</b></a>
 </p>

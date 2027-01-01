@@ -25,7 +25,7 @@ Trailer
 
    <video controls preload="metadata" playsinline style="width:100%;border-radius:8px" poster="_static/minimost-trailer-poster.jpg">
      <source src="_static/minimost-trailer.mp4" type="video/mp4">
-     A 72-second tour of MiniMost.
+     A 76-second tour of MiniMost.
    </video>
 
 The conversations, people and company in it are made up. The app is not: every
