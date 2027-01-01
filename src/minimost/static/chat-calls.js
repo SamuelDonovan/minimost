@@ -2074,7 +2074,10 @@ function closeShareViewer() {
 
 // Clean up standalone share state when switching channels
 function _cleanupStandaloneShare() {
-  if (standaloneShareId) void _stopStandaloneShare();
+  if (standaloneShareId) {
+    void _stopStandaloneShare();
+    showToast("Your screen share ended when you left the conversation", "info");
+  }
   if (viewShareId) closeShareViewer();
   _currentRemoteShares = [];
   _currentRemoteShare = null;
@@ -2218,7 +2221,7 @@ async function _handleRingTimeout() {
 // a channel's call and joining a meeting differ only in how they got here.
 //
 // `seedId` is where the signal poll starts — see _startCallSignaling().
-async function _enterCall(callId, callChannel, seedId) {
+async function _enterCall(callId, callChannel, seedId, muted = false) {
   activeCallId = callId;
   activeCallChannel = callChannel;
   callState = "active";
@@ -2231,6 +2234,8 @@ async function _enterCall(callId, callChannel, seedId) {
     }
     openActiveCallUI();
     _syncMuteButtonForNoMic();
+    // Before anybody can be connected to, so nothing is heard first.
+    if (muted) toggleAudioMute();
     _startCallTimer();
     _startMicLevelMeter();
     _startSpeakingPoll();
@@ -2304,6 +2309,11 @@ function _cleanupCall() {
   void refreshActiveChannelCall();
   globalThis.renderRooms?.();
 }
+
+// Shrink a full-size call, which would cover a dialog opened over it.
+globalThis.moveCallAside = () => {
+  if (activeCallId && !callMinimized) toggleCallMinimized(true);
+};
 
 function toggleAudioMute() {
   if (!localStream) return;

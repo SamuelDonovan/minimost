@@ -943,6 +943,23 @@ function closeSidebar() {
   document.getElementById("sidebar").classList.remove("sidebar-open");
   document.getElementById("sidebar-backdrop").classList.remove("sidebar-open");
 }
+// The second row of the top bar on a phone. Hidden elsewhere, where the bar has
+// room for everything (styles.css).
+function _setTopbarMore(open) {
+  document.getElementById("topbar")?.classList.toggle("more-open", open);
+  document
+    .getElementById("topbar-more-btn")
+    ?.setAttribute("aria-expanded", String(open));
+}
+
+function toggleTopbarMore() {
+  const bar = document.getElementById("topbar");
+  closePopups();
+  _setTopbarMore(!bar.classList.contains("more-open"));
+}
+
+globalThis.closeTopbarMore = () => _setTopbarMore(false);
+
 function toggleSidebar() {
   document.getElementById("sidebar").classList.contains("sidebar-open")
     ? closeSidebar()

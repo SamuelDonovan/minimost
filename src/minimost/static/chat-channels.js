@@ -125,7 +125,8 @@ function _pickTypedMember() {
   return false;
 }
 
-document.getElementById("private-ch-create-btn").onclick = async () => {
+const privateChCreateBtn = document.getElementById("private-ch-create-btn");
+privateChCreateBtn.onclick = async () => {
   const name = pcDialog.noun ? _checkedPCName() : "";
   if (name === null || !_pickTypedMember()) return;
   if (!pcDialog.noun && !pcSelected.length) {
@@ -133,7 +134,13 @@ document.getElementById("private-ch-create-btn").onclick = async () => {
     privateChMembersInput.focus();
     return;
   }
-  await pcDialog.submit(name, pcSelected);
+  // A double click would otherwise create two.
+  privateChCreateBtn.disabled = true;
+  try {
+    await pcDialog.submit(name, pcSelected);
+  } finally {
+    privateChCreateBtn.disabled = false;
+  }
 };
 
 async function _createPrivateChannel(name, members) {

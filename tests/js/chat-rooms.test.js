@@ -70,17 +70,22 @@ test("shows each room and who is in it, and nothing without rooms", () => {
 test("joining enters the room's call, minimized", async () => {
   reply(true, { call_id: "c1", channel: "room:Lounge", last_signal_id: 4 });
   await joinRoom(LOUNGE);
-  expect(_enterCall).toHaveBeenCalledWith("c1", "room:Lounge", 4);
+  expect(_enterCall).toHaveBeenCalledWith("c1", "room:Lounge", 4, false);
   expect(toggleCallMinimized).toHaveBeenCalledWith(true);
 });
 
-test("another room is one click away", async () => {
+test("another room is one click away, and a muted microphone stays so", async () => {
+  global.audioMuted = true;
+  endCall.mockImplementationOnce(() => {
+    global.audioMuted = false; // as hanging up does
+    return Promise.resolve();
+  });
   global.activeCallId = "c1";
   global.activeCallChannel = "room:Lounge";
   reply(true, { call_id: "c2", channel: "room:Pairing", last_signal_id: 0 });
   await joinRoom(PAIRING);
   expect(endCall).toHaveBeenCalled();
-  expect(_enterCall).toHaveBeenCalled();
+  expect(_enterCall).toHaveBeenCalledWith("c2", "room:Pairing", 0, true);
 });
 
 test("the room you are in opens its panel instead", async () => {
@@ -126,7 +131,7 @@ describe("private rooms", () => {
     reply(true, { call_id: "c1", channel: CRIT.channel, last_signal_id: 0 });
     await joinRoom(CRIT);
     expect(fetch.mock.calls[0][0]).toBe("/rooms/private/7/join");
-    expect(_enterCall).toHaveBeenCalledWith("c1", CRIT.channel, 0);
+    expect(_enterCall).toHaveBeenCalledWith("c1", CRIT.channel, 0, false);
   });
 
   test("are created with a name and members", async () => {

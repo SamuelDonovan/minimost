@@ -11,6 +11,8 @@ beforeAll(() => {
 
   // Stubs needed by sidebar
   global.openCreatePrivateChannel = jest.fn();
+  global.closeAccount = () =>
+    closeModal(document.getElementById("account-modal"));
   global.bindPCTooltip = jest.fn();
   global.nativeNotifEnabled = false;
   global.notifMuted = false;

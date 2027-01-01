@@ -7,6 +7,7 @@ const { loadScript } = require("./loadScript");
 
 beforeAll(() => {
   // Stub all functions defined in earlier files that chat-search.js references
+  global.openModalStack = [];
   global.dmModal = document.getElementById("dm-modal");
   global.dmSuggestions = document.getElementById("dm-suggestions");
   global.dmUsersInput = document.getElementById("dm-users");
@@ -181,6 +182,41 @@ describe("formatText()", () => {
   });
   test("underline __text__", () => {
     expect(formatText("__hello__")).toContain("<u>hello</u>");
+  });
+  test.each([
+    "2 * 3 * 4 = 24",
+    "5*3 and 4*2",
+    "/usr/*/lib and /var/*/x",
+    "2**3 and 4**5",
+    "snake__case__name",
+  ])("leaves %s as it was typed", (text) => {
+    expect(formatText(text)).toBe(text);
+  });
+  test("code keeps its underscores and asterisks", () => {
+    expect(formatText("`__init__` and `a * b * c`")).toBe(
+      '<code class="msg-inline-code">__init__</code> and <code class="msg-inline-code">a * b * c</code>',
+    );
+  });
+  test("an address keeps its underscores, and bold around it works", () => {
+    const url = "https://example.com/src/__init__.py";
+    expect(formatText(url)).toContain(`<a href="${url}"`);
+    expect(formatText(`**${url}**`)).toMatch(
+      /^<strong><a href="https:\/\/example\.com\/src\/__init__\.py".*<\/a><\/strong>$/,
+    );
+  });
+  test("a quote or angle bracket after an address is not part of it", () => {
+    expect(formatText('"https://example.com/q"')).toContain(
+      '<a href="https://example.com/q"',
+    );
+    expect(formatText("<https://example.com/>")).toContain(
+      '<a href="https://example.com/"',
+    );
+  });
+  test("a one-line code block keeps its first word", () => {
+    expect(formatText("```hello world```")).toContain("hello world");
+    expect(formatText("```c++\nx\n```")).toContain(
+      '<span class="msg-code-lang">c++</span>',
+    );
   });
   test("strikethrough ~~text~~", () => {
     expect(formatText("~~hello~~")).toContain("<s>hello</s>");
@@ -481,6 +517,14 @@ describe("userInput()", () => {
     const e = makeEvent("?");
     userInput(e);
     expect(global.openHelp).toHaveBeenCalled();
+  });
+
+  test("shortcuts do nothing behind an open dialog", () => {
+    global.openHelp.mockClear();
+    openModalStack.push({ el: document.createElement("div") });
+    userInput(makeEvent("?"));
+    openModalStack.length = 0;
+    expect(global.openHelp).not.toHaveBeenCalled();
   });
 
   test("? key in input does NOT open help", () => {

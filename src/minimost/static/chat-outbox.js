@@ -30,20 +30,41 @@ function newClientMsgId() {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-function _storeOutbox() {
+// The queue is shared by every open tab. Each writes only its own changes into
+// it, *gone* being the id of a message just sent or cancelled.
+function _storeOutbox(gone = null) {
+  const mine = outbox
+    .filter((m) => !m.files.length)
+    .map(({ id, channel: ch, text, replyId, queuedAt, error }) => ({
+      id,
+      channel: ch,
+      text,
+      replyId,
+      queuedAt,
+      error,
+    }));
+  const ids = new Set([gone, ...mine.map((m) => m.id)]);
+  const others = readStored(_OUTBOX_KEY, []).filter((m) => !ids.has(m.id));
   writeStored(
     _OUTBOX_KEY,
-    outbox
-      .filter((m) => !m.files.length)
-      .map(({ id, channel: ch, text, replyId, queuedAt, error }) => ({
-        id,
-        channel: ch,
-        text,
-        replyId,
-        queuedAt,
-        error,
-      })),
+    [...others, ...mine].sort((a, b) => a.queuedAt - b.queuedAt),
   );
+}
+
+// Another tab changed the queue: take its additions, and drop what it sent or
+// cancelled. Two tabs sending the same message is harmless, since the server
+// posts an id only once.
+function _syncOutbox() {
+  const known = new Map(outbox.map((m) => [m.id, m]));
+  const stored = readStored(_OUTBOX_KEY, []).map((m) => {
+    const mine = known.get(m.id);
+    return mine ? Object.assign(mine, { error: m.error }) : { ...m, files: [] };
+  });
+  outbox = [...stored, ...outbox.filter((m) => m.files.length)].sort(
+    (a, b) => a.queuedAt - b.queuedAt,
+  );
+  renderOutbox();
+  _scheduleFlush();
 }
 
 function messageForm({ id, text, replyId, files }) {
@@ -67,8 +88,8 @@ function queueUnsent(message) {
   _scheduleFlush();
 }
 
-function _outboxChanged() {
-  _storeOutbox();
+function _outboxChanged(gone = null) {
+  _storeOutbox(gone);
   renderOutbox();
 }
 
@@ -98,7 +119,7 @@ async function _sendQueued(message) {
   } else {
     message.error = (await res.text()).trim() || "the server refused it";
   }
-  _outboxChanged();
+  _outboxChanged(res.ok ? message.id : null);
   return true;
 }
 
@@ -130,7 +151,7 @@ function discardUnsent(id) {
   const message = outbox.find((m) => m.id === id);
   if (!message) return;
   outbox = outbox.filter((m) => m !== message);
-  _outboxChanged();
+  _outboxChanged(id);
   if (message.text && message.channel === channel && !msgBox.value) {
     msgBox.value = message.text;
     updateSendState();
@@ -198,6 +219,9 @@ function placeOutbox() {
   }));
   if (outbox.length) void flushOutbox();
   addEventListener("online", () => void flushOutbox());
+  addEventListener("storage", (e) => {
+    if (e.key === _OUTBOX_KEY) _syncOutbox();
+  });
   addEventListener("beforeunload", (e) => {
     if (outbox.some((m) => m.files.length)) e.preventDefault();
   });

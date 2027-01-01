@@ -661,7 +661,7 @@ document
         el.style.setProperty("--name", applied);
     });
 
-    document.getElementById("account-modal").style.display = "none";
+    closeAccount();
   });
 
 // ── Account deletion ──────────────────────────────────────────────────────────

@@ -435,8 +435,9 @@ Create the socket directory::
         ssl_certificate     /etc/letsencrypt/live/chat.example.com/fullchain.pem;
         ssl_certificate_key /etc/letsencrypt/live/chat.example.com/privkey.pem;
 
-        # Match Flask's MAX_CONTENT_LENGTH (max_upload_size_mb, default 25 MiB)
-        client_max_body_size 25M;
+        # Match Flask's MAX_CONTENT_LENGTH: max_upload_size_mb (default 25 MiB)
+        # and one more for the text and the form around the files
+        client_max_body_size 26M;
 
         # Serve uploaded images directly (bypasses Gunicorn for static files)
         location /files/ {

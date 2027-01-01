@@ -1242,11 +1242,16 @@ def reset_password_post(token):
     now = time.time()
     new_hash = hash_password(password)
     db.execute(
-        "UPDATE users SET password_hash = ?, password_set_ts = ? WHERE username = ?",
+        "UPDATE users SET password_hash = ?, password_set_ts = ?,"
+        " failed_attempts = 0, lockout_until = NULL WHERE username = ?",
         (new_hash, now, username),
     )
     _record_password(db, username, new_hash, now, policy["history_count"])
-    db.execute("UPDATE password_reset_tokens SET used = 1 WHERE token = ?", (token,))
+    # Every link the account was sent, not just this one: another may be in the
+    # hands the account was just recovered from.
+    db.execute(
+        "UPDATE password_reset_tokens SET used = 1 WHERE username = ?", (username,)
+    )
     # A reset is a recovery: the account may be in someone else's hands, so end
     # every session it holds. The user logs in afresh with the new password.
     _bump_session_epoch(db, username)

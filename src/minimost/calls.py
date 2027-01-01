@@ -1350,8 +1350,7 @@ def start_screenshare():
     channel = data.get("channel", "").strip()
     if not channel:
         return jsonify({"error": _ERR_CHANNEL_REQUIRED}), 400
-    participants = _participants_for_channel(channel)
-    if participants and user not in participants:
+    if user not in _participants_for_channel(channel):
         return jsonify({"error": _ERR_ACCESS_DENIED}), 403
     now = time.time()
     share_id = str(uuid.uuid4())
@@ -1437,8 +1436,9 @@ def active_screenshares():
     channel = request.args.get("channel", "").strip()
     if not channel:
         return jsonify({"error": _ERR_CHANNEL_REQUIRED}), 400
-    participants = _participants_for_channel(channel)
-    if participants and user not in participants:
+    from .chat import is_valid_channel
+
+    if not is_valid_channel(channel, user):
         return jsonify({"error": _ERR_ACCESS_DENIED}), 403
     db = _db()
     rows = db.execute(
@@ -1513,8 +1513,7 @@ def send_share_signal(share_id):
             return jsonify({"error": _ERR_SHARE_NOT_FOUND}), 404
         if share["state"] != "active":
             return jsonify({"error": "share is not active"}), 409
-        participants = _participants_for_channel(share["channel"])
-        if participants and user not in participants:
+        if user not in _participants_for_channel(share["channel"]):
             return jsonify({"error": _ERR_ACCESS_DENIED}), 403
 
         db.execute(

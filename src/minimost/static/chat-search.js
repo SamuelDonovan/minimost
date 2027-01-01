@@ -307,8 +307,10 @@ globalThis.onclick = (e) => {
 // URL run inside a message body. `<` terminates the match so a link that
 // happens to sit at the end of a formatted span (**https://x/y**) doesn't
 // swallow the `</strong>` the formatting step just emitted. The
-// placeholders formatText() leaves for code blocks and links end it too.
-const _URL_REGEX = /(https?:\/\/|www\.)[^\s<\uE002-\uE005]+/gi;
+// placeholders formatText() leaves for code blocks and links end it too, and so
+// does an escaped quote or angle bracket, which no address contains.
+const _URL_REGEX =
+  /(https?:\/\/|www\.)(?:(?!&(?:quot|lt|gt);)[^\s<\uE002-\uE005])+/gi;
 
 // True when *url* ends in an HTML entity (`&amp;`, `&#39;`). The text has
 // already been escaped by the time we look at it, so the `;` closing an entity
@@ -322,10 +324,20 @@ function _endsWithEntity(url) {
 // URL ending in ")." — while a genuinely parenthesised path such as
 // .../Foo_(bar) keeps its balanced closing bracket.
 function _trimUrlPunctuation(url) {
-  while (url.length > 1 && !_endsWithEntity(url)) {
+  while (url.length > 1) {
+    // An escaped apostrophe closing a quoted address.
+    if (url.endsWith("&#39;")) {
+      url = url.slice(0, -"&#39;".length);
+      continue;
+    }
+    if (_endsWithEntity(url)) break;
     const last = url.at(-1);
-    if (".,:;!?".includes(last)) {
+    if (".,:;!?*~".includes(last)) {
       url = url.slice(0, -1);
+      continue;
+    }
+    if (url.endsWith("__")) {
+      url = url.slice(0, -2);
       continue;
     }
     const pairs = { ")": "(", "]": "[", "}": "{" };
@@ -425,11 +437,11 @@ function isMessageUrl(href) {
 //
 // One of this server's meeting links opens in the current tab: a second tab
 // would put the same person in the call twice, competing for its signals.
-function _linkifyEscaped(safe) {
+function _linkifyEscaped(safe, wrap = (html) => html) {
   return safe.replace(_URL_REGEX, (match) => {
     const url = _trimUrlPunctuation(match);
     const href = /^www\./i.test(url) ? `https://${url}` : url;
-    return _linkHtml(href, url) + match.slice(url.length);
+    return wrap(_linkHtml(href, url)) + match.slice(url.length);
   });
 }
 
@@ -457,51 +469,68 @@ function isEmojiOnly(text) {
   return t.replace(_EMOJI_SEQ, "").length === 0;
 }
 
+// A marker counts only where it hugs the words it is around. That leaves
+// "2 * 3 * 4", "5*3 and 4*2", "/usr/*/lib" and snake__case__names alone.
+const _EMPHASIS = [
+  ["strong", /(?<![\w*/])\*\*(?!\s)(.+?)(?<!\s)\*\*(?![\w*/])/gs],
+  ["u", /(?<!\w)__(?!\s)(.+?)(?<!\s)__(?!\w)/gs],
+  ["s", /~~(?!\s)(.+?)(?<!\s)~~/gs],
+  ["em", /(?<![\w*/])\*(?![\s*])(.+?)(?<!\s)\*(?![\w*/])/gs],
+];
+
 function _formatEmphasis(safe) {
-  safe = safe.replace(/\*\*(.+?)\*\*/gs, "<strong>$1</strong>");
-  safe = safe.replace(/__(.+?)__/gs, "<u>$1</u>");
-  safe = safe.replace(/~~(.+?)~~/gs, "<s>$1</s>");
-  return safe.replace(/\*(.+?)\*/gs, "<em>$1</em>");
+  return _EMPHASIS.reduce(
+    (text, [tag, marks]) => text.replace(marks, `<${tag}>$1</${tag}>`),
+    safe,
+  );
 }
 
-// [text](https://…), or a code span, which is matched only to step over it.
+// The same text without its emphasis markers, for one-line previews.
+function stripEmphasis(text) {
+  return _EMPHASIS.reduce((t, [, marks]) => t.replace(marks, "$1"), text);
+}
+
+// [text](https://…)
 // The address may hold brackets of its own, in pairs: /wiki/Orbit_(disambiguation)
-const _LINK_ADDRESS = String.raw`https?:\/\/[^\s()<>]+(?:\([^\s()<>]*\)[^\s()<>]*)*`;
+const _LINK_ADDRESS = String.raw`https?:\/\/[^\s()<>\uE002-\uE005]+(?:\([^\s()<>\uE002-\uE005]*\)[^\s()<>\uE002-\uE005]*)*`;
 const _TEXT_LINK_REGEX = new RegExp(
-  "`[^`\n]+`|" + String.raw`\[([^[\]\n]+)\]\((${_LINK_ADDRESS})\)`,
+  String.raw`\[([^[\]\n]+)\]\((${_LINK_ADDRESS})\)`,
   "gi",
 );
 
-// Inline formatting of already-escaped text: links with their own text, code
-// spans, emphasis, bare links and @mention pills, in that order.
+// Inline formatting of already-escaped text: code spans, links with their own
+// text, bare links, emphasis and @mention pills, in that order.
 function _formatInline(safe) {
-  // Set aside until the end, so nothing below rewrites the address.
-  const links = [];
-  safe = safe.replace(_TEXT_LINK_REGEX, (match, label, href) => {
-    // A label that is itself an address could claim to lead somewhere else.
-    if (!label || /https?:|www\./i.test(label)) return match;
-    links.push(_linkHtml(href, _formatEmphasis(label), ` title="${href}"`));
-    return `\uE004${links.length - 1}\uE005`;
-  });
+  // Code and links are set aside until the end, so that nothing after them
+  // rewrites what the code says or where the link goes.
+  const aside = [];
+  const setAside = (html) => `\uE004${aside.push(html) - 1}\uE005`;
+  const putBack = (html) =>
+    html.replace(/\uE004(\d+)\uE005/g, (_, i) =>
+      putBack(aside[Number(i)] ?? ""),
+    );
 
-  // Inline code
-  safe = safe.replace(
-    /`([^`\n]+)`/g,
-    '<code class="msg-inline-code">$1</code>',
+  safe = safe.replace(/`([^`\n]+)`/g, (_, code) =>
+    setAside(`<code class="msg-inline-code">${code}</code>`),
   );
 
-  // Text formatting
-  safe = _formatEmphasis(safe);
+  safe = safe.replace(_TEXT_LINK_REGEX, (match, label, href) => {
+    // A label that is itself an address could claim to lead somewhere else.
+    if (/https?:|www\./i.test(putBack(label))) return match;
+    return setAside(
+      _linkHtml(href, _formatEmphasis(label), ` title="${href}"`),
+    );
+  });
+  safe = _linkifyEscaped(safe, setAside);
 
-  // Links
-  safe = _linkifyEscaped(safe);
+  safe = _formatEmphasis(safe);
 
   // @mention pills (after links so URLs containing @ are left untouched)
   if (typeof applyMentionPills === "function") {
     safe = applyMentionPills(safe);
   }
   safe = _autoLink(safe);
-  return safe.replace(/\uE004(\d+)\uE005/g, (_, i) => links[Number(i)] ?? "");
+  return putBack(safe);
 }
 
 // Line-level markdown, matched against escaped text (so ">" is "&gt;"):
@@ -690,8 +719,8 @@ function formatText(text) {
   // element doesn't double up with the pre-wrap newline character.
   const blocks = [];
   let s = text.replace(
-    /\n?```(\w*)\n?([\s\S]{0,50000}?)```\n?/g,
-    (_, lang, code) => {
+    /\n?```(?:([\w+#.-]*)[ \t]*\n)?([\s\S]{0,50000}?)```\n?/g,
+    (_, lang = "", code) => {
       const idx = blocks.length;
       blocks.push({ lang: lang.trim(), code });
       return `\uE002${idx}\uE003`;
@@ -830,6 +859,12 @@ function _visualMoveUp() {
   _visualSelectMsg(msgs[idx - 1].id.replace("msg-", ""));
 }
 
+// Only the message box and an open edit take formatting. In a search or
+// password field the markers would just be typed into it.
+function _takesFormatting(el) {
+  return el.id === "msg" || el.classList.contains("edit-input");
+}
+
 function _handleCtrlKey(e, isInput) {
   if (!isInput) {
     const items = Array.from(
@@ -844,6 +879,7 @@ function _handleCtrlKey(e, isInput) {
     }
     return;
   }
+  if (!_takesFormatting(e.target)) return;
   if (e.key === "b") {
     e.preventDefault();
     wrapSelection(e.target, "**");
@@ -1014,7 +1050,9 @@ function _handleVimKey(e) {
 }
 
 function userInput(e) {
-  const isInput = e.target.matches("input, textarea");
+  const isInput = e.target.matches("input, textarea, select");
+  // A dialog has the keyboard to itself, apart from Escape, which closes it.
+  if (openModalStack.length && e.key !== "Escape") return;
 
   if (e.key === "Escape") {
     if (visualMode) {
@@ -1184,9 +1222,12 @@ function _renderSearchResults(data, q) {
   });
 }
 
-// Live search — re-runs whenever the keyword or any filter changes.
+// Live search — re-runs whenever the keyword or any filter changes. Answers can
+// overtake each other, so only the one to the latest question is shown.
+let _searchNo = 0;
 const runSearch = debounce(() => {
   const params = buildSearchQuery();
+  const no = ++_searchNo;
   if ([...params.keys()].length === 0) {
     searchResults.innerHTML = "";
     return;
@@ -1194,7 +1235,13 @@ const runSearch = debounce(() => {
   const q = searchInput.value.trim();
   void fetch(`/search_messages?${params.toString()}`)
     .then((r) => r.json())
-    .then((data) => _renderSearchResults(data, q));
+    .then((data) => {
+      if (no === _searchNo) _renderSearchResults(data, q);
+    })
+    .catch(() => {
+      if (no !== _searchNo) return;
+      searchResults.innerHTML = `<div class="search-empty">Couldn't search. Check your connection and try again.</div>`;
+    });
 }, 250);
 
 searchInput.addEventListener("input", runSearch);

@@ -242,6 +242,9 @@ MAX_MESSAGE_LEN = 10000
 # ``[A-Za-z0-9_-]`` rule enforced at signup (see auth._USERNAME_RE).
 _MENTION_RE = re.compile(r"(?<![\w@/])@([A-Za-z0-9_-]+)")
 
+# Code, fenced or inline. An ``@name`` in it is a decorator or an address.
+_CODE_RE = re.compile(r"```.*?```|`[^`\n]+`", re.DOTALL)
+
 # Reserved keyword: ``@everyone`` mentions the whole channel.  Stored as a
 # sentinel in the ``mentions`` column instead of expanding to the (possibly
 # large, possibly stale) member list.  Usernames can never collide with it
@@ -257,7 +260,8 @@ def extract_mentions(text: str, channel: str) -> List[str]:
     """Return the channel members that are ``@``-mentioned in *text*.
 
     Parses every ``@name`` token out of *text* and keeps only those that
-    resolve (case-insensitively) to an actual member of *channel*.  The
+    resolve (case-insensitively) to an actual member of *channel*, leaving out
+    any inside code.  The
     returned usernames use their canonical (stored) casing, in channel
     membership order.  Returns ``[]`` when *text* is empty or contains no
     valid mentions.
@@ -277,7 +281,7 @@ def extract_mentions(text: str, channel: str) -> List[str]:
     """
     if not text:
         return []
-    found = {name.lower() for name in _MENTION_RE.findall(text)}
+    found = {name.lower() for name in _MENTION_RE.findall(_CODE_RE.sub(" ", text))}
     if not found:
         return []
     if found & CHANNEL_MENTION_KEYWORDS:
@@ -890,6 +894,9 @@ def unread_count():
     user = session["user"]
     db = get_db()
 
+    # A conversation the user closed is left out until something newer arrives,
+    # the same test dms() lists them by: a count nobody can open is no use.
+    #
     # The DM prefix is matched as a range rather than ``channel LIKE 'dm:%'``.
     # SQLite's LIKE is case-insensitive for ASCII by default, so it cannot use
     # the BINARY-collated idx_messages_channel_ts and the planner falls back to
@@ -912,8 +919,15 @@ def unread_count():
              OR m.channel LIKE 'dm:%:' || ? ESCAPE '\\'
              OR m.channel LIKE 'dm:%:' || ? || ':%' ESCAPE '\\'
           )
+          AND NOT EXISTS (
+                SELECT 1 FROM dm_hidden dh
+                WHERE dh.user = ? AND dh.channel = m.channel
+                  AND dh.hidden_ts >= (
+                        SELECT MAX(ts) FROM messages WHERE channel = m.channel
+                  )
+          )
     """,
-        (user, user, *([_like_literal(user)] * 3)),
+        (user, user, *([_like_literal(user)] * 3), user),
     ).fetchone()
 
     count = row["unread"]
@@ -2298,6 +2312,15 @@ def post_welcome_message(new_user: str) -> None:
     post_notice(channel, content)
 
 
+def _unix_newlines(text: str) -> str:
+    """Return *text* with every line break as a single ``\\n``.
+
+    Browsers submit a form's line breaks as two characters, which counted
+    against the length limit and refused long messages the composer had allowed.
+    """
+    return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
 def read_outgoing(channel, sender):
     """Validate the composer form in the current request and save its files.
 
@@ -2320,7 +2343,7 @@ def read_outgoing(channel, sender):
         names = html.escape(", ".join(missing))
         return None, ("no account named {0}".format(names), 400)
 
-    text = (request.form.get("text") or "").rstrip()
+    text = _unix_newlines(request.form.get("text") or "").rstrip()
     if len(text) > MAX_MESSAGE_LEN:
         return None, (f"message too long (max {MAX_MESSAGE_LEN} characters)", 413)
     reply_to_id_raw = request.form.get("reply_to_id")
@@ -2837,6 +2860,13 @@ def search_messages():
         clauses.append("m.ts < ?")
         params.append(end_ts)
 
+    # Hide private-channel backlog from members who joined later. Done in the
+    # query, before its LIMIT: dropped afterwards, hidden matches used up the
+    # fifty places and left older ones the user may see out of the results.
+    for name, start in history_starts.items():
+        clauses.append("NOT (m.channel = ? AND m.ts < ?)")
+        params.extend((name, start))
+
     sql, params = _compose_search_sql(query, clauses, params)
 
     db = get_db()
@@ -2846,15 +2876,6 @@ def search_messages():
     cur = db.execute(sql, params)  # codeql[py/sql-injection]
     results = [dict(r) for r in cur.fetchall()]
     db.close()
-
-    # Hide private-channel backlog from members who joined later.
-    if history_starts:
-        results = [
-            r
-            for r in results
-            if r["channel"] not in history_starts
-            or r["ts"] >= history_starts[r["channel"]]
-        ]
 
     return jsonify(results)
 
@@ -2893,7 +2914,7 @@ def edit(msg_id):
         current user or does not exist.
     """
     editor = session["user"]
-    new_text = request.form.get("text", "").strip()
+    new_text = _unix_newlines(request.form.get("text", "")).strip()
     if not new_text:
         return "empty", 400
     if len(new_text) > MAX_MESSAGE_LEN:
@@ -3476,6 +3497,10 @@ VALID_REACTIONS = {
 }
 
 
+# The disk allows 255 bytes, and the id in front of the name takes 33.
+MAX_STORED_NAME_LEN = 200
+
+
 def _save_uploaded_files(files) -> List[str]:
     """Save uploaded files of any type, returning their stored filenames.
 
@@ -3498,6 +3523,9 @@ def _save_uploaded_files(files) -> List[str]:
         safe = _secure_filename(f.filename)
         if not safe or os.path.splitext(safe)[1].lower() != ext:
             safe = f"{fallback}{ext}"
+        if len(safe) > MAX_STORED_NAME_LEN:
+            keep = ext if len(ext) <= 20 else ""
+            safe = safe[: MAX_STORED_NAME_LEN - len(keep)] + keep
         filename = f"{uid}_{safe}"
         f.save(UPLOAD_DIR / filename)
         filenames.append(filename)
@@ -3975,7 +4003,9 @@ def pin(msg_id):
         # Count before inserting. Checked only on the pin path so that a channel
         # sitting at the cap can still be unpinned back down to size.
         count = db.execute(
-            "SELECT COUNT(*) FROM pins WHERE channel = ?", (channel,)
+            "SELECT COUNT(*) FROM pins p JOIN messages m ON m.id = p.message_id "
+            "WHERE p.channel = ? AND m.deleted = 0",
+            (channel,),
         ).fetchone()[0]
         if count >= MAX_PINS_PER_CHANNEL:
             db.close()
@@ -4670,7 +4700,7 @@ def list_private_channels():
     pdb = _get_private_db()
     rows = pdb.execute(
         """
-        SELECT pc.id, pc.name
+        SELECT pc.id, pc.name, pcm.history_start_ts
         FROM private_channels pc
         JOIN private_channel_members pcm ON pc.id = pcm.channel_id
         WHERE pcm.username = ?
@@ -4699,20 +4729,22 @@ def list_private_channels():
     for m in member_rows:
         members_by_channel.setdefault(m["channel_id"], []).append(m["username"])
 
-    # Unread counts for all of the user's private channels in one grouped query
-    # rather than a COUNT per channel.
-    channel_names = [f"{PRIVATE_CHANNEL_PREFIX}{cid}" for cid in channel_ids]
+    # Counted from when the user joined: what came before is not theirs to read,
+    # so it must not show up as unread either.
     db = get_db()
-    count_rows = db.execute(
-        f"SELECT m.channel AS channel, COUNT(*) AS c FROM messages m "  # nosec B608
-        "LEFT JOIN read_state r ON r.user = ? AND r.channel = m.channel "
-        f"WHERE m.channel IN ({placeholders}) AND m.sender != ? AND m.deleted = 0 "
-        "AND m.ts > COALESCE(r.last_read_ts, 0) "
-        "GROUP BY m.channel",
-        (user, *channel_names, user),
-    ).fetchall()
+    unread_by_channel = {}
+    for row in rows:
+        name = f"{PRIVATE_CHANNEL_PREFIX}{row['id']}"
+        unread_by_channel[name] = db.execute(
+            "SELECT COUNT(*) FROM messages "
+            "WHERE channel = ? AND ts >= ? "
+            "  AND ts > COALESCE("
+            "        (SELECT last_read_ts FROM read_state"
+            "          WHERE user = ? AND channel = ?), 0) "
+            "  AND sender != ? AND deleted = 0",
+            (name, row["history_start_ts"] or 0, user, name, user),
+        ).fetchone()[0]
     db.close()
-    unread_by_channel = {r["channel"]: r["c"] for r in count_rows}
 
     result = [
         {

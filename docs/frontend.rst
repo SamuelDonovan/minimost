@@ -233,7 +233,9 @@ visible.
 Text Formatting
 ---------------
 
-``formatText(text)`` converts a subset of Markdown to HTML:
+``formatText(text)`` converts a subset of Markdown to HTML. A marker counts only where
+it hugs the words it is around, so ``2 * 3 * 4`` and ``/usr/*/lib`` stay as they
+are, and nothing inside code or an address is changed:
 
 .. list-table::
    :header-rows: 1
@@ -854,6 +856,13 @@ to another conversation mid-send, that one stays editable, and the sent
 message is dropped from the old conversation's saved draft once the server
 confirms it.
 
+Top Bar on Phones
+-----------------
+
+Below 600 px the bar keeps the menu, name, bell, call, search and account. The
+**More** button (``toggleTopbarMore()``) opens a second row with the members,
+pins, bookmarks, screen sharing and renaming. Switching conversation closes it.
+
 Drafts
 ------
 
@@ -867,6 +876,13 @@ exists.
 The keys include the username, and ``forgetDrafts()`` removes them on sign-out,
 when the session is revoked and when the account is deleted, so the next person
 at a shared computer does not find them.
+
+``localStorage`` is shared by every open tab. ``syncStoredDraft()`` takes over what
+another tab stored when a conversation is opened, and a tab stores its box only
+after the text in it has changed, so an idle tab does not erase a draft.
+
+An edit that is open when its conversation is left is kept in ``keptEdits`` and
+opens again with the message. It does not survive a reload.
 
 Unsent Messages
 ---------------
@@ -886,6 +902,8 @@ written.
 * If the server refuses a message, the reason is shown and nothing is retried.
 * Scheduled messages are not queued: their time may pass before the connection
   is back.
+* All tabs share the queue and follow each other's changes through the
+  ``storage`` event, so a message cancelled in one is not sent by another.
 
 New Messages Line
 -----------------

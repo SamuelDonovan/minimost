@@ -136,6 +136,8 @@ async function joinRoom(room) {
 
   _joiningRoom = true;
   try {
+    // Hanging up forgets the mute, and arriving live would be a surprise.
+    const muted = Boolean(activeCallId) && audioMuted;
     if (activeCallId) await endCall();
     const data = room.members
       ? await _postRoom(`/rooms/private/${room.id}/join`, {})
@@ -145,7 +147,7 @@ async function joinRoom(room) {
       return;
     }
     closeSidebar();
-    await _enterCall(data.call_id, data.channel, data.last_signal_id);
+    await _enterCall(data.call_id, data.channel, data.last_signal_id, muted);
     // People sit in a room while they work, so it starts out of the way.
     if (activeCallId) toggleCallMinimized(true);
     renderRooms();

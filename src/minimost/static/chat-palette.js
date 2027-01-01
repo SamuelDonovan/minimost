@@ -151,7 +151,11 @@ function _paletteRow(item, idx) {
   kind.textContent = item.unread ? `${item.unread} unread` : item.kind;
   row.append(label, kind);
   row.addEventListener("mousemove", () => _highlightPalette(idx));
-  row.addEventListener("click", () => _runPalette(idx));
+  row.addEventListener("click", (e) => {
+    // The page closes open panels on any click, including the one this opens.
+    e.stopPropagation();
+    _runPalette(idx);
+  });
   return row;
 }
 
@@ -187,6 +191,8 @@ function openPalette() {
     closePalette();
     return;
   }
+  closePopups();
+  globalThis.moveCallAside?.();
   // Another dialog would be left open behind wherever this leads.
   if (openModalStack.length) closeAllModalsAndFocusChat();
   paletteInput.value = "";

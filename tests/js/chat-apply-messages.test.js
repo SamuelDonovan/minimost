@@ -91,3 +91,42 @@ test.each([
   expect(state.renderQuotedBlock).toHaveBeenCalledWith("quoted-101", changed);
   expect(state.showReplyBanner).toHaveBeenCalledWith(changed);
 });
+
+describe("an edit left open when switching conversation", () => {
+  const edit = (id, raw, typed) => {
+    document.getElementById("chat").innerHTML =
+      `<div id="msg-text-${id}"><textarea id="edit-input-${id}" class="edit-input"></textarea></div>`;
+    document.getElementById(`msg-text-${id}`).dataset.raw = raw;
+    document.getElementById(`edit-input-${id}`).value = typed;
+  };
+  let kept;
+  let startEdit;
+  let fns;
+
+  beforeEach(() => {
+    kept = new Map();
+    startEdit = jest.fn();
+    fns = load(["keepOpenEdits", "reopenKeptEdits"], {
+      keptEdits: kept,
+      startEdit,
+    });
+  });
+
+  test("opens again with what was typed, once its message is back", () => {
+    edit(7, "before", "after");
+    fns.keepOpenEdits();
+    document.getElementById("chat").innerHTML = "";
+    fns.reopenKeptEdits();
+    expect(startEdit).not.toHaveBeenCalled();
+    document.getElementById("chat").innerHTML = '<div id="msg-text-7"></div>';
+    fns.reopenKeptEdits();
+    expect(startEdit).toHaveBeenCalledWith(7, "after");
+    expect(kept.size).toBe(0);
+  });
+
+  test("is let go if nothing was changed", () => {
+    edit(7, "same", "same");
+    fns.keepOpenEdits();
+    expect(kept.size).toBe(0);
+  });
+});

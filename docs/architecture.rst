@@ -43,7 +43,8 @@ The factory is responsible for:
 
 1. Generating or loading the ``secret.key`` (session signing key).
 2. Setting the upload-size limit (``MAX_CONTENT_LENGTH``) from
-   ``max_upload_size_mb`` in ``settings.json`` (default 25 MiB).
+   ``max_upload_size_mb`` in ``settings.json`` (default 25 MiB), plus one for
+   the text and the form around the files.
 3. Injecting the version string into the Jinja2 context.
 4. Registering the Blueprints:
 

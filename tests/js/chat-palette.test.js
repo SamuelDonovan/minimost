@@ -36,6 +36,7 @@ beforeAll(() => {
   Object.assign(global, {
     MENTIONS_CHANNEL: "__mentions__",
     openModalStack: [],
+    closePopups: jest.fn(),
     allUsers: ["alice", "bob", "carol"],
     voiceRooms: [{ name: "Lounge", channel: "room:Lounge", participants: [] }],
     recentChannels: () => ["general", "dm:alice:bob"],

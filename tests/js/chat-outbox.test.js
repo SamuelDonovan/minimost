@@ -141,3 +141,50 @@ describe("outbox", () => {
     expect(localStorage.getItem(OUTBOX)).toBeNull();
   });
 });
+
+describe("with a second tab open", () => {
+  const elsewhere = (list) => {
+    localStorage.setItem(OUTBOX, JSON.stringify(list));
+    dispatchEvent(new StorageEvent("storage", { key: OUTBOX }));
+  };
+  const waiting = (id, queuedAt) =>
+    message(id, { queuedAt, error: null, files: undefined });
+
+  beforeEach(() => {
+    globalThis.fetch = jest.fn(() => Promise.reject(new Error("offline")));
+    globalThis.outbox = [];
+    localStorage.removeItem(OUTBOX);
+  });
+
+  test("its messages are kept when this one stores its own", () => {
+    localStorage.setItem(OUTBOX, JSON.stringify([waiting("theirs", 1)]));
+    queueUnsent(message("mine"));
+    expect(stored(OUTBOX).map((m) => m.id)).toEqual(["theirs", "mine"]);
+  });
+
+  test("what it cancels is not sent from here", () => {
+    queueUnsent(message("mine"));
+    elsewhere([]);
+    expect(outbox).toEqual([]);
+  });
+
+  test("messages with attachments stay, as they are only known here", () => {
+    queueUnsent(message("file", { files: [new File(["x"], "a.txt")] }));
+    elsewhere([waiting("theirs", 1)]);
+    expect(outbox.map((m) => m.id)).toEqual(["theirs", "file"]);
+  });
+
+  test("its draft is taken over, and so is its clearing one", () => {
+    channelDrafts.set("random", { text: "old", files: [], replyId: null });
+    writeStored(DRAFTS, { random: { text: "newer", replyId: 2 } });
+    syncStoredDraft("random");
+    expect(channelDrafts.get("random")).toEqual({
+      text: "newer",
+      files: [],
+      replyId: 2,
+    });
+    writeStored(DRAFTS, {});
+    syncStoredDraft("random");
+    expect(channelDrafts.has("random")).toBe(false);
+  });
+});

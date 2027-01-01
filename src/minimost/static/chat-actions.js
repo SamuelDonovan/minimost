@@ -94,6 +94,7 @@ const CLICK_ACTIONS = new Map(
     toggleScreenShare: () => toggleScreenShare(),
     toggleShareViewerFullscreen: () => toggleShareViewerFullscreen(),
     toggleSidebar: () => toggleSidebar(),
+    toggleTopbarMore: () => toggleTopbarMore(),
     toggleStandaloneScreenShare: () => toggleStandaloneScreenShare(),
   }),
 );

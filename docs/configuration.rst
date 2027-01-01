@@ -142,6 +142,7 @@ content. The two are independent, so you can cap by age, by size, or both.
 ``max_upload_size_mb``
     Maximum size in megabytes allowed for a single file attachment uploaded
     via the message input. Applies to all file types. Defaults to ``25``.
+    The attachments of one message may not add up to more than this either.
     The server enforces this limit per file and returns ``413`` if it is
     exceeded; the browser also warns the user before attempting the upload.
     Changes require a **server restart** to take effect.

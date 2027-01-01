@@ -110,7 +110,8 @@ is a 256-bit cryptographically random value produced by
 :func:`python:secrets.token_urlsafe`. Tokens are:
 
 - **Single-use** — marked ``used = 1`` in ``auth.db`` immediately after the
-  password is changed; any replay attempt is rejected.
+  password is changed; any replay attempt is rejected. Any other links the
+  account was sent are ended with it, and so is a lockout.
 - **Time-limited** — expire after a configurable duration (default: 60 minutes).
 - **Out-of-band** — the URL is printed to the administrator's terminal and never
   transmitted by MiniMost itself; the administrator shares it through a separate

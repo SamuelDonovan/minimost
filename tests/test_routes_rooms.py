@@ -76,9 +76,13 @@ def test_joining_rings_nobody(people):
     assert not bob.get("/calls/incoming").get_json()
 
 
-@pytest.mark.parametrize("body", [{"name": "Attic"}, {}, [], None])
+@pytest.mark.parametrize("body", [{"name": "Attic"}, {}, None])
 def test_unknown_rooms_are_not_found(people, body):
     assert people("alice").post("/rooms/join", json=body).status_code == 404
+
+
+def test_a_body_that_is_not_an_object_is_a_bad_request(people):
+    assert people("alice").post("/rooms/join", json=[]).status_code == 400
 
 
 def test_a_full_room_admits_nobody_else(people, settings):

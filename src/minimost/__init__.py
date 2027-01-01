@@ -424,6 +424,18 @@ def _enforce_session_epoch():
     return auth_mod.redirect_to_login()
 
 
+def _require_json_object():
+    """Refuse a JSON body that is not an object.
+
+    Every endpoint reads named fields from one; a list or a bare number made
+    each of them fail with a server error.
+    """
+    if request.is_json and request.content_length:
+        data = request.get_json(silent=True)
+        if data is not None and not isinstance(data, dict):
+            abort(400)
+
+
 def _enforce_csrf():
     # Only validate on state-changing methods and only when CSRF is enabled.
     if not current_app.config.get("CSRF_ENABLED", True):
@@ -701,7 +713,9 @@ def create_app():
     _upload_mb = _max_upload_size_mb()
     _avatar_mb = _max_avatar_size_mb()
     _stun = _stun_port()
-    app.config["MAX_CONTENT_LENGTH"] = _upload_mb * 1024 * 1024
+    # A megabyte more than the files may be: the text and the form around them
+    # count too, and a file of exactly the allowed size was refused.
+    app.config["MAX_CONTENT_LENGTH"] = (_upload_mb + 1) * 1024 * 1024
 
     # Session-cookie hardening. SameSite=Lax stops the cookie riding along on
     # cross-site POSTs, which is the real defence behind the chat/calls/presence
@@ -751,6 +765,7 @@ def create_app():
     app.before_request(_enforce_idle_timeout)
     app.before_request(_enforce_session_epoch)
     app.before_request(_enforce_csrf)
+    app.before_request(_require_json_object)
     app.after_request(_audit_access_denied)
     app.after_request(_security_headers)
     app.after_request(_signal_state_change)

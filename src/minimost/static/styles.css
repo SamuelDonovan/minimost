@@ -479,6 +479,9 @@ select {
 #topbar-channel > #vim-mode-indicator {
   order: 7;
 }
+#topbar-more-btn {
+  display: none;
+}
 .chan-hash {
   color: var(--fg-dim);
   margin-right: 1px;
@@ -947,11 +950,15 @@ select {
   }
 }
 
+/* Scrolls rather than pushing Send off a small screen. */
 #image-preview {
   display: flex;
   gap: 8px;
   padding: 6px 10px;
   flex-wrap: wrap;
+  max-height: 30vh;
+  overflow-y: auto;
+  flex-shrink: 0;
 }
 .preview-img {
   position: relative;
@@ -3605,19 +3612,80 @@ a {
     padding: 4px 8px;
   }
 
-  /* The counted buttons (members, pins, bookmarks) keep a full-height tap
-     target but drop the side padding around their number. */
-  #members-btn,
-  #pins-btn,
-  #bookmarks-btn {
-    min-width: 34px;
-    padding: 0 3px;
+  /* One row cannot hold every control beside a name. It keeps the menu, name,
+     bell, call, search and account; "More" opens a second row with the rest.
+     The three groups are unwrapped so that `order` can place each control. */
+  #topbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px;
   }
-  /* The name stretches to fill the bar, which already sets these apart. */
+  #topbar-channel,
+  #topbar-actions,
+  #topbar-user {
+    display: contents;
+  }
+  #topbar-channel > #chan {
+    flex: 1 1 0;
+    font-size: 14px;
+    font-weight: 600;
+  }
+  #topbar-channel > #topbar-notify {
+    order: 2;
+    margin-left: 0;
+  }
+  #call-btn {
+    order: 3;
+  }
+  #topbar-search {
+    order: 4;
+  }
+  #topbar-channel > #topbar-more-btn {
+    display: flex;
+    order: 5;
+  }
+  #account-btn {
+    order: 6;
+  }
+  @media (max-width: 340px) {
+    #topbar {
+      padding: 4px 2px;
+      gap: 0;
+    }
+  }
+  /* While a search is typed, its box needs the room. */
+  #topbar:has(#topbar-search:focus-within)
+    :is(#call-btn, #topbar-notify, #topbar-more-btn, #account-btn) {
+    display: none;
+  }
+  #topbar.more-open::after {
+    content: "";
+    flex-basis: 100%;
+    order: 7;
+  }
+  #topbar-channel > #members-btn,
+  #topbar-channel > #topbar-pins,
+  #topbar-channel > #topbar-bookmarks,
+  #topbar-channel > #private-ch-rename-btn,
+  #topbar-share-btn {
+    order: 8;
+  }
   #topbar-channel > #members-btn {
     margin-left: 0;
-    padding-left: 3px;
     border-left: 0;
+  }
+  #topbar:not(.more-open)
+    :is(
+      #members-btn,
+      #topbar-pins,
+      #topbar-bookmarks,
+      #private-ch-rename-btn,
+      #topbar-share-btn
+    ) {
+    display: none !important;
+  }
+  #topbar.more-open :is(#pins-panel, #bookmarks-panel, #notify-menu) {
+    top: 90px;
   }
   #notify-btn {
     padding: 2px;
@@ -5584,9 +5652,16 @@ a {
   pointer-events: none;
   transition: opacity 0.1s;
 }
-.users-list-row:hover .users-list-actions {
+.users-list-row:hover .users-list-actions,
+.users-list-row:focus-within .users-list-actions {
   opacity: 1;
   pointer-events: auto;
+}
+@media (hover: none) {
+  .users-list-actions {
+    opacity: 1;
+    pointer-events: auto;
+  }
 }
 
 /* Account deletion danger zone */
@@ -6720,6 +6795,12 @@ a {
 }
 
 /* ── First steps for a new account ─────────────────────────────────────────── */
+/* A phone on its side or with its keyboard open has no room for it. */
+@media (max-height: 520px) {
+  #welcome-card {
+    display: none;
+  }
+}
 #welcome-card {
   margin: 0 10px 8px;
   padding: 10px 14px;
