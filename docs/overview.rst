@@ -110,6 +110,8 @@ Messaging
   sidebar, and any message can be marked unread to come back to later.
 - **Pins and bookmarks** — pin a message to a channel for everyone, or
   bookmark it privately for yourself.
+- **Polls** — ask a question people vote on, with live results. Allow several
+  picks, let anyone add options, hide who voted for what, or set when it ends.
 - **Scheduled messages** — write a message now and have it sent at a chosen
   time, whether or not you are online then. If the server is down at that time
   the message is sent when it next starts.
@@ -283,6 +285,7 @@ Project Structure
         ├── auth.py                 # Authentication routes & utilities
         ├── calls.py                # Voice calling: lifecycle + WebRTC signalling
         ├── meetings.py             # Meeting links: create, revoke, join
+        ├── polls.py                # Polls: post, vote, end
         ├── rooms.py                # Voice rooms: list, join
         ├── events.py               # Server-Sent Events push stream (GET /events)
         ├── stun.py                 # Bundled stdlib STUN server for LAN WebRTC

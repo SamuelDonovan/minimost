@@ -349,6 +349,56 @@ Reactions
        (removing an existing reaction is always allowed).
    :status 404: Message not found.
 
+Polls
+-----
+
+A poll arrives as a message whose ``content`` is the question, with a ``poll``
+key: ``multiple``, ``anonymous``, ``open_options``, ``closes_ts``, ``ended``,
+``voters`` (how many people voted) and ``options``. Each option has ``id``,
+``label``, ``votes``, ``mine`` and, unless the poll is anonymous, the names in
+``voters``. Apart from the first, these routes answer with that object.
+
+.. http:post:: /polls/(channel)
+
+   Post a poll. Shares the ``send`` rate limit.
+
+   :form question: What to ask, up to 300 characters.
+   :form option: Repeated, 2 to 20 times, up to 100 characters each.
+   :form multiple: ``1`` lets people pick more than one.
+   :form anonymous: ``1`` hides who voted for what.
+   :form open_options: ``1`` lets anybody add an option.
+   :form duration: Seconds until it ends, up to 31 days. Optional.
+   :form client_id: As for ``POST /send``. Optional.
+   :status 400: Something is wrong with the question or the options.
+   :status 403: Not a conversation the caller can post to.
+
+.. http:post:: /polls/(int:msg_id)/vote
+
+   Replace the caller's votes. An empty list takes them back.
+
+   :<json array options: Option ids.
+   :status 400: Not options of this poll, or several where one is allowed.
+   :status 404: No such poll, or not one the caller can read.
+   :status 409: The poll has ended.
+
+.. http:post:: /polls/(int:msg_id)/options
+
+   Add an option. The author always may.
+
+   :<json string label: The new option.
+   :status 400: Empty, too long, a repeat, or one too many.
+   :status 403: Only the author can add options to this poll.
+   :status 404: No such poll, or not one the caller can read.
+   :status 409: The poll has ended.
+
+.. http:post:: /polls/(int:msg_id)/close
+
+   End the caller's own poll. It cannot be reopened.
+
+   :status 403: Somebody else's poll.
+   :status 404: No such poll, or not one the caller can read.
+   :status 409: The poll has ended already.
+
 Custom Emoji
 ------------
 

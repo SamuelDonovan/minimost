@@ -62,6 +62,7 @@ from .calls import calls_bp
 from .chat import chat_bp
 from .events import events_bp
 from .meetings import meetings_bp
+from .polls import polls_bp
 from .rooms import rooms_bp
 from .paths import data_dir, settings_file
 from .presence import presence_bp
@@ -560,7 +561,7 @@ def _signal_state_change(response):
         request.method in ("POST", "PUT", "PATCH", "DELETE")
         and response.status_code < 400
         and request.blueprint
-        in ("chat", "presence", "calls", "meetings", "rooms", "scheduled")
+        in ("chat", "presence", "calls", "meetings", "polls", "rooms", "scheduled")
         and not g.get("skip_event_signal")
     ):
         presence.bump_event_signal()
@@ -788,6 +789,7 @@ def create_app():
     app.register_blueprint(chat_bp)
     app.register_blueprint(events_bp)
     app.register_blueprint(meetings_bp)
+    app.register_blueprint(polls_bp)
     app.register_blueprint(rooms_bp)
     app.register_blueprint(presence_bp)
     app.register_blueprint(scheduled_bp)

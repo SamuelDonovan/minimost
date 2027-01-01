@@ -15,6 +15,7 @@ const PALETTE_RECENT_ROWS = 7;
 // when it is used, as in CLICK_ACTIONS.
 const PALETTE_ACTIONS = [
   ["New message", () => openDmModal()],
+  ["New poll", () => openPollDialog()],
   ["New private channel", () => openCreatePrivateChannel()],
   [
     "New private voice room",

@@ -13,10 +13,10 @@ const msgMenu = document.getElementById("msg-menu");
 let _msgMenuId = null;
 let _msgMenuBtn = null;
 
-// The DOM decides "is this mine": an .edit-btn is rendered only on the
-// viewer's own messages (the same test visual mode uses).
+// The DOM decides "is this mine": an .edit-btn is rendered only on the viewer's
+// own messages, or .poll-mine on a poll, which cannot be edited.
 function _isOwnMsg(msgId) {
-  return !!document.querySelector(`#msg-${msgId} .edit-btn`);
+  return !!document.querySelector(`#msg-${msgId} :is(.edit-btn, .poll-mine)`);
 }
 
 // The items for one message, in display order. Each is { id, label, hint,

@@ -1787,6 +1787,11 @@ def discard_scheduled(sender, channel=None, scheduled_id=None) -> int:
     return len(rows)
 
 
+# What a deleted user is called among a poll's voters. The part after the "#" is
+# random, so that two of them still count as two people; it is not sent out.
+_DELETED_VOTER = "Deleted User#{0}"
+
+
 def _apply_delete_to_messages(user, delete_type):
     """Anonymise (soft) or remove (hard) a departing user's messages.
 
@@ -1816,6 +1821,13 @@ def _apply_delete_to_messages(user, delete_type):
         db.execute("DELETE FROM messages WHERE sender = ?", (user,))
     # Two deleted users' same reaction is one; this takes out the one left over.
     db.execute("DELETE FROM reactions WHERE reactor = ?", (user,))
+    if delete_type == "soft":
+        # The results of a poll stay as they were.
+        db.execute(
+            "UPDATE poll_votes SET voter = ? WHERE voter = ?",
+            (_DELETED_VOTER.format(uuid.uuid4().hex), user),
+        )
+    db.execute("DELETE FROM poll_votes WHERE voter = ?", (user,))
     db.execute(
         "UPDATE pins SET pinned_by = 'Deleted User' WHERE pinned_by = ?", (user,)
     )
@@ -2047,6 +2059,7 @@ def messages_since(channel, user, after):
 
     result = [_without_deleted_content(dict(r)) for r in rows]
     _attach_reactions(db, result)
+    _attach_polls(db, result, user)
     db.close()
     return result
 
@@ -2087,6 +2100,78 @@ def _attach_reactions(db, result):
     for msg in result:
         reactions_dict = rx_map.get(msg["id"])
         msg["reactions"] = json.dumps(reactions_dict) if reactions_dict else None
+
+
+def poll_ended(poll, now: float) -> bool:
+    """Whether *poll*, a row of ``polls``, is over at the time *now*."""
+    return poll["closes_ts"] is not None and poll["closes_ts"] <= now
+
+
+def polls_for(db, ids: list, user: str) -> dict:
+    """Return the polls among the messages *ids*, as *user* may see them.
+
+    :returns: Message id to a dict with ``multiple``, ``anonymous``,
+        ``open_options``, ``closes_ts``, ``ended``, ``voters`` (how many people
+        voted) and ``options``.  Each option has ``id``, ``label``, ``votes``
+        and ``mine``, and the names in ``voters`` unless the poll is anonymous.
+    """
+    marks = ",".join("?" * len(ids))
+    now = time()
+    polls: dict = {}
+    for row in db.execute(
+        f"SELECT * FROM polls WHERE message_id IN ({marks})",  # nosec B608
+        ids,
+    ):
+        polls[row["message_id"]] = {
+            "multiple": bool(row["multiple"]),
+            "anonymous": bool(row["anonymous"]),
+            "open_options": bool(row["open_options"]),
+            "closes_ts": row["closes_ts"],
+            "ended": poll_ended(row, now),
+            "options": [],
+        }
+    if not polls:
+        return polls
+
+    marks = ",".join("?" * len(polls))
+    votes: dict = {}
+    people: dict = {}
+    for row in db.execute(
+        "SELECT message_id, option_id, voter FROM poll_votes"
+        f" WHERE message_id IN ({marks}) ORDER BY rowid",  # nosec B608
+        list(polls),
+    ):
+        votes.setdefault(row["option_id"], []).append(row["voter"])
+        people.setdefault(row["message_id"], set()).add(row["voter"])
+    for row in db.execute(
+        "SELECT id, message_id, label FROM poll_options"
+        f" WHERE message_id IN ({marks}) ORDER BY id",  # nosec B608
+        list(polls),
+    ):
+        poll = polls[row["message_id"]]
+        voters = votes.get(row["id"], [])
+        option = {
+            "id": row["id"],
+            "label": row["label"],
+            "votes": len(voters),
+            "mine": user in voters,
+        }
+        if not poll["anonymous"]:
+            # See _DELETED_VOTER for what comes after a "#".
+            option["voters"] = [name.split("#")[0] for name in voters]
+        poll["options"].append(option)
+    for msg_id, poll in polls.items():
+        poll["voters"] = len(people.get(msg_id, ()))
+    return polls
+
+
+def _attach_polls(db, result: list, user: str) -> None:
+    """Add a ``poll`` key to those of the messages in *result* that are polls."""
+    ids = [m["id"] for m in result if m["content_type"] == "poll" and not m["deleted"]]
+    polls = polls_for(db, ids, user) if ids else {}
+    for msg in result:
+        if msg["id"] in polls:
+            msg["poll"] = polls[msg["id"]]
 
 
 def messages_page(channel, user, before=None, limit=HISTORY_PAGE_SIZE):
@@ -2142,6 +2227,7 @@ def messages_page(channel, user, before=None, limit=HISTORY_PAGE_SIZE):
 
     result = [dict(r) for r in reversed(rows)]
     _attach_reactions(db, result)
+    _attach_polls(db, result, user)
     db.close()
     return result
 
@@ -3012,6 +3098,11 @@ def edit(msg_id):
     if not row or row["sender"] != editor:
         db.close()
         return "forbidden", 403
+
+    # Votes were cast on the question as it was asked.
+    if db.execute("SELECT 1 FROM polls WHERE message_id = ?", (msg_id,)).fetchone():
+        db.close()
+        return "a poll can't be edited", 409
 
     # An attachment row has no text body to edit and a deleted one is gone. The
     # UPDATE's own `filename IS NULL` guard silently matched nothing in the first

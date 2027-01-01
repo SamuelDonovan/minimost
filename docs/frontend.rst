@@ -349,6 +349,23 @@ from the array) provides O(1) name-to-character access. The workflow:
 Each reaction chip shows the emoji character and a count. Hovering reveals a
 tooltip with the list of reactor usernames.
 
+Polls
+-----
+
+``pollHtml()`` in ``chat-polls.js`` draws the card under a poll's question. When
+the message is rendered again, ``keepPollCard()`` keeps the card's element, so
+that an option being typed survives somebody else's vote. The bars are
+``<progress>`` elements, as the security policy forbids a width in a ``style``
+attribute.
+
+A vote shows at once. Until it is saved, ``withMyVotes()`` lays it over what the
+server sends, and votes on one poll are saved one request at a time so that quick
+clicks arrive in order. If saving fails the card goes back to what it was.
+
+A message starting with ``/poll`` opens the dialog instead of being sent.
+``parsePollCommand()`` reads ``/poll "Question" "A" "B"``, and a question with one
+option to a line.
+
 Custom Emoji
 ------------
 

@@ -55,6 +55,7 @@ The factory is responsible for:
      signalling routes.
    - :mod:`minimost.events` — the Server-Sent Events push stream.
    - :mod:`minimost.meetings` — meeting links.
+   - :mod:`minimost.polls` — polls: posting, voting, ending.
    - :mod:`minimost.rooms` — voice rooms.
    - :mod:`minimost.scheduled` — scheduled messages.
 
@@ -88,6 +89,9 @@ Every message lives exactly once in a single shared SQLite file
 - **messages_fts** — trigram FTS5 substring search index over ``content``, kept
   in sync with ``messages`` by triggers (see *Search*).
 - **reactions** — one row per ``(message_id, emoji, reactor)``.
+- **polls**, **poll_options** and **poll_votes** — a poll is a message whose text
+  is the question, with one row in ``polls``, one per option, and one per
+  ``(message_id, option_id, voter)`` (see *Polls*).
 - **read_state** — one read **watermark** (``last_read_ts``) per
   ``(user, channel)`` (see *Read state*).
 - **dm_hidden** — one row per ``(user, channel)`` for hidden DM threads.
@@ -232,7 +236,7 @@ event whenever the underlying state changes.
 To avoid turning client polling into per-connection *server* polling, the stream
 is **write-gated**. A single monotonic counter in ``presence.db`` (the
 ``event_signal`` table) is bumped by an ``after_request`` hook after every
-successful state-changing request to the chat/presence/calls/meetings/scheduled blueprints. Each
+successful state-changing request to the chat/presence/calls/meetings/polls/rooms/scheduled blueprints. Each
 tick (~100 ms) the stream reads only that one-row counter; the expensive
 per-user collectors run **only when it has moved**. So an idle stream issues no
 per-user queries at all, and a write becomes a near-immediate push. Because the
@@ -332,6 +336,23 @@ SSE stream because they only run *during an active call*:
 
 The presence heartbeat (30 s ``POST /presence``) and idle detection (5 s, local)
 are writes/local timers, not pollers, and are unchanged.
+
+Polls
+-----
+
+A poll is stored as a message with ``content_type = "poll"`` whose text is the
+question, so it is searched, pinned, quoted, counted as unread and deleted like
+any other. :func:`minimost.chat.polls_for` adds a ``poll`` key to it in every
+response that carries messages. A vote bumps ``reactions_ts``, which sends the
+message to open pages again as a reaction does.
+
+``closes_ts`` is when the poll ends. No job runs at that time: the server
+compares it with the clock on every request, and open pages do the same. A poll
+cannot be edited, because votes were cast on the question as it was asked.
+
+In an anonymous poll the names are never sent to anybody. They are still stored,
+as people could not change their vote otherwise, so an administrator with access
+to ``messages.db`` can read them.
 
 Scheduled messages
 ------------------

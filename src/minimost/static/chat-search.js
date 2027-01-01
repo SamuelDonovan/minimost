@@ -896,12 +896,13 @@ function _handleCtrlKey(e, isInput) {
   }
 }
 
-// Whether the current user may edit/delete a given message. The rendered DOM
-// is the source of truth: an .edit-btn is emitted only for your own,
+// Whether the current user may edit (c) or delete (d) a given message. The
+// rendered DOM is the source of truth: an .edit-btn is emitted only for your own,
 // non-system messages, so this needs no separate ownership check to drift out
-// of step with the renderer.
-function _canModifyMsg(id) {
-  return !!document.querySelector(`#msg-${id} .edit-btn`);
+// of step with the renderer. A poll can be deleted but not edited.
+function _canModifyMsg(key, id) {
+  const own = key === "d" ? ":is(.edit-btn, .poll-mine)" : ".edit-btn";
+  return !!document.querySelector(`#msg-${id} ${own}`);
 }
 
 function _handleVisualKey(e) {
@@ -951,7 +952,11 @@ function _handleVisualKey(e) {
 // message replaced their text with an edit box that could only ever fail to
 // save, and `d` produced a bare "Could not delete" with no hint as to why.
 function _visualModifyMsg(key, id) {
-  if (!_canModifyMsg(id)) {
+  if (key === "c" && document.querySelector(`#msg-${id} .poll-mine`)) {
+    showToast("A poll can't be edited once it is posted");
+    return;
+  }
+  if (!_canModifyMsg(key, id)) {
     showToast(
       key === "d"
         ? "You can only delete your own messages"
@@ -1154,6 +1159,7 @@ function closeAllModalsAndFocusChat(focusChat = true) {
   if (typeof closeStatusEditor === "function") closeStatusEditor();
   if (typeof closeMeetingsModal === "function") closeMeetingsModal();
   if (typeof closeRoomModal === "function") closeRoomModal();
+  if (typeof closePollDialog === "function") closePollDialog();
   if (typeof closePalette === "function") closePalette();
   if (typeof closeMeetingPrompt === "function") closeMeetingPrompt();
 

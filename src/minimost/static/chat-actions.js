@@ -31,6 +31,7 @@ const CLICK_ACTIONS = new Map(
     closeDmModal: () => closeDmModal(),
     closeMeetingPrompt: () => closeMeetingPrompt(),
     closeMeetingsModal: () => closeMeetingsModal(),
+    closePollDialog: () => closePollDialog(),
     closeRenameChannel: () => closeRenameChannel(),
     closeRoomModal: () => closeRoomModal(),
     closeSettings: () => closeSettings(),
@@ -57,6 +58,7 @@ const CLICK_ACTIONS = new Map(
       openHelp();
     },
     openPalette: () => openPalette(),
+    openPollDialog: () => openPollDialog(),
     openRenameChannel: () => openRenameChannel(),
     openScheduleMenu: (event) => openScheduleMenu(event),
     openSettings: () => openSettings(),
@@ -130,6 +132,9 @@ const MSG_ACTIONS = new Map(
         : void openMessageLink(id),
     "open-channel": (event, el) => switchChannel(el.dataset.channel),
     menu: (event, el, id) => openMsgMenu(id, event),
+    "poll-end": (event, el, id) => void endPoll(id, el),
+    "poll-names": (event, el, id) => togglePollNames(id),
+    "poll-vote": (event, el, id) => votePoll(id, Number(el.dataset.option)),
     react: (event, el, id) => openReactionPicker(id, event),
     reply: (event, el, id) => startReply(id),
     "toggle-reaction": (event, el, id) =>

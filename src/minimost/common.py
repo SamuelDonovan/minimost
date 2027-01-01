@@ -257,6 +257,8 @@ def init_messages_db():
       :func:`_ensure_search_index`).
     * ``reactions`` — one row per (message, emoji, reactor), keyed by the real
       ``message_id`` rather than a timestamp.
+    * ``polls``, ``poll_options`` and ``poll_votes`` — the polls among the
+      messages (see :mod:`minimost.polls`).
     * ``read_state`` — a per-(user, channel) **read watermark** (``last_read_ts``).
       Unread counts and read receipts are both derived from it, so read state
       costs O(users × channels) rows instead of O(messages × users).
@@ -466,6 +468,38 @@ def init_messages_db():
         created_ts REAL NOT NULL
     )
     """)
+
+    # A poll is a message whose text is the question (see minimost.polls).
+    # `closes_ts` is when it ends or ended, NULL for one with no end.
+    cur.execute("""
+    CREATE TABLE IF NOT EXISTS polls (
+        message_id   INTEGER PRIMARY KEY,
+        multiple     INTEGER NOT NULL DEFAULT 0,
+        anonymous    INTEGER NOT NULL DEFAULT 0,
+        open_options INTEGER NOT NULL DEFAULT 0,
+        closes_ts    REAL,
+        FOREIGN KEY (message_id) REFERENCES messages(id)
+    )
+    """)
+    cur.execute("""
+    CREATE TABLE IF NOT EXISTS poll_options (
+        id         INTEGER PRIMARY KEY AUTOINCREMENT,
+        message_id INTEGER NOT NULL,
+        label      TEXT NOT NULL
+    )
+    """)
+    cur.execute("""
+    CREATE TABLE IF NOT EXISTS poll_votes (
+        message_id INTEGER NOT NULL,
+        option_id  INTEGER NOT NULL,
+        voter      TEXT NOT NULL,
+        PRIMARY KEY (message_id, option_id, voter)
+    )
+    """)
+    cur.execute(
+        "CREATE INDEX IF NOT EXISTS idx_poll_options_message"
+        " ON poll_options(message_id)"
+    )
 
     _ensure_search_index(cur)
 

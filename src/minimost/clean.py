@@ -513,15 +513,22 @@ def _has_table(conn, name: str) -> bool:
 # Side tables that reference messages by id and so need their orphans dropped
 # after any retention delete. (The FTS index is absent here on purpose: it
 # self-cleans via its delete trigger.)
-_MESSAGE_CHILD_TABLES = ("reactions", "pins", "bookmarks", "reminders")
+_MESSAGE_CHILD_TABLES = (
+    "reactions",
+    "pins",
+    "bookmarks",
+    "reminders",
+    "polls",
+    "poll_options",
+    "poll_votes",
+)
 
 
 def _prune_orphan_rows(conn) -> None:
     """Drop rows in the message side tables whose message no longer exists.
 
     Retention deletes rows straight out of ``messages``; without this the
-    ``reactions``, ``pins``, ``bookmarks`` and ``reminders`` rows that pointed at
-    them would accumulate forever. Each table is guarded by :func:`_has_table` because a database
+    reactions, pins, bookmarks, reminders and polls that pointed at them would accumulate forever. Each table is guarded by :func:`_has_table` because a database
     written by an older MiniMost may predate it.
     """
     for table in _MESSAGE_CHILD_TABLES:
