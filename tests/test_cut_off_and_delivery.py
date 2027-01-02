@@ -133,7 +133,8 @@ def test_deleted_message_is_announced_without_its_text(alice_and_bob, bob):
     resp = bob.get(f"/messages/general?after={sent['ts']}")
     assert "secret" not in resp.get_data(as_text=True)
     (tombstone,) = resp.get_json()
-    assert tombstone["deleted"] and tombstone["id"] == sent["id"]
+    assert tombstone["deleted"]
+    assert tombstone["id"] == sent["id"]
 
 
 def test_deleted_attachment_cannot_be_opened(alice_and_bob):

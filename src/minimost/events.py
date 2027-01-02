@@ -351,7 +351,7 @@ def _event_stream(user, epoch, channel, after, cap_streams):
             # means some worker committed a state change; an unchanged value
             # means write-driven collectors can be skipped entirely.
             gen = presence.read_event_signal(signal_conn)
-            wrote = last_gen is None or gen != last_gen
+            wrote = gen != last_gen
             last_gen = gen
 
             # Signing out everywhere bumps the counter, so re-checking only on

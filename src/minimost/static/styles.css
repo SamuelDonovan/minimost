@@ -3608,10 +3608,6 @@ a {
     margin-right: 4px;
   }
 
-  #topbar {
-    padding: 4px 8px;
-  }
-
   /* One row cannot hold every control beside a name. It keeps the menu, name,
      bell, call, search and account; "More" opens a second row with the rest.
      The three groups are unwrapped so that `order` can place each control. */
@@ -3619,6 +3615,7 @@ a {
     display: flex;
     flex-wrap: wrap;
     gap: 2px;
+    padding: 4px 8px;
   }
   #topbar-channel,
   #topbar-actions,
@@ -7203,8 +7200,14 @@ a {
   font-size: 13px;
   font-weight: 600;
 }
+#poll-form fieldset {
+  min-width: 0;
+  margin: 14px 0 0;
+  padding: 0;
+  border: 0;
+}
 .poll-form-heading {
-  margin-top: 14px;
+  padding: 0;
 }
 #poll-option-list {
   display: grid;

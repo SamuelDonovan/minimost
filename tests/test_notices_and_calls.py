@@ -73,7 +73,8 @@ def test_profiles_change_with_colour_photo_and_bio(app, alice):
     alice.post("/avatar", data={"avatar": (io.BytesIO(b"\xff\xd8\xff one"), "a.jpg")})
     photo = current()["avatar"]
     alice.post("/avatar", data={"avatar": (io.BytesIO(b"\xff\xd8\xff two"), "a.jpg")})
-    assert photo and current()["avatar"] not in (None, photo)
+    assert photo
+    assert current()["avatar"] not in (None, photo)
 
 
 # ── Ringing again ─────────────────────────────────────────────────────────────

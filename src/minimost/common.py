@@ -208,7 +208,7 @@ def connect(path, **kwargs) -> sqlite3.Connection:
 
 def close_connections(_error=None) -> None:
     """Close what :func:`connect` opened in this request, undoing open writes."""
-    for db in list(g.get("open_connections", ())):
+    for db in g.get("open_connections", ()):
         try:
             db.close()
         except sqlite3.ProgrammingError:

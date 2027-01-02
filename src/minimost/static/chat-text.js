@@ -16,9 +16,8 @@ function replaceText(
 ) {
   el.focus();
   el.setSelectionRange(start, end);
-  const done = text
-    ? document.execCommand?.("insertText", false, text)
-    : document.execCommand?.("delete");
+  const command = text ? "insertText" : "delete";
+  const done = document.execCommand?.(command, false, text); // NOSONAR — no replacement keeps undo
   if (!done) el.setRangeText(text, start, end);
   el.setSelectionRange(selectFrom, selectTo);
 }

@@ -1421,7 +1421,7 @@ def save_preferences():
     try:
         # Read-modify-write under a write lock, so two tabs saving different
         # keys at once cannot drop each other's change.
-        db.execute("BEGIN IMMEDIATE")
+        begin_write(db)
         db.execute(_SQL_ENSURE_SETTINGS, (user,))
         row = db.execute(
             "SELECT preferences FROM user_settings WHERE username = ?", (user,)
@@ -1773,7 +1773,7 @@ def discard_scheduled(sender, channel=None, scheduled_id=None) -> int:
     try:
         # Locked before reading, so a message being sent at this moment cannot
         # lose the attachments it is being sent with.
-        db.execute("BEGIN IMMEDIATE")
+        begin_write(db)
         rows = db.execute(
             "SELECT filenames" + where, params  # nosec B608 — constant SQL
         ).fetchall()

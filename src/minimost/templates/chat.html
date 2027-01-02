@@ -694,8 +694,10 @@
             <p id="poll-where"></p>
             <label for="poll-question">Question</label>
             <input type="text" id="poll-question" name="question" maxlength="300" placeholder="What should we ask?">
-            <div class="poll-form-heading" id="poll-options-heading">Options</div>
-            <div id="poll-option-list" role="group" aria-labelledby="poll-options-heading"></div>
+            <fieldset>
+                <legend class="poll-form-heading">Options</legend>
+                <div id="poll-option-list"></div>
+            </fieldset>
             <label class="poll-check"><input type="checkbox" name="multiple" value="1"> People can pick more than one</label>
             <label class="poll-check"><input type="checkbox" name="open_options" value="1"> Anyone can add options</label>
             <label class="poll-check"><input type="checkbox" name="anonymous" value="1"> Anonymous: nobody sees who voted for what</label>

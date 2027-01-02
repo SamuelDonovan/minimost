@@ -720,9 +720,9 @@ function formatText(text) {
   const blocks = [];
   let s = text.replace(
     /\n?```(?:([\w+#.-]*)[ \t]*\n)?([\s\S]{0,50000}?)```\n?/g,
-    (_, lang = "", code) => {
+    (_, lang, code) => {
       const idx = blocks.length;
-      blocks.push({ lang: lang.trim(), code });
+      blocks.push({ lang: (lang ?? "").trim(), code });
       return `\uE002${idx}\uE003`;
     },
   );
@@ -1014,11 +1014,12 @@ function _clearGg() {
 async function _goToOldest(container) {
   const from = channel;
   let oldest = null;
-  while (hasMoreHistory && channel === from && oldest !== oldestLoadedTs) {
+  while (hasMoreHistory && oldest !== oldestLoadedTs) {
     oldest = oldestLoadedTs;
     await loadOlderMessages();
+    if (channel !== from) return; // they opened another conversation
   }
-  if (channel === from) container.scrollTop = 0;
+  container.scrollTop = 0;
 }
 
 function _handleNormalKey(e) {
